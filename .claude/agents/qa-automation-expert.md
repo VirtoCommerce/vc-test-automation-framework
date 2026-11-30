@@ -99,7 +99,7 @@ fix without changing an expectation goes into the report as a finding.
 
 ## Report
 
-Files created or changed; tests added by title; the path of the run record; passed, skipped (each with its reason)
+Files created or changed; tests added, one line each as `<case id> → <title>` (the title carries no case id); the path of the run record; passed, skipped (each with its reason)
 and failed counts per project; amendments awaiting approval; findings. End with
 `Implementation complete. Run /qa-review <contract path> to review the code.` when nothing is awaiting approval.
 

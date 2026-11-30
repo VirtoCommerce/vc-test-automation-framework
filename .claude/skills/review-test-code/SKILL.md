@@ -30,6 +30,7 @@ Read each target file completely, plus what it depends on:
 - [ ] Every phase is a `test.step("arrange: …" | "act: …" | "assert: …")`; `expect` sits in `assert:` steps, or
       in an `arrange:` step that checks a precondition.
 - [ ] Titles say what happens in plain words; one behavior per test.
+- [ ] No title (or table row building one) carries a case id (`C-01`, `[TC-3]`) or a ticket key.
 - [ ] No conditionals, `as` casts or helper functions; repeated cases are one table-driven test (rows may hold
       small lambdas).
 - [ ] No raw selectors; constants at module level in `UPPER_SNAKE_CASE`; dataset ids as constants, other seeded

@@ -32,7 +32,8 @@ fill every section:
 - **Observed only**: every case whose oracle is only `observed:`, marked `characterization` or `confirmed by <who>`.
 - **Stand needs**: profile, required modules and flags, data roles.
 - **Building blocks**: what to reuse and what to add, in dependency order, naming the existing file each addition
-  follows and the skill to use. Never propose a new file when an existing one can be extended.
+  follows and the skill to use. Never propose a new file when an existing one can be extended. Never ask for case
+  ids in test titles (`framework-rules`, Spec Structure).
 - **Known issues**: the entries to add or the existing ones that apply.
 - **Verification**: the typecheck, lint and test commands from the facts, then the commands that run the new specs.
 

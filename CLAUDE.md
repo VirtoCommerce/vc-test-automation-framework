@@ -111,6 +111,9 @@ This repository's default style. A client repository replaces it with its own; f
   waits, when to use which).
 - Say **frontend** (not storefront), **platform** (the VC backend), **platform admin** / **admin UI** (the admin
   account and UI), **directory** (not folder).
+- Test titles are sentences about behaviour that a person who does not read code understands: the outcome in the
+  domain's words, with no HTTP status, field name, flag or endpoint path ("A setting is not served to a caller who
+  is not signed in", not "returns 401 for settings without a token").
 - Match the surrounding file: naming, step wording, import order (`npm run check` sorts imports).
 
 ## Before handing work over

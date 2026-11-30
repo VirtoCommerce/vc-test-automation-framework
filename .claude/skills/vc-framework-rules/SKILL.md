@@ -50,6 +50,11 @@ seed once with `commands.seed` before the first run and after a change to the se
   "naming and wording" style that the repository decides.
 - Who acts is set only with `test.use` on the describe, with the fixture options the suite declares (in this suite
   `user`, `shopperAs` and `modules`). No wrapper functions around `test.use`.
+- A test title names the behaviour, never where it came from: no case id from a contract or plan (`C-01`,
+  `[TC-3]`), no ticket key, in the title, in a table row's title, or in a template that builds the title. A case id
+  may sit in a title while the test is being written, so that a run maps back to the contract; it is removed before
+  the work is handed over. The contract's case id and the test title are linked in the implementation report, which
+  lists each test it added as `<case id> → <title>`.
 - Every phase is a `test.step`: `"arrange: …"`, `"act: …"` or `"assert: …"`; `"act and assert: …"` for one call
   whose answer is the assertion. `cleanup:` steps are not written by hand: `arrange` adds them after the test.
 - Setup happens in the test body through `arrange`. A `test.beforeEach` arranges only what every test of its describe
@@ -61,8 +66,6 @@ seed once with `commands.seed` before the first run and after a change to the se
   setup that several specs need becomes an `arrange` method.
 - No raw selectors in specs. Add them to the page objects.
 - Place a test by the platform module that owns the behaviour, not by the noun in its title.
-- Under a contract, a test's title starts with its case id (`C-01 …`), and each row of a table-driven test carries its
-  own case id in its title: `contract.mts check --implemented` finds a case's tests by it.
 
 ## Layers and Imports
 

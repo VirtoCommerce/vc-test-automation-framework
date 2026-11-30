@@ -39,7 +39,8 @@ fill every section:
 - **Observed only**: every case whose oracle is only `observed:`, marked `characterization` or `confirmed by <who>`.
 - **Stand needs**: profile, required modules (with the minimum version the suite relies on) and data roles.
 - **Building blocks**: what to reuse and what to add, in dependency order, naming the existing file each addition
-  follows and the skill to use. Never propose a new file when an existing one can be extended.
+  follows and the skill to use. Never propose a new file when an existing one can be extended. Never ask for case
+  ids in test titles (`vc-framework-rules`, Spec Structure).
 - **Platform defects**: each case whose correct behaviour the platform is known to break, with the defect and its
   tracker link, or `no ticket yet`; `None` when there is none. Its test asserts the correct behaviour and stays
   failing, with the link as an `issue` annotation.

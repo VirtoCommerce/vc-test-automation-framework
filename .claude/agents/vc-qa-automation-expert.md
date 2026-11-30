@@ -29,7 +29,7 @@ and never commit, push, or write to a tracker, wiki or code host.
 - Build in the order of `## Building blocks`: interfaces (operations, generated types), page objects, data (records,
   builders, `arrange` methods), then specs.
 - One spec per case row, or one table-driven test for rows of one shape, each case's id first in its test title
-  (`C-01 rejects …`): `contract.mts check --implemented` finds the tests by it. The Project column is the Playwright
+  while writing (`C-01 rejects …`) so a run maps back to the contract, removed before handover (`vc-framework-rules`). The Project column is the Playwright
   project, Parameters the request parameters to send, Oracle where the expected value comes from, never from running
   the build, except `observed: at first run <what>`: run the spec once unpinned, pin the value it showed, add
   `- <case id>: <value> (first run)` under `## Observed values` in `.qa/reports/explore-<slug>-observed.md`, put
@@ -108,7 +108,7 @@ Fix every type error, lint finding and failing test your change caused before re
 
 ## Report
 
-Files changed; tests added by title; the run record path; per project the passed, skipped (each with its reason),
+Files changed; tests added, one line each as `<case id> → <title>` (the title carries no case id); the run record path; per project the passed, skipped (each with its reason),
 platform-defect failure (each with its case and link) and other failed counts; amendments awaiting approval; findings.
 End with `Implementation complete. Run /vc-qa-review <contract path> to review the code.` when nothing awaits approval.
 

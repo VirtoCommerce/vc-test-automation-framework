@@ -39,6 +39,11 @@ repository's default style. When two framework rules seem to conflict, stop and 
   the person. The `"<topic> (<who>)"` describe format and the `arrange:` / `act:` / `assert:` step
   wording below are structural formats that belong to the framework, so they are not the "naming and wording" style
   that the repository decides.
+- A test title names the behaviour, never where it came from: no case id from a contract or plan (`C-01`,
+  `[TC-3]`), no ticket key, in the title, in a table row's title, or in a template that builds the title. A case id
+  may sit in a title while the test is being written, so that a run maps back to the contract; it is removed before
+  the work is handed over. The contract's case id and the test title are linked in the implementation report, which
+  lists each test it added as `<case id> → <title>`.
 - Every phase is a `test.step`: `"arrange: …"`, `"act: …"` or `"assert: …"`.
 - No conditional logic, no `as` casts and no helper functions in specs. Repeated cases are one table-driven test whose
   rows may hold small lambdas.

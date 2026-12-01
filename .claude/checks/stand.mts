@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 
 import { runVariables, signInStatus } from "./browser-secrets.mts";
+import { findProjectDir } from "./project-facts.mts";
 
 const CLI_FILE_NAME = "stand.mts";
 const ORIGINS = [
@@ -33,7 +34,7 @@ export function standOrigins(vars: Readonly<Record<string, string | undefined>>)
 
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
   try {
-    const projectDir = process.cwd();
+    const projectDir = findProjectDir();
     const origins = standOrigins(runVariables(projectDir));
     process.stdout.write(
       `frontend: ${origins.frontend}\nbackend: ${origins.backend}\nsign-in: ${signInStatus(projectDir)}\n`,

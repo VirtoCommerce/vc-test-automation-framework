@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { runVariables } from "./browser-secrets.mts";
-import { importSuiteDependency, readProjectFactsIn } from "./project-facts.mts";
+import { findProjectDir, importSuiteDependency, readProjectFactsIn } from "./project-facts.mts";
 import { standOrigins } from "./stand.mts";
 import { anonymousRequest, verifiesSsl } from "./stand-request.mts";
 
@@ -135,7 +135,7 @@ async function main(args: readonly string[]): Promise<void> {
   if (extra !== undefined || known === undefined) {
     throw problem(`usage is node .claude/checks/${CLI_FILE_NAME} ${KINDS.join("|")}`);
   }
-  const projectDir = process.cwd();
+  const projectDir = findProjectDir();
   const vars = runVariables(projectDir);
   const { knowledgeDir } = readProjectFactsIn(projectDir);
   const { file, text, summary } = await fetchSchema(known, standOrigins(vars).backend, verifiesSsl(vars));

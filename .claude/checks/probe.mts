@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 
 import { runVariables } from "./browser-secrets.mts";
-import { importSuiteDependency } from "./project-facts.mts";
+import { findProjectDir, importSuiteDependency } from "./project-facts.mts";
 import { CREDENTIAL_SHAPE, PROBE_FILE } from "./readonly-shell.mts";
 import { standOrigins } from "./stand.mts";
 import { anonymousRequest, verifiesSsl } from "./stand-request.mts";
@@ -65,7 +65,7 @@ async function main(args: readonly string[]): Promise<void> {
   } catch {
     throw problem(`${file} cannot be read`);
   }
-  const vars = runVariables(process.cwd());
+  const vars = runVariables(findProjectDir());
   const origin = standOrigins(vars).backend;
   const verifySsl = verifiesSsl(vars);
   const graphql = file.endsWith(".graphql");

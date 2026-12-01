@@ -3,7 +3,7 @@ import type { ProjectFacts } from "./project-facts.mts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
-import { ROLE_PURPOSES, ROOT_SUITE_DIR, readProjectFacts } from "./project-facts.mts";
+import { findProjectDir, ROLE_PURPOSES, ROOT_SUITE_DIR, readProjectFacts } from "./project-facts.mts";
 
 export type PromptFinding = { file: string; line: number; finding: string };
 
@@ -365,7 +365,7 @@ export function scanPrompts(root: string, facts: ProjectFacts, extraTerms: strin
 
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
   try {
-    const findings = scanPrompts(process.cwd(), readProjectFacts());
+    const findings = scanPrompts(findProjectDir(), readProjectFacts());
     for (const { file, line, finding } of findings) {
       process.stdout.write(`${file}:${line} ${finding}\n`);
     }

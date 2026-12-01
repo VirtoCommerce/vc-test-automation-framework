@@ -4,6 +4,7 @@ import { basename, join } from "node:path";
 import { parseEnv } from "node:util";
 
 import {
+  findProjectDir,
   PROJECT_FACTS_PATH,
   parseSuiteDir,
   ROOT_SUITE_DIR,
@@ -205,7 +206,7 @@ export function signInStatus(projectDir: string, shell: Vars = process.env): str
 
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
   try {
-    const projectDir = process.cwd();
+    const projectDir = findProjectDir();
     const names = passwordNames(readProjectFactsIn(projectDir).passwordFor);
     const secrets = browserSecrets(names, runVariables(projectDir));
     const filePath = join(projectDir, BROWSER_SECRETS_PATH);

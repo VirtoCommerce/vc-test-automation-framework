@@ -2,7 +2,7 @@ import type { BabelParser } from "./facts-consistency.mts";
 
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, join } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { crossCheck, placeholderProblems, readSuiteWorld } from "./facts-consistency.mts";
@@ -601,7 +601,7 @@ export function playwrightCommand(projectDir: string, suiteDir: string): string[
  *
  * @throws the error of the first import when neither has the package or the facts cannot be read.
  */
-export async function importSuiteDependency<T>(specifier: string, projectDir: string = process.cwd()): Promise<T> {
+export async function importSuiteDependency<T>(specifier: string, projectDir: string = findProjectDir()): Promise<T> {
   try {
     return (await import(specifier)) as T;
   } catch (error) {
@@ -661,12 +661,39 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
 }
 
 /**
- * Reads and validates the project facts of the repository the agents work in. There is no fallback: a
+ * The directory the agents work in: the nearest of `start` and the directories above it that holds
+ * `.qa/project.json`, so a check started in a subdirectory, or in a suite whose `.claude/` and `.qa/` sit in a
+ * subdirectory of the git repository, finds the facts of its own project and not of the repository root. `start`
+ * itself when none does, so that reading the facts then reports them missing there.
+ */
+export function findProjectDir(start: string = process.cwd()): string {
+  let dir = resolve(start);
+  for (;;) {
+    if (existsSync(join(dir, PROJECT_FACTS_PATH))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      return resolve(start);
+    }
+    dir = parent;
+  }
+}
+
+/** The path of the facts file {@link findProjectDir} finds, relative to the current directory. */
+function projectFactsPath(): string {
+  const path = relative(process.cwd(), join(findProjectDir(), PROJECT_FACTS_PATH));
+  return path.split(sep).join("/");
+}
+
+/**
+ * Reads and validates the project facts of the repository the agents work in, by default the nearest
+ * `.qa/project.json` at or above the current directory ({@link findProjectDir}). There is no fallback: a
  * missing or broken file stops the agents instead of letting them guess.
  *
  * @throws Error `"project.json: <path> cannot be read"` or the first validation error.
  */
-export function readProjectFacts(path = PROJECT_FACTS_PATH): ProjectFacts {
+export function readProjectFacts(path = projectFactsPath()): ProjectFacts {
   let text: string;
   try {
     text = readFileSync(path, "utf8");
@@ -689,10 +716,11 @@ export function readProjectFactsIn(projectDir: string): ProjectFacts {
 
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
   try {
+    const projectDir = findProjectDir();
     const facts = readProjectFacts();
-    const world = await readSuiteWorld(process.cwd(), facts.suiteDir, {
-      packageDir: suitePackageDir(process.cwd(), facts.suiteDir),
-      loadParser: (): Promise<BabelParser> => importSuiteDependency("@babel/parser"),
+    const world = await readSuiteWorld(projectDir, facts.suiteDir, {
+      packageDir: suitePackageDir(projectDir, facts.suiteDir),
+      loadParser: (): Promise<BabelParser> => importSuiteDependency("@babel/parser", projectDir),
     });
     const { problems, notes } = crossCheck(facts, world);
     for (const note of notes) {
@@ -702,7 +730,7 @@ if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
     if (refused.length > 0) {
       throw new Error(refused.map((problem) => `project.json: ${problem}`).join("\n"));
     }
-    const playwright = playwrightCommand(process.cwd(), facts.suiteDir).join(" ");
+    const playwright = playwrightCommand(projectDir, facts.suiteDir).join(" ");
     process.stdout.write(`${JSON.stringify({ ...facts, playwright }, null, 2)}\n`);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);

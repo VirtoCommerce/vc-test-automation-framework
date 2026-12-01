@@ -2,7 +2,13 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
-import { PLAYWRIGHT_CLI, playwrightConfigArgs, readProjectFacts, suitePackageDir } from "./project-facts.mts";
+import {
+  findProjectDir,
+  PLAYWRIGHT_CLI,
+  playwrightConfigArgs,
+  readProjectFacts,
+  suitePackageDir,
+} from "./project-facts.mts";
 import { CREDENTIAL_SHAPE } from "./readonly-shell.mts";
 import { walkRoot } from "./reconcile-run.mts";
 import { contractSeries, sameSpec } from "./run-record.mts";
@@ -695,12 +701,12 @@ function modifiedOnDay(path: string): string | undefined {
  * @throws Error when the list cannot be made or is not Playwright JSON.
  */
 function listedTests(suiteDir: string): ListedTest[] {
-  const cli = join(process.cwd(), suitePackageDir(process.cwd(), suiteDir), ...PLAYWRIGHT_CLI);
+  const cli = join(findProjectDir(), suitePackageDir(findProjectDir(), suiteDir), ...PLAYWRIGHT_CLI);
   const { PLAYWRIGHT_JSON_OUTPUT_FILE: _output, ...environment } = process.env;
   const listed = spawnSync(
     process.execPath,
     [cli, "test", ...playwrightConfigArgs(suiteDir), "--list", "--reporter=json"],
-    { cwd: process.cwd(), env: environment, encoding: "utf8", maxBuffer: LIST_BUFFER, windowsHide: true },
+    { cwd: findProjectDir(), env: environment, encoding: "utf8", maxBuffer: LIST_BUFFER, windowsHide: true },
   );
   if (listed.status !== 0) {
     const reason = ((listed.stderr || listed.stdout).trim().split("\n")[0] ?? "").trim().slice(0, MAX_REASON);

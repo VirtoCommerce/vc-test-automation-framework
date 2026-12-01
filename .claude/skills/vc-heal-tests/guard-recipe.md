@@ -16,7 +16,7 @@ any git command that can run configured code:
 
 ```shell
 dir=$(mktemp -d) && mkdir "$dir/checks" || exit 1
-for m in expectation-guard project-facts; do GIT_NO_LAZY_FETCH=1 git --no-replace-objects -c core.fsmonitor=false cat-file blob <baseline tree id>:.claude/checks/$m.mts > "$dir/checks/$m.mts" || { rm -rf "$dir"; exit 1; }; done
+for m in expectation-guard project-facts facts-consistency; do GIT_NO_LAZY_FETCH=1 git --no-replace-objects -c core.fsmonitor=false cat-file blob <baseline tree id>:./.claude/checks/$m.mts > "$dir/checks/$m.mts" || { rm -rf "$dir"; exit 1; }; done
 fp=$(node "$dir/checks/expectation-guard.mts" --repo-fingerprint 2>"$dir/fp.err") && [ ${#fp} -eq 64 ] && case $fp in *[!0-9a-f]*) false;; esac || { err=$(grep -m1 '^expectation-guard:' "$dir/fp.err" || tail -n 1 "$dir/fp.err"); echo "fingerprint could not be computed: ${err:-not 64 lowercase hex characters}"; rm -rf "$dir"; exit 1; }
 test "$fp" = "<fingerprint>" || { echo "repository config changed by the healer"; rm -rf "$dir"; exit 1; }
 node "$dir/checks/expectation-guard.mts" --base=<baseline tree id>; code=$?

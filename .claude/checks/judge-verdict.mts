@@ -65,7 +65,11 @@ export function criteriaOf(role: JudgeRole, directory: string = DEFAULT_CRITERIA
  * proof `prove-fails` could not run (the stand, Playwright, the worktree or the facts failed, not a refusal of the
  * assertion's shape): such a case is unproven, never reasoned instead, so the criterion cannot pass while it is above 0.
  */
-function proofProblems(json: Record<string, unknown>, criteria: readonly unknown[], unbuildable: number): string[] {
+function proofProblems(
+  json: Record<string, unknown>,
+  criteria: readonly unknown[],
+  everyCaseUnbuildable: boolean,
+): string[] {
   const proofs = json["proofs"];
   if (!isRecord(proofs)) {
     return [
@@ -86,7 +90,7 @@ function proofProblems(json: Record<string, unknown>, criteria: readonly unknown
   const notRun = Number(notRunValue);
   const [mechanical = 0, reasoned = 0] = counts.map(Number);
   if (mechanical + reasoned + notRun === 0) {
-    return unbuildable > 0 ? [] : [problem("proofs counts no case")];
+    return everyCaseUnbuildable ? [] : [problem("proofs counts no case")];
   }
   const explanation = typeof proofs["explanation"] === "string" ? proofs["explanation"].trim() : "";
   const answer = criteria.find((entry) => isRecord(entry) && entry["name"] === PROOF_CRITERION);
@@ -122,21 +126,21 @@ function readTextFile(path: string): string | undefined {
 function unbuildableProblems(
   json: Record<string, unknown>,
   readContract: (path: string) => string | undefined,
-): { problems: string[]; count: number } {
+): { problems: string[]; coversEveryCase: boolean } {
   const listed = json[UNBUILDABLE_FIELD];
   if (listed === undefined) {
-    return { problems: [], count: 0 };
+    return { problems: [], coversEveryCase: false };
   }
   if (!Array.isArray(listed) || listed.some((id) => typeof id !== "string" || id.trim() === "")) {
-    return { problems: [problem(`${UNBUILDABLE_FIELD} is not a list of case ids`)], count: 0 };
+    return { problems: [problem(`${UNBUILDABLE_FIELD} is not a list of case ids`)], coversEveryCase: false };
   }
   const ids = listed.map(String);
   const repeated = ids.find((id, index) => ids.indexOf(id) !== index);
   if (repeated !== undefined) {
-    return { problems: [problem(`${UNBUILDABLE_FIELD} lists ${repeated} twice`)], count: 0 };
+    return { problems: [problem(`${UNBUILDABLE_FIELD} lists ${repeated} twice`)], coversEveryCase: false };
   }
   if (ids.length === 0) {
-    return { problems: [], count: 0 };
+    return { problems: [], coversEveryCase: false };
   }
   const subject = typeof json["subject"] === "string" ? json["subject"] : "";
   const contract = subject === "" ? undefined : readContract(subject);
@@ -145,10 +149,12 @@ function unbuildableProblems(
       problems: [
         problem(`${UNBUILDABLE_FIELD} needs the contract as subject, and ${JSON.stringify(subject)} cannot be read`),
       ],
-      count: 0,
+      coversEveryCase: false,
     };
   }
-  const approved = contractReferences(contract).notBuildable;
+  const references = contractReferences(contract);
+  const approved = references.notBuildable;
+  const liveCases = references.caseIds.filter((id) => !references.dropped.includes(id));
   const problems = ids
     .filter((id) => !approved.includes(id))
     .map((id) =>
@@ -156,7 +162,7 @@ function unbuildableProblems(
         `${UNBUILDABLE_FIELD} names ${id}, which the contract does not approve as not buildable yet: its test.fixme is a failure`,
       ),
     );
-  return { problems, count: ids.length };
+  return { problems, coversEveryCase: liveCases.length > 0 && liveCases.every((id) => ids.includes(id)) };
 }
 
 type Criterion = { name: string; pass: boolean | undefined; evidence: unknown };
@@ -230,7 +236,7 @@ export function checkJudgeVerdict(
   problems.push(...criteriaProblems(criteria, criteriaOf(role, directory), role));
   if (role === PROOF_ROLE) {
     const unbuildable = unbuildableProblems(json, readContract);
-    problems.push(...unbuildable.problems, ...proofProblems(json, criteria, unbuildable.count));
+    problems.push(...unbuildable.problems, ...proofProblems(json, criteria, unbuildable.coversEveryCase));
   } else if (json[UNBUILDABLE_FIELD] !== undefined) {
     problems.push(problem(`${UNBUILDABLE_FIELD} belongs only to the expert's verdict`));
   }

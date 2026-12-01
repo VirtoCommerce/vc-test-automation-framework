@@ -1,6 +1,6 @@
 ---
 name: vc-framework-rules
-description: "The rules of the test framework itself, the same in every repository that uses it: spec structure, where a test goes and where it runs, arrange and cleanup, waits, platform defects, cases not buildable yet, module gating, tests that target edge, isolated tests, working discipline and the order in which to read knowledge. Every agent reads this first"
+description: "The rules of the test framework itself, the same in every repository that uses it: spec structure, where a test goes and where it runs, arrange and cleanup, seeded data, waits, platform defects, cases not buildable yet, module gating, tests that target edge, isolated tests, working discipline and the order in which to read knowledge. Every agent reads this first"
 ---
 
 ## Framework Rules
@@ -54,8 +54,9 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
   way its `set` shows: who acts through the options of kind `identity`, what the test needs of the stand through those
   of kind `requirement`. Without `testOptions` in the file the suite has `modules` alone. No wrapper functions around
   `test.use`.
-- A test title names the behaviour, never where it came from: no case id from a contract or plan (`C-01`,
-  `[TC-3]`), no ticket key, in the title, in a table row's title, or in a template that builds the title. A case id
+- A test title names the behaviour, never where it came from or how it is checked: no case id from a contract or plan
+  (`C-01`, `[TC-3]`), no ticket key, no HTTP status code, no feature-flag or setting identifier, in the title, in a
+  table row's title, or in a template that builds the title. A case id
   may sit in a title while the test is being written, so that a run maps back to the contract; it is removed before
   the work is handed over. The contract's case id and the test title are linked in the implementation report, which
   lists each test it added as `<case id> → <title>`.
@@ -69,6 +70,9 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
   `pricelistOf(api, id)`. A read that several specs need goes to the suite's shared code (the directory of its kind in
   `layout.layers`, else where neighbouring specs keep it); setup that several specs need becomes an `arrange` method.
 - No raw selectors in specs. Add them to the page objects.
+- A spec explains itself through its titles and steps. The context a comment would carry (where a case comes from,
+  why a test is shaped the way it is, the full story of a blocker or an environment quirk) goes to the knowledge
+  snapshot (`knowledgeDir`), in the same change. Which short comments a spec may keep is the repository's style.
 
 ## Where a Test Goes and Where It Runs
 
@@ -114,6 +118,19 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
   first, and never fails from inside the `finally`. A removal that throws is caught and reported with a `leaves data`
   annotation that names the record, so it cannot hide the test's own failure; data the test cannot remove is reported
   the same way.
+- Seeded data is held to three rules, whoever writes it:
+  - **Its shape is the real source's.** A record goes through the endpoint the real source of that data uses to
+    fill the stands (an integration feed, an import), with the fields and values that source sends. The reference is
+    a sample of that source or the feature's documentation; a field neither shows is left out, never invented. A value
+    no real source carries makes a test prove behaviour that never happens.
+  - **It tells right from wrong.** For every behaviour a test checks, a wrong implementation must make the test fail
+    on this data. Seed the pair that differs (two records whose values must not be confused, a limit below the
+    available quantity, a specific price different from the base one); equal values on both sides of a distinction
+    under test are a data defect.
+  - **A failing test may add a missing precondition, never change data to pass.** A test that fails because a record
+    it needs is missing gets it added to the dataset. A test that fails on its assertion is a defect or a wrong
+    expectation, never a reason to edit the seeded values until it passes; this is the data side of "Never change an
+    expected value" (Assertions).
 - Find records by search criteria, never by "is listed in the first N" windows. Assert on the test's own records,
   never on a whole shared list.
 - Prove a deletion by reading the record by id (the read returns `undefined` or 404), not by a search.
@@ -158,6 +175,10 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
 - Missing data fails loudly, with the suite's helper for it (`requireFields(value, [...], label)`,
   `requireDefined(list, label)`) or, where it has none, a check that throws with a label; never `?? ""`, `?? []` or
   `?? 0`.
+- A test checks the state it relies on instead of assuming it: the stored value its assertions build on, the format
+  of the answer, the length of a window it reasons about. A value read at run time gets a sanity check before an
+  assertion is built on it. Seeded or configured data can be overwritten by an integration, a job or a migration; the
+  failure this guards against is a test that stays green after it stopped testing.
 - A skipped test without a reason is a failure. A test skips only through a `requirement` option of `testOptions`
   (`modules`: a required module is missing or outside its versions) or the stand profile; never `test.skip`.
   `test.fail` marks only a known platform defect (Platform Defects).

@@ -23,6 +23,11 @@ the judge lists it under `approvedUnbuildable` in its verdict, counted apart and
 `prove-fails` cannot run, the judge counts the case in `proofs.notRun` as unproven, and the verdict check refuses a
 passing "fails when the behaviour breaks" criterion while any case is.
 
+The framework rules also hold seeded data to the real source's shape (no invented fields), to values that tell a right
+implementation from a wrong one, and to "a failing test may add a missing precondition, never change data to pass";
+make a test check the state it relies on and sanity-check values read at run time; keep HTTP status codes and flag
+identifiers out of test titles; and send the context a spec comment would carry to the knowledge snapshot.
+
 The checks find `.qa/project.json` in the nearest directory at or above the one they run in, so the agents and the
 suite may sit in a subdirectory of the git repository: `prove-fails.mts` no longer reads the facts at the repository's
 top level, and the healer's expectation guard compares the healer paths of that directory.

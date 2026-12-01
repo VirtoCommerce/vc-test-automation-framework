@@ -30,7 +30,8 @@ copy itself.
   judged on this criterion or the one before: it never runs, so nothing can be proved.
 - `skip-has-reason`: every skip carries a reason a reader can act on: a `requirement` option of the facts'
   `testOptions` (`modules` by default: the missing or older module) or a stand-profile condition. A
-  `test.fixme(true, "<case id>: <reason>")` is a reason only for an approved-unbuildable case, as the first line of an
-  untitled describe that holds that case's test alone, with the contract's reason. A silent skip, a `test.skip`, any
+  `test.fixme(true, "<reason>")` is a reason only for an approved-unbuildable case, as the first line of an untitled
+  describe that holds that case's test alone, the reason the contract's word for word (the implementation report links
+  the test to its case). A silent skip, a `test.skip`, any
   other `test.fixme` (an unapproved case, a platform defect, a test that merely fails), a gate on the very switch a test
   is about, and a `test.fail` on a case that is not under `## Platform defects`, is a fail.

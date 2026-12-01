@@ -74,8 +74,9 @@ Read each target file completely, plus what it depends on:
       issue: `PLATFORM_DEFECT_TAG`, an `issue` annotation with the ticket URL when one exists, and
       `test.fail(true, "<ticket>: <defect>")`. No `test.fixme`, `test.skip`, retries or workarounds, no `test.fail`
       for anything else, and no expectation edited to match the build.
-- [ ] `test.fixme` only for a case the contract approves as not buildable yet: `test.fixme(true, "<case id>:
-      <reason>")` first in an untitled describe that holds that test alone (`vc-framework-rules`, Failing Loudly).
+- [ ] `test.fixme` only for a case the contract approves as not buildable yet: `test.fixme(true,
+      "<the contract's reason>")` first in an untitled describe that holds that test alone, with no case id in the
+      reason or the title (`vc-framework-rules`, Failing Loudly).
 - [ ] Optional modules gated with `test.use({ modules: { … } })` on the describe; nothing adapted to an older
       (stable) platform, a `minVersion` raised instead.
 

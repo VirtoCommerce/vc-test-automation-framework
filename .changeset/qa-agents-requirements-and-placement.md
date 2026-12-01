@@ -17,7 +17,7 @@ it instead of being skipped by it. The framework repository's own paths and name
 A case a person approves as not buildable yet (an endpoint that does not exist, a live integration the stand lacks,
 data the stand cannot hold) has its place in the contract: the optional section `## Not buildable yet`, or a
 `Not buildable: <case id>: <reason>` line of an approved amendment, which `contract.mts` checks. The planner asks
-before it marks a case. Its test is marked `test.fixme(true, "<case id>: <reason>")` in its own untitled describe, and
+before it marks a case. Its test is marked `test.fixme(true, "<the contract's reason>")` in its own untitled describe, and
 the judge lists it under `approvedUnbuildable` in its verdict, counted apart and never as a failure; any other
 `test.fixme` is still a failure, and `judge-verdict.mts` refuses an id the contract does not approve. When
 `prove-fails` cannot run, the judge counts the case in `proofs.notRun` as unproven, and the verdict check refuses a

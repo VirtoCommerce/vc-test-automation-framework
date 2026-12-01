@@ -64,7 +64,7 @@ becomes its `issue` annotation. Never a skip or a workaround. -->
 
 <!-- Optional: leave the section out when every case can be built. Only a case the person agreed cannot be built yet
 goes here, never one the planner decided alone; the contract's approval approves it. Its test is written and marked
-`test.fixme(true, "<case id>: <reason>")` in its own untitled describe (`vc-framework-rules`, Failing Loudly), and the
+`test.fixme(true, "<this reason>")` in its own untitled describe (`vc-framework-rules`, Failing Loudly), and the
 judge counts it as approved-unbuildable, never as a failure. A case found unbuildable during implementation comes
 through an amendment with a `Not buildable: <case id>: <reason>` line, which counts once that amendment is approved.
 A case is not buildable or a platform defect, never both. -->

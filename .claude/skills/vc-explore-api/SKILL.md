@@ -83,9 +83,10 @@ schema file, existing spec or `arrange` method, or the page's traffic. Nothing o
 showed (the repository may already hold untracked or changed files, or not be under git: then say that it could not be
 compared), and you sent no request of your own but the sanctioned `introspect` and `probe` checks.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - GraphQL: schema `virtocommerce/graphql/generated/schema.graphql`, operations in `virtocommerce/graphql/operations/`,
   endpoint `/graphql` on the backend host.

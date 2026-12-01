@@ -52,9 +52,9 @@ If `$ARGUMENTS` is any other file path or pattern:
 
 If no arguments (then also "no contract"):
 - Collect changed files: `git diff --name-only dev...HEAD` plus uncommitted changes (`git status --short`)
-- Keep the TypeScript and GraphQL files of the suite (`virtocommerce/`, skipping `virtocommerce/graphql/generated/`
-  and `virtocommerce/rest/generated/`) and of the framework (`src/`, `tests/unit/`), plus the JSON records under
-  `virtocommerce/dataset/data/`
+- Keep the TypeScript and GraphQL files of the suite (`<suiteDir>/`, skipping generated code, such as the
+  generated directories the facts' `layout.layers` name), its seed data files (`layout.layers.seedData`), and in the
+  framework's own repository also the framework's `src/` and `tests/unit/`
 - Spawn the `vc-qa-reviewer` agent with `/vc-review-test-code` on those files
 
 ### 2. Review

@@ -106,7 +106,7 @@ session quoting their words; never you. A change to an approved contract goes on
 | Analyse the source and design the case matrix | `/vc-plan-test-strategy` |
 | Write the contract and the build order | `/vc-plan-implementation` |
 
-## Example from this repository
+## Example from the framework's own repository
 
 The suite of the repository the package is developed in, not a rule: yours comes from your facts, `CLAUDE.md` and README.
 

@@ -80,9 +80,10 @@ Nothing outside `.qa/reports/` changed: `git status --short` now shows what the 
 showed (the repository may already hold untracked or changed files, or not be under git: then say that it could not be
 compared).
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Test id attribute: `data-test-id` (the default `testIdAttribute` of the framework's `defaultUse`, which
   `virtocommerce/playwright.config.ts` uses).

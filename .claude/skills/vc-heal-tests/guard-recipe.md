@@ -35,7 +35,7 @@ line of its stderr, so a Node warning is not taken for it): stop there, show the
 command or test in the repository until they have looked; a planted hook or config line runs with their rights. Any other non-zero
 result means "not clean" (the recipe exits 1 whatever the guard's own code, so a baseline without the two
 `.claude/checks/` files also gives it). Findings listed (a file outside the healer paths, which are directories of the
-suite such as `virtocommerce/pages/`, a changed expectation, an added skip, wait or similar): stop, show them to the
+suite such as `<suiteDir>/pages/`, a changed expectation, an added skip, wait or similar): stop, show them to the
 person, and go on to neither the judge nor a review. No finding listed: the guard could not run; report "not
 checked", never clean, and go on to neither the judge nor a review.
 
@@ -47,7 +47,7 @@ After a clean guard, re-run the definition of done's commands yourself (a mechan
 that the reviewer reconciles the healed state and not the expert's red record: for each project of the contract's
 case rows, with the expert's spec files, the stable series and the list into the same `report.<project>.json` and
 `list.<project>.json`, then reconcile ("Hand-off Paths", all three commands, the listing with the facts'
-`playwright`, such as `npx --no playwright test --config=virtocommerce --list ...`).
+`playwright`, such as `npx --no playwright test --config=<suiteDir> --list ...`).
 The expert's spec files are the ones that record's `list.<project>.json` files name; those name them relative to the
-suite directory (`tests/restapi/...`), so pass them as `<suiteDir>/<path>` (`virtocommerce/tests/restapi/...`). Exit 1
+suite directory (`tests/restapi/...`), so pass them as `<suiteDir>/<path>` (`<suiteDir>/tests/restapi/...`). Exit 1
 on a project (a stand that is not reachable included): the run is not done; show the reconcile lines to the person.

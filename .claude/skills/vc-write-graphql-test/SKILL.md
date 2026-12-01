@@ -6,7 +6,12 @@ argument-hint: "<area> <test-scenario>"
 
 ## GraphQL Spec Writing
 
-Specs live in `<suiteDir>/tests/graphql/<area>/<topic>.spec.ts` and run in the GraphQL project (a key of
+**Paths and names.** The paths, aliases (`@fixtures`, `@support/…`) and scripts below are those of a suite laid out
+like the framework's template (`npx vc-qa-agents init`), with `<suiteDir>` the facts' suite directory. Where the facts'
+`layout`, the repository's `CLAUDE.md` or README, or its neighbouring files put a layer elsewhere or name it otherwise,
+theirs win; never create a template directory that a suite laid out otherwise does not have.
+
+Specs live where the facts' `layout.specs` puts them (`<suiteDir>/tests/graphql/<area>/<topic>.spec.ts` in the template) and run in the GraphQL project (a key of
 `commands.test` in the project facts). A test that changes platform-wide state goes to the isolated directory.
 
 Read first: skill `vc-framework-rules`, then `vc-project-facts` (`node .claude/checks/project-facts.mts`). Copy the shape
@@ -14,9 +19,9 @@ of a neighbouring spec of the same area.
 
 ## Step 1: Find the Building Blocks
 
-- Document: `virtocommerce/graphql/operations/<area>/*.graphql`; import the generated `…Document` from
+- Document: `<suiteDir>/graphql/operations/<area>/*.graphql`; import the generated `…Document` from
   `@graphql/generated/graphql.ts`. Missing one? Add it with `/vc-create-graphql-layer`.
-- Test data: `arrange.carts`, `arrange.customers`, `arrange.orders`, `arrange.pickup`, … (`virtocommerce/arrange/`).
+- Test data: `arrange.carts`, `arrange.customers`, `arrange.orders`, `arrange.pickup`, … (`<suiteDir>/arrange/`).
 - Seeded records: `dataset.products.get(id)` and the like; stock helpers in `@dataset/stock.ts`.
 - Line items: `lineItemOf(cart, productId)` from `@graphql/line-items.ts`.
 
@@ -113,7 +118,7 @@ a promotion or a shipment), use `expect(cart).toHaveConsistentTotals()` rather t
 `@support/poll.ts`.
 
 **Repeated cases.** One table, one loop; rows may hold small lambdas (see
-`virtocommerce/tests/graphql/cart/cart-items.spec.ts`, `KINDS`).
+`<suiteDir>/tests/graphql/cart/cart-items.spec.ts`, `KINDS`).
 
 **Seeded values.** Read them, do not copy them: `String(dataset.products.get(PRODUCT_ID).code)`.
 
@@ -143,9 +148,10 @@ fails every time is a known issue (`vc-framework-rules`, Platform Defects): `PLA
 Run `commands.typecheck`, `commands.lint` (when the facts have one) and `commands.test["graphql"]` (the GraphQL project's key) from the project
 facts on the changed spec, with the run record the expert agent describes.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Reference specs: `virtocommerce/tests/graphql/cart/cart-items.spec.ts`,
   `virtocommerce/tests/graphql/cart/shopping-lists.spec.ts` (`shopperAs: "customer"`),

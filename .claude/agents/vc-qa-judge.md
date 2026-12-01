@@ -92,7 +92,7 @@ why. Then run `node .claude/checks/judge-verdict.mts check <file>`; it must prin
 Reply with the verdict file path, `pass` or `fail`, and one line for each failed criterion: what the expert must
 change. Nothing else.
 
-## Example from this repository
+## Example from the framework's own repository
 
 The suite of the repository the package is developed in, not a rule: yours comes from your facts and files.
 

@@ -6,6 +6,11 @@ argument-hint: "<area> <test-scenario>"
 
 ## E2E Spec Writing
 
+**Paths and names.** The paths, aliases (`@fixtures`, `@support/…`) and scripts below are those of a suite laid out
+like the framework's template (`npx vc-qa-agents init`), with `<suiteDir>` the facts' suite directory. Where the facts'
+`layout`, the repository's `CLAUDE.md` or README, or its neighbouring files put a layer elsewhere or name it otherwise,
+theirs win; never create a template directory that a suite laid out otherwise does not have.
+
 Specs live where the suite's Playwright configuration (`<suiteDir>/playwright.config.ts`) puts the browser projects
 (keys of `commands.test` in the project facts that run a browser): one directory per project, one subdirectory per
 area. A project that shares state between tests runs with one worker; read its configuration instead of assuming.
@@ -13,7 +18,7 @@ area. A project that shares state between tests runs with one worker; read its c
 A UI test checks the UI. Data rules (search semantics, prices, validation) are checked once through the API.
 
 Read first: skill `vc-framework-rules`, then `vc-project-facts` (`node .claude/checks/project-facts.mts`), then
-`virtocommerce/pages/README.md`. Copy the shape of a neighbouring spec of the same project.
+`<suiteDir>/pages/README.md`. Copy the shape of a neighbouring spec of the same project.
 
 ## Step 1: Browser State Before the Test
 
@@ -140,7 +145,7 @@ await expect.poll(() => cart.totalAmount()).toBeLessThan(before);
 1. `test`, `expect` from `@fixtures`; page objects from the fixtures, their types and constants from `@pages/...`.
 2. Every phase is a `test.step("arrange: …" | "act: …" | "assert: …")`.
 3. No conditionals, `as` casts or raw selectors in the spec. A missing locator or action goes into
-   `virtocommerce/pages/` (`/vc-create-ui-layer`).
+   `<suiteDir>/pages/` (`/vc-create-ui-layer`).
 4. Open pages with `navigate()` / `open(...)` / `start()`; no `page.goto` unless the URL itself is under test.
 5. Web-first assertions; no `waitForTimeout`, no `networkidle`, no `expect(await locator.isVisible())`.
 6. Data from `dataset`, changes through `arrange`, as the identity the browser is.
@@ -154,9 +159,10 @@ await expect.poll(() => cart.totalAmount()).toBeLessThan(before);
 Run `commands.typecheck`, `commands.lint` (when the facts have one) and `commands.test["<browser project>"]` from the project facts on the
 changed spec, with the run record the expert agent describes. Add `--headed --workers=1` to watch a run.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Projects: `e2e-frontend` (`virtocommerce/tests/e2e/frontend/<area>/<topic>.spec.ts`; areas account, cart, catalog,
   checkout, lists, site; `E2E_WORKERS` workers) and `e2e-backend` (`virtocommerce/tests/e2e/backend/page-builder/`; one

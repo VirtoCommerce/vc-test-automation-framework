@@ -6,6 +6,11 @@ argument-hint: "<area> <security-scenario>"
 
 ## Security Spec Writing
 
+**Paths and names.** The paths, aliases (`@fixtures`, `@support/…`) and scripts below are those of a suite laid out
+like the framework's template (`npx vc-qa-agents init`), with `<suiteDir>` the facts' suite directory. Where the facts'
+`layout`, the repository's `CLAUDE.md` or README, or its neighbouring files put a layer elsewhere or name it otherwise,
+theirs win; never create a template directory that a suite laid out otherwise does not have.
+
 A security spec proves a boundary holds: the platform refuses what it must refuse, and the refusal is the exact
 error the contract names. It uses the framework's own fixtures and clients, never a separate attack tool.
 
@@ -95,7 +100,7 @@ test.describe("settings access (<role without the permission>)", () => {
 To prove a credential stops working (a deactivated key, a revoked token), arrange the user and key
 (`arrange.security.platformUser()`, `arrange.security.apiKey(user)`), then
 `http.withHeaders({ api_key: value.reveal() })` and assert before and after the change, as
-`virtocommerce/tests/restapi/security/api-keys.spec.ts` does.
+`<suiteDir>/tests/restapi/security/api-keys.spec.ts` does.
 
 ### One customer reaching another's object (GraphQL)
 
@@ -137,7 +142,7 @@ test.describe("shopping lists (customer of their own)", () => {
 - `execute` throws a `GraphqlError` for any error entry, and its message lists each as `[CODE] message`, so
   `rejects.toThrow("[CODE]")` covers a refusal. When the oracle also says the data is `null` (or names several
   errors), use `executeRaw` and assert `result.data` and `result.errors`, as
-  `virtocommerce/tests/graphql/security/users.spec.ts` does.
+  `<suiteDir>/tests/graphql/security/users.spec.ts` does.
 - Over REST the same shape: `intruder.api.get(path)` for the intruder, the owner's object from `arrange`, and
   `expect(response.status).toBe(<status>)` for the refusal.
 
@@ -169,7 +174,7 @@ answer, an error). The header list and its values come from the oracle, never fr
 ### Input validation
 
 One table, one loop, one request per row; the reason is a substring of the platform's rejection (see
-`virtocommerce/tests/restapi/content/validation.spec.ts`):
+`<suiteDir>/tests/restapi/content/validation.spec.ts`):
 
 ```ts
 import { contentPath } from "@builders/content.ts";
@@ -236,9 +241,10 @@ Run `commands.typecheck`, `commands.lint` (when the facts have one) and `command
 `["isolated"]` for an isolated spec) from the project facts on the changed spec, with the run record the expert agent
 describes.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Reference specs: `virtocommerce/tests/restapi/security/api-keys.spec.ts` (401 and 403 with a key holder),
   `virtocommerce/tests/restapi/platform/assets.spec.ts` (anonymous 401),

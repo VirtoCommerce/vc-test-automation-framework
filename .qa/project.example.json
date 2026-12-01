@@ -1,5 +1,28 @@
 {
   "suiteDir": ".",
+  "layout": {
+    "specs": [
+      "tests/restapi/<module>/<topic>.spec.ts",
+      "tests/graphql/<area>/<topic>.spec.ts",
+      "tests/e2e/frontend/<area>/<topic>.spec.ts"
+    ],
+    "layers": {
+      "pageObjects": "pages/",
+      "seedData": "dataset/"
+    }
+  },
+  "testOptions": {
+    "user": {
+      "kind": "identity",
+      "requires": "the account that the API clients act as; anonymous when not set",
+      "set": "test.use({ user: ADMINISTRATOR })"
+    },
+    "modules": {
+      "kind": "requirement",
+      "requires": "the platform modules, and their versions, the test needs; the test is skipped, naming the module, where one is missing or outside its versions",
+      "set": "test.use({ modules: { pickup: MODULES.pickup } })"
+    }
+  },
   "docSources": [
     {
       "name": "Virto Commerce documentation",

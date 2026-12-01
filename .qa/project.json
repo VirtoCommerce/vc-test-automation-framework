@@ -1,5 +1,43 @@
 {
   "suiteDir": "virtocommerce",
+  "layout": {
+    "specs": [
+      "virtocommerce/tests/restapi/<module>/<topic>.spec.ts",
+      "virtocommerce/tests/graphql/<area>/<topic>.spec.ts",
+      "virtocommerce/tests/e2e/frontend/<area>/<topic>.spec.ts",
+      "virtocommerce/tests/e2e/backend/<app>/<topic>.spec.ts",
+      "virtocommerce/tests/isolated/restapi/<module>/<topic>.spec.ts",
+      "virtocommerce/tests/isolated/graphql/<area>/<topic>.spec.ts"
+    ],
+    "layers": {
+      "fixtures": "virtocommerce/fixtures/",
+      "pageObjects": "virtocommerce/pages/",
+      "graphqlOperations": "virtocommerce/graphql/operations/",
+      "graphqlGenerated": "virtocommerce/graphql/generated/",
+      "restGenerated": "virtocommerce/rest/generated/",
+      "testData": "virtocommerce/arrange/",
+      "builders": "virtocommerce/builders/",
+      "support": "virtocommerce/support/",
+      "seedData": "virtocommerce/dataset/"
+    }
+  },
+  "testOptions": {
+    "user": {
+      "kind": "identity",
+      "requires": "the dataset credentials that api, graphql and the admin UI act as; anonymous when not set",
+      "set": "test.use({ user: STORE_ADMINISTRATOR })"
+    },
+    "shopperAs": {
+      "kind": "identity",
+      "requires": "who the shopper is: \"anonymous\" (the default), \"customer\" (a customer created for the test) or dataset credentials",
+      "set": "test.use({ shopperAs: \"customer\" })"
+    },
+    "modules": {
+      "kind": "requirement",
+      "requires": "the platform modules, and their versions, the test needs; the test is skipped, naming the module, where one is missing or outside its versions",
+      "set": "test.use({ modules: { pickup: MODULES.pickup } })"
+    }
+  },
   "tracker": {
     "kind": "jira",
     "keyPattern": "^VCST-\\d+$",

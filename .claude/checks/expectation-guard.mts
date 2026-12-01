@@ -4,9 +4,9 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, posix, relative, resolve, sep, win32 } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
 
-import { PROJECT_FACTS_PATH, parseProjectFacts } from "./project-facts.mts";
+import { findProjectDir, PROJECT_FACTS_PATH, parseProjectFacts } from "./project-facts.mts";
 
 export type ChangedExpectation = { file: string; line: string };
 
@@ -410,18 +410,46 @@ function resolveTree(git: Git, base: string): string {
   }
 }
 
-function baselineFacts(git: Git, baseTree: string): ProjectFacts {
+/**
+ * The project directory (`findProjectDir`: the nearest directory at or above the current one with `.qa/project.json`)
+ * as a path inside the git repository, in `/` form: empty at the repository's top level. The facts' paths, such as the
+ * healer paths, are relative to it, while the trees the guard compares are the whole repository's.
+ *
+ * @throws Error when the project directory is not inside the repository.
+ */
+function projectPrefix(top: string): string {
+  const prefix = relative(top, findProjectDir()).split(sep).join("/");
+  if (prefix.startsWith("..") || isAbsolute(prefix)) {
+    throw new Error("expectation-guard: the project directory is not inside the git repository");
+  }
+  return prefix;
+}
+
+function topLevel(git: Git): string {
+  try {
+    return git(["rev-parse", "--show-toplevel"]).trim();
+  } catch {
+    throw new Error("expectation-guard: not inside a git repository");
+  }
+}
+
+function inRepository(prefix: string, path: string): string {
+  return prefix === "" ? path : `${prefix}/${path}`;
+}
+
+function baselineFacts(git: Git, baseTree: string, prefix: string): ProjectFacts {
+  const factsPath = inRepository(prefix, PROJECT_FACTS_PATH);
   let text: string;
   try {
-    text = git(["show", `${baseTree}:${PROJECT_FACTS_PATH}`]);
+    text = git(["show", `${baseTree}:${factsPath}`]);
   } catch {
-    throw new Error(`project.json: ${PROJECT_FACTS_PATH} cannot be read in the baseline`);
+    throw new Error(`project.json: ${factsPath} cannot be read in the baseline`);
   }
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error(`project.json: ${PROJECT_FACTS_PATH} is not valid JSON in the baseline`);
+    throw new Error(`project.json: ${factsPath} is not valid JSON in the baseline`);
   }
   return parseProjectFacts(json);
 }
@@ -457,7 +485,8 @@ function diffTrees(git: Git, base: string, current: string): string {
 
 function guard(git: Git, scratch: string, base: string): string[] {
   const baseTree = resolveTree(git, base);
-  const healerPaths = baselineFacts(git, baseTree).healerPaths;
+  const prefix = projectPrefix(topLevel(git));
+  const healerPaths = baselineFacts(git, baseTree, prefix).healerPaths.map((path) => inRepository(prefix, path));
   const currentTree = snapshotTree(git, scratch);
   const diff = diffTrees(git, baseTree, currentTree);
   const outside = findOutsideHealerPaths(changedFiles(git, baseTree, currentTree), healerPaths).map(
@@ -582,9 +611,10 @@ function includeTargets(git: Git, top: string): string[] {
  * configuration without changing the fingerprint.
  */
 function configFilesUnderHealerPaths(git: Git, top: string): string[] {
+  const projectDir = join(top, projectPrefix(top));
   let facts: ProjectFacts;
   try {
-    facts = parseProjectFacts(JSON.parse(readFileSync(join(top, PROJECT_FACTS_PATH), "utf8")));
+    facts = parseProjectFacts(JSON.parse(readFileSync(join(projectDir, PROJECT_FACTS_PATH), "utf8")));
   } catch (error) {
     throw new Error(`expectation-guard: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -599,14 +629,16 @@ function configFilesUnderHealerPaths(git: Git, top: string): string[] {
     .filter((field, index) => index % 2 === 0 && field.startsWith(FILE_ORIGIN))
     .map((field) => resolve(top, field.slice(FILE_ORIGIN.length)));
   const files = [...new Set([...origins, ...includeTargets(git, top)])];
-  const healerDirs = facts.healerPaths.map((path) => canonical(resolve(top, path.replace(TRAILING_SLASHES, ""))));
+  const healerDirs = facts.healerPaths.map((path) =>
+    canonical(resolve(projectDir, path.replace(TRAILING_SLASHES, ""))),
+  );
   return files.filter((file) => healerDirs.some((directory) => isUnder(canonical(file), directory)));
 }
 
 /**
  * Hashes `.git/config`, `config.worktree`, every file under `.git/info/` and `.git/hooks/`, every file in the directory
  * git runs hooks from (`core.hooksPath`, wherever it points), and `.qa/project.json` into one sha256, missing files
- * included, so adding a hook or a config line changes it. Refuses, as an error, when git reads a configuration file
+ * included (the facts of the project directory, `projectPrefix`), so adding a hook or a config line changes it. Refuses, as an error, when git reads a configuration file
  * under a healer path (`configFilesUnderHealerPaths`), since the healer could change that file unseen. Reads only.
  */
 function repoFingerprint(git: Git): string {
@@ -631,7 +663,7 @@ function repoFingerprint(git: Git): string {
     ...fingerprintEntries("config.worktree", join(gitDir, "config.worktree")),
     ...FINGERPRINT_DIRS.flatMap((dir) => fingerprintEntries(dir, join(commonDir, dir))),
     ...fingerprintEntries("hooksPath", configuredHooksDir()),
-    ...fingerprintEntries(PROJECT_FACTS_PATH, join(top, PROJECT_FACTS_PATH)),
+    ...fingerprintEntries(PROJECT_FACTS_PATH, join(top, projectPrefix(top), PROJECT_FACTS_PATH)),
   ];
   return createHash("sha256").update(entries.join("\n")).digest("hex");
 }

@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 
 import {
+  findProjectDir,
   importSuiteDependency,
   NODE_MODULES,
   PLAYWRIGHT_CLI,
@@ -657,9 +658,15 @@ function unlinkDependencies(worktree: string, packageDir: string): boolean {
  * link cannot be removed nothing else is deleted.
  *
  * @param packageDir the suite's npm project directory (`suitePackageDir`), whose `node_modules` is linked too.
+ * @param prefix the project directory inside the repository (`projectPrefix`), where the links are.
  */
-export async function removeWorktree(root: string, worktree: string, packageDir = ROOT_SUITE_DIR): Promise<void> {
-  if (!unlinkDependencies(worktree, packageDir)) {
+export async function removeWorktree(
+  root: string,
+  worktree: string,
+  packageDir = ROOT_SUITE_DIR,
+  prefix = "",
+): Promise<void> {
+  if (!unlinkDependencies(join(worktree, prefix), packageDir)) {
     return;
   }
   const removed = await run("git", ["worktree", "remove", "--force", worktree], root);
@@ -879,8 +886,10 @@ async function runOnce(
  * repository's `HEAD`, the working tree's uncommitted changes and the spec as it is on disk, links to `node_modules`
  * (the root's, and the suite's own when it is its own npm project) and the `.env*` files of the suite directory
  * (`suiteDir` of the project facts). Playwright, from the suite's own `node_modules` when it has one, runs with the
- * suite's config (`playwrightConfigArgs`). The test is run once as it is, with no retries, and must pass; then the literal on
- * `line` is changed and the same test run again.
+ * suite's config (`playwrightConfigArgs`). The project directory is the nearest directory at or above the current one
+ * that holds `.qa/project.json` (`findProjectDir`), which may be a subdirectory of the git repository; the spec path,
+ * the facts and the links are relative to it, in the repository and in the worktree alike. The test is run once as it
+ * is, with no retries, and must pass; then the literal on `line` is changed and the same test run again.
  *
  * `failed` is true only when the test passed before the change and failed after it. A flaky or skipped result, and a
  * test that is expected to fail, are errors, not proofs. The worktree is removed on every path, and the removal never
@@ -900,7 +909,9 @@ export async function proveFails(
   project?: string,
 ): Promise<ProveFailsResult> {
   checkedLine(line);
-  const root = resolve((await git(["rev-parse", "--show-toplevel"], process.cwd())).trim());
+  const top = resolve((await git(["rev-parse", "--show-toplevel"], process.cwd())).trim());
+  const root = findProjectDir();
+  const prefix = projectPrefix(top, root);
   const { suiteDir } = readProjectFactsIn(root);
   const packageDir = suitePackageDir(root, suiteDir);
   const specPath = await checkedSpec(spec, root);
@@ -908,15 +919,16 @@ export async function proveFails(
   const source = readFileSync(join(root, specPath), "utf8");
   mutateAssertion(source, line);
   const worktree = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
-  const command = [join(worktree, packageDir, ...PLAYWRIGHT_CLI), "test", ...playwrightConfigArgs(suiteDir)];
+  const work = join(worktree, prefix);
+  const command = [join(work, packageDir, ...PLAYWRIGHT_CLI), "test", ...playwrightConfigArgs(suiteDir)];
   try {
-    await git(["worktree", "add", "--detach", worktree, "HEAD"], root);
-    await overlayWorkingTree(root, worktree, specPath);
-    copyEnvFiles(root, worktree, suiteDir);
-    linkDependencies(root, worktree, packageDir);
+    await git(["worktree", "add", "--detach", worktree, "HEAD"], top);
+    await overlayWorkingTree(top, worktree, posix.join(prefix, specPath));
+    copyEnvFiles(root, work, suiteDir);
+    linkDependencies(root, work, packageDir);
     const reportFile = join(worktree, ".prove-fails-report.json");
     const listed = await playwright(
-      worktree,
+      work,
       command,
       ["--list", "--no-deps", ...(project === undefined ? [] : [`--project=${project}`]), specPath],
       reportFile,
@@ -924,16 +936,30 @@ export async function proveFails(
     const target = resolveTest(listed.report, specPath, suiteSpec, title, project);
     refuseExpectedFailure(target.title, target.expectedStatus);
     const change = mutateAssertion(source, line, target.line);
-    const before = await runOnce(worktree, command, specPath, target, reportFile);
+    const before = await runOnce(work, command, specPath, target, reportFile);
     if (before.failed) {
       throw problem(`the test "${target.title}" fails before the change: ${firstLine(before.output)}`);
     }
-    writeFileSync(join(worktree, specPath), change.source);
-    const after = await runOnce(worktree, command, specPath, target, reportFile);
+    writeFileSync(join(work, specPath), change.source);
+    const after = await runOnce(work, command, specPath, target, reportFile);
     return { ...after, mutated: change.mutated };
   } finally {
-    await removeWorktree(root, worktree, packageDir);
+    await removeWorktree(top, worktree, packageDir, prefix);
   }
+}
+
+/**
+ * The project directory's path inside the git repository, in `/` form: empty when the agents work at the repository's
+ * top level, else the subdirectory that holds `.qa/project.json`.
+ *
+ * @throws Error when the project directory is not inside the repository.
+ */
+function projectPrefix(top: string, projectDir: string): string {
+  const prefix = normalize(relative(top, projectDir));
+  if (prefix.startsWith("..") || isAbsolute(prefix)) {
+    throw problem(`the project directory ${projectDir} is not inside the git repository ${top}`);
+  }
+  return prefix;
 }
 
 function usage(): Error {

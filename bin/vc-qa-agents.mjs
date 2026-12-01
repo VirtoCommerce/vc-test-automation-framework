@@ -513,6 +513,12 @@ function pointFactsAtSuite(target, suiteDir) {
   facts.suiteDir = suiteDir;
   facts.commands = suiteCommands(facts.commands, suiteDir);
   facts.healerPaths = facts.healerPaths.map((dir) => inSuite(suiteDir, dir));
+  if (facts.layout !== undefined) {
+    facts.layout.specs = facts.layout.specs.map((pattern) => inSuite(suiteDir, pattern));
+    facts.layout.layers = Object.fromEntries(
+      Object.entries(facts.layout.layers ?? {}).map(([key, dir]) => [key, inSuite(suiteDir, dir)]),
+    );
+  }
   writeFileSync(path, `${JSON.stringify(facts, null, 2)}\n`);
 }
 

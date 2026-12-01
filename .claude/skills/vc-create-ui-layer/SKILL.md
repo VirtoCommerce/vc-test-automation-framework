@@ -6,12 +6,17 @@ argument-hint: "<page-or-component>"
 
 ## UI Layer
 
+**Paths and names.** The paths, aliases (`@fixtures`, `@support/…`) and scripts below are those of a suite laid out
+like the framework's template (`npx vc-qa-agents init`), with `<suiteDir>` the facts' suite directory. Where the facts'
+`layout`, the repository's `CLAUDE.md` or README, or its neighbouring files put a layer elsewhere or name it otherwise,
+theirs win; never create a template directory that a suite laid out otherwise does not have.
+
 Page objects hold locators and user actions: no API calls, no test data, no test assertions. Specs hold no selectors,
-so every locator a test needs lives here. In this suite they live in `virtocommerce/pages/` and import only
+so every locator a test needs lives here. In the template they live in `<suiteDir>/pages/` (the facts' `layout.layers.pageObjects`) and import only
 `@playwright/test` and each other, by relative paths; specs and fixtures import them through `@pages/*`.
 
 Read first: skill `vc-framework-rules`, then `vc-project-facts` (`node .claude/checks/project-facts.mts`), then
-`virtocommerce/pages/README.md`, which holds the naming and placement rules.
+`<suiteDir>/pages/README.md`, which holds the naming and placement rules.
 
 ## Where Things Live
 
@@ -172,9 +177,10 @@ locator.filter({ hasText: exactText(name) });
 Run `commands.typecheck`, `commands.lint` (when the facts have one) and `commands.test["<browser project>"]` from the project facts on a spec
 that uses the page object. Run the spec with each relevant setting value when the page object branches on it.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Rules for the directory: `virtocommerce/pages/README.md`; Biome's one-class-per-file and kebab-case rules for it are
   in `.biome/layers.json`.

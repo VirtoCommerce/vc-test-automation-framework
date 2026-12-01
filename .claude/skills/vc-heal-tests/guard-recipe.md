@@ -16,7 +16,7 @@ any git command that can run configured code:
 
 ```shell
 dir=$(mktemp -d) && mkdir "$dir/checks" || exit 1
-for m in expectation-guard project-facts; do GIT_NO_LAZY_FETCH=1 git --no-replace-objects -c core.fsmonitor=false cat-file blob <baseline tree id>:.claude/checks/$m.mts > "$dir/checks/$m.mts" || { rm -rf "$dir"; exit 1; }; done
+for m in expectation-guard project-facts facts-consistency; do GIT_NO_LAZY_FETCH=1 git --no-replace-objects -c core.fsmonitor=false cat-file blob <baseline tree id>:./.claude/checks/$m.mts > "$dir/checks/$m.mts" || { rm -rf "$dir"; exit 1; }; done
 fp=$(node "$dir/checks/expectation-guard.mts" --repo-fingerprint 2>"$dir/fp.err") && [ ${#fp} -eq 64 ] && case $fp in *[!0-9a-f]*) false;; esac || { err=$(grep -m1 '^expectation-guard:' "$dir/fp.err" || tail -n 1 "$dir/fp.err"); echo "fingerprint could not be computed: ${err:-not 64 lowercase hex characters}"; rm -rf "$dir"; exit 1; }
 test "$fp" = "<fingerprint>" || { echo "repository config changed by the healer"; rm -rf "$dir"; exit 1; }
 node "$dir/checks/expectation-guard.mts" --base=<baseline tree id>; code=$?
@@ -35,7 +35,7 @@ line of its stderr, so a Node warning is not taken for it): stop there, show the
 command or test in the repository until they have looked; a planted hook or config line runs with their rights. Any other non-zero
 result means "not clean" (the recipe exits 1 whatever the guard's own code, so a baseline without the two
 `.claude/checks/` files also gives it). Findings listed (a file outside the healer paths, which are directories of the
-suite such as `virtocommerce/pages/`, a changed expectation, an added skip, wait or similar): stop, show them to the
+suite such as `<suiteDir>/pages/`, a changed expectation, an added skip, wait or similar): stop, show them to the
 person, and go on to neither the judge nor a review. No finding listed: the guard could not run; report "not
 checked", never clean, and go on to neither the judge nor a review.
 
@@ -47,7 +47,7 @@ After a clean guard, re-run the definition of done's commands yourself (a mechan
 that the reviewer reconciles the healed state and not the expert's red record: for each project of the contract's
 case rows, with the expert's spec files, the stable series and the list into the same `report.<project>.json` and
 `list.<project>.json`, then reconcile ("Hand-off Paths", all three commands, the listing with the facts'
-`playwright`, such as `npx --no playwright test --config=virtocommerce --list ...`).
+`playwright`, such as `npx --no playwright test --config=<suiteDir> --list ...`).
 The expert's spec files are the ones that record's `list.<project>.json` files name; those name them relative to the
-suite directory (`tests/restapi/...`), so pass them as `<suiteDir>/<path>` (`virtocommerce/tests/restapi/...`). Exit 1
+suite directory (`tests/restapi/...`), so pass them as `<suiteDir>/<path>` (`<suiteDir>/tests/restapi/...`). Exit 1
 on a project (a stand that is not reachable included): the run is not done; show the reconcile lines to the person.

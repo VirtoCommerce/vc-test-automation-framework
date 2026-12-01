@@ -83,7 +83,7 @@ Besides the shape of each field, the command refuses a file that is still the te
 domain or the `PROJ` tracker key. It also checks the file against the repository: every `npm run` script of a command
 exists in the `package.json` it runs against (of its `--prefix` directory, else the suite's own, else the root's),
 every key of `commands.test` (except `unit` and `all`) and of `quality.durationBudgetMs` is a project of the suite's
-`playwright.config`, and every `healerPaths` entry is a directory. A config whose projects it cannot read statically
+`playwright.config`, and every `healerPaths` entry and `layout.layers` directory is a directory. A config whose projects it cannot read statically
 is noted on stderr and its project names are not checked. The printed facts add `playwright`, the command the agents
 start Playwright Test on the suite with from the repository root, which the command derives from `suiteDir` and the
 files present.
@@ -91,6 +91,8 @@ files present.
 | Field             | Holds                                                                                                       |
 | ----------------- | ----------------------------------------------------------------------------------------------------------- |
 | `suiteDir`        | The directory of the test suite with its own `playwright.config.ts` and `.env`; `.` for the root            |
+| `layout`          | Optional: where specs go (patterns, one spec per owning behaviour) and the directory of each layer          |
+| `testOptions`     | Optional: the `test.use` options the suite declares, what each requires and how a test sets it              |
 | `tracker`         | The tracker kind, its key pattern and the routes to read a ticket by (optional: else pasted text only)      |
 | `docSources`      | Where the agents look up how the product should behave                                                      |
 | `commands`        | The type check, one test command for each Playwright project plus `unit` and `all`, and the lint (optional) |
@@ -104,7 +106,63 @@ files present.
 | `healerPaths`     | The directories the healer may change: page objects and test data, never the specs                          |
 
 The prompts name no solution: `node .claude/checks/scan-prompts.mts` checks that the shipped files hold none of the
-facts' accounts, role names or hosts.
+facts' accounts, role names or hosts, and no path that starts with the facts' `suiteDir`. The examples taken from the
+framework's own repository sit under the heading "Example from the framework's own repository" and are not rules.
+
+The checks read `.qa/project.json` in the nearest directory at or above the one they run in, so the agents, `.qa/`
+and the suite may sit in a subdirectory of the git repository: open Claude Code in that directory.
+
+### Layout and test options
+
+Without `layout`, the agents place specs and building blocks as the repository's `CLAUDE.md`, README and neighbouring
+files show. With it, a spec goes where a pattern of `layout.specs` puts the behaviour that owns it, and a building
+block goes to the directory of its kind in `layout.layers`. Patterns are relative to the repository root and lie in
+`suiteDir`; each has a `<name>` placeholder for what the spec is named after:
+
+```json
+{
+  "layout": {
+    "specs": ["tests/api/<feature>.spec.ts", "tests/ui/<feature>.spec.ts"],
+    "layers": { "clients": "clients/", "pageObjects": "pages/", "testData": "data/", "seedData": "seed/" }
+  }
+}
+```
+
+`testOptions` lists the options of the suite's fixtures that a test sets with `test.use`: `identity` options say who
+acts, `requirement` options say what a test needs of the stand (the suite skips the test, with the reason, where the
+stand does not meet it), `setting` options anything else. Without the field, the agents set only the framework's
+`modules`. A suite that runs once per configuration of the same solution declares its requirements here, and its tests
+declare what they need instead of being placed or copied per configuration:
+
+```json
+{
+  "testOptions": {
+    "user": {
+      "kind": "identity",
+      "requires": "the account the API clients act as; anonymous when not set",
+      "set": "test.use({ user: ADMINISTRATOR })"
+    },
+    "modules": {
+      "kind": "requirement",
+      "requires": "the platform modules, and their versions, the test needs",
+      "set": "test.use({ modules: { pickup: MODULES.pickup } })"
+    },
+    "featureFlags": {
+      "kind": "requirement",
+      "requires": "feature flags in a given state; the test is skipped where a flag is in another state",
+      "set": "test.use({ featureFlags: { checkout: { name: \"<flag name>\", isActive: true } } })"
+    },
+    "dataProfile": {
+      "kind": "requirement",
+      "requires": "data seeded for one configuration; the test is skipped on a stand seeded for another",
+      "set": "test.use({ dataProfile: \"<configuration>\" })"
+    }
+  }
+}
+```
+
+A test whose subject is such a switch asserts it rather than requiring it, so that a flipped flag fails the test
+instead of skipping it.
 
 ### Where the suite lives
 
@@ -118,7 +176,7 @@ The agents support three layouts, told apart by `suiteDir` and the files in it:
 
 A suite directory is its own npm project when it has its own `package.json`: its lock file, `node_modules`,
 `playwright.config.ts` and `.env` are there, and the repository root may have no `package.json` at all. The agents,
-the hook and `.qa/project.json` still belong at the repository root, and Claude Code must be opened there: it reads
+the hook and `.qa/project.json` still belong in the directory above it, and Claude Code must be opened there: it reads
 agents, commands and skills only from the `.claude/` directory of the project it was opened in. Install them from the
 root with the package the suite already has, `npm exec --prefix tests-suite -- vc-qa-agents`, or start a new suite with
 `init tests-suite` (see [Getting started](../getting-started.md#a-suite-in-a-subdirectory)).
@@ -228,6 +286,14 @@ runs each role as its own agent:
 `/vc-qa-plan`, `/vc-qa-implement`, `/vc-qa-review`, `/vc-qa-heal`, `/vc-qa-explore` and `/vc-qa-coverage` run one role.
 The rules every test follows are in the `vc-framework-rules` skill; the read-only agents are held to their commands by
 the hook.
+
+A case that cannot be built yet, such as one that needs an endpoint that does not exist, a live integration the stand
+lacks or data the stand cannot hold, is decided by you: the planner asks, and on your yes lists it under
+`## Not buildable yet` with the reason, which your approval of the contract approves (during implementation, an
+amendment with a `Not buildable: <case id>: <reason>` line does the same). Its test is written and marked
+`test.fixme(true, "<the contract's reason>")` in its own untitled describe, and the judge counts it as approved-unbuildable,
+never as a failure; any other `test.fixme` is a failure. When `prove-fails` cannot run, the judge reports the case as
+unproven, and the test is not passed by reasoning.
 
 ## Clean up the working files
 

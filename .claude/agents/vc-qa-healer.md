@@ -76,9 +76,10 @@ an entry, and every change in the diff is explained there. Reply with the report
 proposed, product defects, stand data, flaky, escalated, and the guard result. Name no review command:
 `/vc-qa-heal` or `/vc-qa` composes the hand-off to `/vc-qa-review` from its own guard run.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Test projects, the keys of `commands.test`: `restapi`, `graphql`, `e2e-frontend`, `e2e-backend`, `isolated`, `unit`. The
   healer paths are `virtocommerce/pages/` (page objects), `virtocommerce/arrange/` (the `arrange` factory),

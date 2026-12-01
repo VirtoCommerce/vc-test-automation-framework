@@ -6,7 +6,12 @@ argument-hint: "<platform-module> <test-scenario>"
 
 ## REST API Spec Writing
 
-Specs live in `<suiteDir>/tests/restapi/<platform-module>/<topic>.spec.ts` and run in the REST project (a key of
+**Paths and names.** The paths, aliases (`@fixtures`, `@support/…`) and scripts below are those of a suite laid out
+like the framework's template (`npx vc-qa-agents init`), with `<suiteDir>` the facts' suite directory. Where the facts'
+`layout`, the repository's `CLAUDE.md` or README, or its neighbouring files put a layer elsewhere or name it otherwise,
+theirs win; never create a template directory that a suite laid out otherwise does not have.
+
+Specs live where the facts' `layout.specs` puts them (`<suiteDir>/tests/restapi/<platform-module>/<topic>.spec.ts` in the template) and run in the REST project (a key of
 `commands.test` in the project facts). Place them by the platform module that owns the behaviour. A test that changes
 platform-wide state (global settings, index, restart, store access) goes to the isolated directory instead.
 
@@ -17,13 +22,13 @@ of a neighbouring spec of the same project.
 
 - The endpoint: there are no REST clients. Call it directly on the `api` fixture (`HttpClient`) and type the body with
   the generated types in `@rest/generated/platform.ts` (search the file for the operation's model, imported as a short
-  alias). Missing or outdated types: regenerate with `npm run codegen:vc:rest` (needs the running platform), never
+  alias). Missing or outdated types: regenerate with the suite's codegen script (needs the running platform), never
   edit the file.
-- Test data: `arrange.<domain>.<x>()` (`virtocommerce/arrange/<domain>.ts`). Missing one? Add a method to the domain
-  file, on top of a builder in `virtocommerce/builders/`.
+- Test data: `arrange.<domain>.<x>()` (`<suiteDir>/arrange/<domain>.ts`). Missing one? Add a method to the domain
+  file, on top of a builder in `<suiteDir>/builders/`.
 - Payloads for a create under test: `newX()` builders from `@builders/<area>.ts`; they give unique names and, where the
   platform keeps it, a client-side `id`.
-- Seeded records: `dataset.<collection>.get(id)`; ids come from `virtocommerce/dataset/data/<collection>/*.json`, never
+- Seeded records: `dataset.<collection>.get(id)`; ids come from `<suiteDir>/dataset/data/<collection>/*.json`, never
   from memory.
 - Identities: the credentials of `roles["<role>"]` from the project facts, as the suite's dataset users export them
   (`@dataset/users.ts`); any other dataset user is `credentialsOf("<user name>")` from the same file.
@@ -171,9 +176,10 @@ Never `toEqual([...])` on a whole search result: other tests create data in para
 Run `commands.typecheck`, `commands.lint` (when the facts have one) and `commands.test["restapi"]` (the REST project's key) from the project facts
 on the changed spec, with the run record the expert agent describes.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Reference specs: `virtocommerce/tests/restapi/pricing/pricelists.spec.ts`,
   `virtocommerce/tests/restapi/security/api-keys.spec.ts`, `virtocommerce/tests/restapi/content/validation.spec.ts`.

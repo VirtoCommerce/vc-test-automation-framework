@@ -5,7 +5,7 @@ import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 
 import { contractReferences, namesCase } from "./contract.mts";
-import { ROOT_SUITE_DIR, readProjectFacts } from "./project-facts.mts";
+import { findProjectDir, ROOT_SUITE_DIR, readProjectFacts } from "./project-facts.mts";
 import { EXPLORER_WRITE_DIR, HEALER_RUN_DIR, JUDGE_WRITE_DIR, PROBE_DIR, PROBE_FILE } from "./readonly-shell.mts";
 import { contractSeries, sameSpec } from "./run-record.mts";
 
@@ -545,7 +545,7 @@ if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
       throw new Error(USAGE);
     }
     const days = parseDays(flags);
-    const root = process.cwd();
+    const root = findProjectDir();
     let facts: ReturnType<typeof readProjectFacts>;
     try {
       facts = readProjectFacts();

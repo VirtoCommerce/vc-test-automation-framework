@@ -178,8 +178,8 @@ function projectProblems(facts: ProjectFacts, commands: readonly Command[], proj
  * Checks the facts against the repository: every `npm run` script a command names is in the `package.json` it runs
  * against (of its `--prefix` directory, else of the suite when it is its own npm project, else of the root); every key of
  * `commands.test` (except `unit` and `all`), every key of `quality.durationBudgetMs` and every `--project` a command
- * passes is a project of the suite's Playwright config; every `healerPaths` entry is an existing directory. What
- * could not be read is a note, not a problem.
+ * passes is a project of the suite's Playwright config; every `healerPaths` entry and every `layout.layers` directory
+ * is an existing directory. What could not be read is a note, not a problem.
  */
 export function crossCheck(facts: ProjectFacts, world: SuiteWorld): Consistency {
   const commands = commandsOf(facts);
@@ -199,6 +199,13 @@ export function crossCheck(facts: ProjectFacts, world: SuiteWorld): Consistency 
       );
     }
   });
+  for (const [key, path] of Object.entries(facts.layout?.layers ?? {})) {
+    if (!world.isDirectory(path)) {
+      problems.push(
+        `layout.layers.${key} "${path}" is not a directory of the repository: create it or remove the entry`,
+      );
+    }
+  }
   return { problems, notes };
 }
 

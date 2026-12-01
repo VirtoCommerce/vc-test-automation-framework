@@ -48,7 +48,9 @@ under test creates with no `...Later` removal registered right after the act; fi
 sleeps, `networkidle`); credentials or URLs as literals, or a store id as a literal anywhere but one module-level constant; a `test.fixme`, `test.skip`, retry or workaround
 that hides a platform defect, or a `test.fail` that is not a known-issue mark (`vc-framework-rules`, Platform Defects); a skip with no reason; a changed expected value or assertion that moves
 toward the build; shared state changed outside the isolated project's directory; a layer import the layer
-configuration forbids. Typical Warnings: duplicated building blocks, conditionals or casts in a spec, raw selectors
+configuration forbids; a spec, directory or describe per configuration, tenant or stand, or a test gated on the
+switch it is about. `test.fixme` is fine only for a case the contract approves as not buildable yet, as
+`vc-framework-rules` Failing Loudly shows. Typical Warnings: duplicated building blocks, conditionals or casts in a spec, raw selectors
 in a spec, fallbacks that hide missing data, a deletion proven only by search.
 
 A break of a framework rule that the contract itself writes as an `assumed:` line (the person was never asked, or did not
@@ -114,9 +116,10 @@ Output format, exactly (this one, not the skill's):
 <APPROVE / REQUEST_CHANGES / NEEDS_DISCUSSION>
 ```
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Style source: `CLAUDE.md` and `docs/contributing/conventions.md` (no code comments, `function` declarations,
   "frontend" not "storefront"); `npm run check` sorts imports.

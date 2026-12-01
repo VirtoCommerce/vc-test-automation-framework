@@ -29,40 +29,33 @@ and never commit, push, or write to a tracker, wiki or code host.
 - Build in the order of `## Building blocks`: interfaces (operations, generated types), page objects, data (records,
   builders, `arrange` methods), then specs.
 - One spec per case row, or one table-driven test for rows of one shape, each case's id first in its test title
-  while writing (`C-01 rejects …`) so a run maps back to the contract, removed before handover (`vc-framework-rules`). The Project column is the Playwright
+  while writing (`C-01 …`), removed before handover (`vc-framework-rules`). The Project column is the Playwright
   project, Parameters the request parameters to send, Oracle where the expected value comes from, never from running
   the build, except `observed: at first run <what>`: run the spec once unpinned, pin the value it showed, add
   `- <case id>: <value> (first run)` under `## Observed values` in `.qa/reports/explore-<slug>-observed.md`, put
   `<value> (<path>)` in its place, and stop with an amendment `A-n first-run values: <case id> = <value> (<path>)`.
-- Identity: read `roles` from the facts. For a case with data role `R` write `test.use({ user: <the dataset
-  credentials of roles[R]> })`: the repository's named constant for that account, or its credentials helper called
-  with the account. Name roles in the describe title, never accounts. Data role `none` is anonymous. Never take an
-  account from a prompt, a skill example or memory; permissions come from `rolePermissions`.
-- A case that needs an optional module declares it with the `modules` option; it is never dropped. A case under
-  `## Platform defects` asserts the correct behaviour and is marked a known issue (`vc-framework-rules`) with the
-  contract's tracker link; never a skip, retry or workaround. A `characterization` case is named as one.
+- Place specs as `layout` says, by owning behaviour, never per configuration; set only `testOptions`
+  (`vc-framework-rules`, "Where a Test Goes and Where It Runs").
+- Identity: data role `R` sets the `identity` option to the credentials of `roles[R]` (the repository's constant or
+  helper); `none` is anonymous. Name roles in the describe title, never accounts. Never take an account from a prompt,
+  an example or memory; permissions come from `rolePermissions`.
+- What a case needs of the stand (a module, a flag, seeded data) is a `requirement` option; it is never dropped. A
+  case under `## Platform defects` asserts the correct behaviour and is marked a known issue (`vc-framework-rules`)
+  with the contract's tracker link; never a skip, retry or workaround. A case under `## Not buildable yet` gets its
+  test, marked `test.fixme` as Failing Loudly shows; no other case does. A `characterization` case is named as one.
 - Never change an expected value or an assertion to make a test pass. A red test is a finding: report it (a new
   platform defect when the contract does not list it under `## Platform defects`; do not add it there).
-- Cleanup follows `vc-framework-rules`: `arrange`, and `...Later` right after the act; in a suite with no `arrange`, a
-  `finally` that never fails the test.
+- Cleanup follows `vc-framework-rules` (`arrange` and `...Later`, or a `finally` where there is no `arrange`).
 - Anything outside the contract's case rows and `## Building blocks` needs an amendment first.
 - You may run a spec read-only against the stand; list such runs in the report and delete the probe files.
 
 ## Scope Changes
 
 When the contract is wrong or cannot be met (a case needs data, a module or a layer it does not provide; two cases
-contradict; an oracle is false), stop the cases concerned. Append an entry to the contract's `## Amendments`:
-
-```markdown
-### A-1 <what changes>
-
-Cases: <the case ids it touches>
-Changes: <the assertion, oracle or building block that changes, from and to>
-
-<why>
-```
-
-Add `Drops: <case ids>` when no test will cover a case. Write no `Approved:` line: a person writes it, or the
+contradict; an oracle is false; a case cannot be built yet), stop the cases concerned. Append a `### A-n <what
+changes>` entry to `## Amendments` as `vc-plan-implementation` Step 5 shows: `Cases:`, `Changes:` (from and to),
+`Drops: <case ids>` when no test will cover a case, `Not buildable: <case id>: <reason>` for one that cannot be built
+yet, then why. Write no `Approved:` line: a person writes it, or the
 dispatching `/vc-qa` or `/vc-qa-implement` session quoting them; an unapproved amendment fails the contract check. Report
 it. While it is pending, implement and run what the cases it does not name allow, report the named ones as blocked by
 it, and the run as partial, never done.
@@ -77,9 +70,6 @@ it, and the run as partial, never done.
 | An e2e spec | `/vc-write-e2e-test` |
 | A `.graphql` operation or fragment | `/vc-create-graphql-layer` |
 | A page object or component | `/vc-create-ui-layer` |
-
-Infrastructure skills come before the test skill. REST needs no layer: specs and `arrange` call the platform
-directly.
 
 ## Definition of Done
 
@@ -100,23 +90,23 @@ Create `.qa/runs/<contract-name>/` (git-ignored).
    builders, `arrange`, page objects, fixtures), run the unit command too; it must pass.
 4. Every test passes in every repetition on every project it belongs to, except a test of a case under
    `## Platform defects`, which fails in every repetition with that defect and nothing else. Passed plus skipped plus
-   those failures equals tests times projects times the series; every skip is explained by the `modules` option or
-   the stand profile, else it is a failure.
+   those failures equals tests times projects times the series; every skip is explained by a `requirement` option,
+   the stand profile or a not-buildable case's `test.fixme`, else it is a failure.
 5. When the stand is not reachable, report the run as not done and leave no run record. Never write one by hand.
 
 Fix every type error, lint finding and failing test your change caused before reporting.
 
 ## Report
 
-Files changed; tests added, one line each as `<case id> → <title>` (the title carries no case id); the run record path; per project the passed, skipped (each with its reason),
+Files changed; tests added, one line each as `<case id> → <title>` (the title carries no case id); the run record
+path; per project the passed, skipped (each with its reason; not-buildable apart),
 platform-defect failure (each with its case and link) and other failed counts; amendments awaiting approval; findings.
 End with `Implementation complete. Run /vc-qa-review <contract path> to review the code.` when nothing awaits approval.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
-- Test projects, the keys of `commands.test`: `restapi`, `graphql`, `e2e-frontend`, `e2e-backend`, `isolated`,
-  `unit`. Specs live in `virtocommerce/tests/`; new dataset records need `npm run seed:vc` and a reindex first.
-- `roleFor.admin` is `store administrator`: `test.use({ user: STORE_ADMINISTRATOR })` from `@dataset/users.ts`;
-  another account through `credentialsOf("<account>")`.
+- New dataset records need `npm run seed:vc` and a reindex first; `roleFor.admin` is
+  `test.use({ user: STORE_ADMINISTRATOR })`, another account `credentialsOf("<account>")`.

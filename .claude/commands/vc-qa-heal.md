@@ -14,7 +14,7 @@ one.
    exits non-zero or prints anything but 64 lowercase hexadecimal characters (a configuration file under a healer
    path, for one), show the person "fingerprint could not be computed:" followed by its stderr line, and do not
    dispatch the healer. Then store the guard recipe as the baseline holds it:
-   `GIT_NO_LAZY_FETCH=1 git --no-replace-objects -c core.fsmonitor=false cat-file blob <baseline tree id>:.claude/skills/vc-heal-tests/guard-recipe.md`
+   `GIT_NO_LAZY_FETCH=1 git --no-replace-objects -c core.fsmonitor=false cat-file blob <baseline tree id>:./.claude/skills/vc-heal-tests/guard-recipe.md`
    prints it; keep that text, and when it prints nothing, do not dispatch the healer. Dispatch the agent fresh with
    the target and that baseline id, nothing else. It re-runs, classifies (test defect, product defect, stand data,
    flaky), fixes page objects, data and waits, and stops after three rounds.

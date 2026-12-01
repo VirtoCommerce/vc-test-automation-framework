@@ -37,13 +37,22 @@ fill every section:
   `A-n first-run values: <case id> = <value> (<report>)`; a `(first run)` value passes only once that entry is
   approved.
 - **Observed only**: every case whose oracle is only `observed:`, marked `characterization` or `confirmed by <who>`.
-- **Stand needs**: profile, required modules (with the minimum version the suite relies on) and data roles.
+- **Stand needs**: profile, required modules (with the minimum version the suite relies on) and data roles, and what
+  each case requires of the stand through the facts' `testOptions` of kind `requirement` (modules, a feature flag in a
+  state, data seeded for a configuration): the stand profile a test declares, never a configuration, tenant or stand
+  it is written for (`vc-framework-rules`, "Where a Test Goes and Where It Runs").
 - **Building blocks**: what to reuse and what to add, in dependency order, naming the existing file each addition
   follows and the skill to use. Never propose a new file when an existing one can be extended. Never ask for case
   ids in test titles (`vc-framework-rules`, Spec Structure).
 - **Platform defects**: each case whose correct behaviour the platform is known to break, with the defect and its
   tracker link, or `no ticket yet`; `None` when there is none. Its test asserts the correct behaviour and stays
   failing, with the link as an `issue` annotation.
+- **Not buildable yet** (optional): a case that cannot be built yet (an endpoint that does not exist, a live
+  integration the stand lacks, data the stand cannot hold), as `- <case id>: <reason>`. Only a case the person agreed
+  to: ask, never decide alone; without an answer the case stays a case and the question goes into the approval
+  question. The contract's approval approves the section. Its test is written and marked `test.fixme`
+  (`vc-framework-rules`, Failing Loudly); the judge counts it as approved-unbuildable. A case is not buildable or a
+  platform defect, never both.
 - **Verification**: the typecheck, lint (when the facts have one) and test commands from the facts, then the commands that run the new specs.
 
 ## Step 3: Order the Building Blocks
@@ -62,16 +71,18 @@ Fix the contract until it passes; never edit the facts to make it pass.
 
 When implementation shows the contract is wrong, the implementer stops the cases concerned and adds an `## Amendments`
 entry: a `Cases:` line with the case ids it touches, a `Changes:` line with the assertion, oracle or building block
-that changes (from and to), a `Drops:` line with the cases no test will cover when it drops one, and the reason. It
+that changes (from and to), a `Drops:` line with the cases no test will cover when it drops one, a
+`Not buildable: <case id>: <reason>` line for a case that cannot be built yet, and the reason. It
 counts only with an `Approved: <who>, <date>` line; an unapproved amendment, or one without `Cases:` and `Changes:`,
 fails the check. The base contract's approval is
 one such line under `## Approval`. Either line may end `(relayed: "<the person's words>")`. Only a person writes it,
 or a session quoting the person's words verbatim (several lines joined with " / "); the planner and the implementer
 never write it.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 All paths are in the suite directory `virtocommerce/`.
 

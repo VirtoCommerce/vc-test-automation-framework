@@ -106,9 +106,10 @@ never nothing.
 
 Reply with the report path and the count under each section, one line each. Nothing else.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Test id attribute: `data-test-id`; the page objects are in `virtocommerce/pages/frontend/` and
   `virtocommerce/pages/backend/` (`virtocommerce/pages/README.md` says where each kind lives).

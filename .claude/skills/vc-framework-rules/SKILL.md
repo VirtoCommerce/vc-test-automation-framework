@@ -1,24 +1,26 @@
 ---
 name: vc-framework-rules
-description: "The rules of the test framework itself, the same in every repository that uses it: spec structure, arrange and cleanup, waits, platform defects, module gating, tests that target edge, isolated tests, working discipline and the order in which to read knowledge. Every agent reads this first"
+description: "The rules of the test framework itself, the same in every repository that uses it: spec structure, where a test goes and where it runs, arrange and cleanup, seeded data, waits, platform defects, cases not buildable yet, module gating, tests that target edge, isolated tests, working discipline and the order in which to read knowledge. Every agent reads this first"
 ---
 
 ## Framework Rules
 
-These rules belong to the framework, not to a repository. They hold in every repository the agents work in: this
-one and a client repository that builds its suite on `@virtocommerce/test-automation-framework`. Style (naming,
-comments, wording, formatting) is not here: it comes from the repository's own `CLAUDE.md`, linter and formatter
-configuration, and neighbouring files. Facts that belong to this repository's Virto Commerce suite are marked
-**In this suite** and collected at the end.
+These rules belong to the framework, not to a repository. They hold in every repository the agents work in: the
+framework's own and any repository that builds its suite on `@virtocommerce/test-automation-framework`. What differs
+between repositories comes from the project facts (skill `vc-project-facts`): the suite directory, the `layout` of
+its files and the `testOptions` its tests set. Style and layout beyond the facts (naming, comments, wording,
+formatting, where files go) come from the repository's own `CLAUDE.md` and README, its linter and formatter
+configuration, and neighbouring files. The section "Example from the framework's own repository" at the end shows the
+values of the repository the package is developed in; it is an example, never a rule, and never a source of paths or
+names for yours.
 
-**Precedence.** A framework rule beats a style rule. In a client repository the client's style beats this
-repository's default style. When two framework rules seem to conflict, stop and ask; do not pick one silently.
+**Precedence.** A framework rule beats a style rule. The repository's own style beats the framework repository's
+default style. When two framework rules seem to conflict, stop and ask; do not pick one silently.
 
-**The suite directory.** The suite the agents work on is `suiteDir` in the project facts (skill `vc-project-facts`).
-Spec paths are repo-relative and every Playwright command on the suite is
-`<playwright> --no-deps <spec paths> --project=<name>`, `<playwright>` being the facts' `playwright` (the suite's
-launcher and `--config=<suiteDir>`). In this suite `suiteDir` is `virtocommerce`. `--no-deps` keeps a run from seeding the stand again:
-seed once with `commands.seed` before the first run and after a change to the seed data.
+**The suite directory.** The suite the agents work on is `suiteDir` in the project facts. Spec paths are
+repo-relative and every Playwright command on the suite is `<playwright> --no-deps <spec paths> --project=<name>`,
+`<playwright>` being the facts' `playwright` (the suite's launcher and `--config=<suiteDir>`). `--no-deps` keeps a run
+from seeding the stand again: seed once with `commands.seed` before the first run and after a change to the seed data.
 
 ## Working Discipline
 
@@ -42,16 +44,19 @@ seed once with `commands.seed` before the first run and after a change to the se
 
 ## Spec Structure
 
-- `test` and `expect` come from the suite's fixtures entry (`@fixtures`), never from `@playwright/test`, except in
-  unit tests.
+- `test` and `expect` come from the suite's fixtures entry (the module its existing specs import them from), never
+  from `@playwright/test`, except in unit tests.
 - One `test.describe("<topic> (<who>)")` per identity: `(<a role from roles>)`, `(anonymous)`, or the name the
   repository's existing specs use for another identity; when there is none, ask the person. The `"<topic> (<who>)"`
   describe format and the step wording below are structural formats that belong to the framework, so they are not the
   "naming and wording" style that the repository decides.
-- Who acts is set only with `test.use` on the describe, with the fixture options the suite declares (in this suite
-  `user`, `shopperAs` and `modules`). No wrapper functions around `test.use`.
-- A test title names the behaviour, never where it came from: no case id from a contract or plan (`C-01`,
-  `[TC-3]`), no ticket key, in the title, in a table row's title, or in a template that builds the title. A case id
+- Options are set only with `test.use` on the describe, and only the options of the facts' `testOptions`, each the
+  way its `set` shows: who acts through the options of kind `identity`, what the test needs of the stand through those
+  of kind `requirement`. Without `testOptions` in the file the suite has `modules` alone. No wrapper functions around
+  `test.use`.
+- A test title names the behaviour, never where it came from or how it is checked: no case id from a contract or plan
+  (`C-01`, `[TC-3]`), no ticket key, no HTTP status code, no feature-flag or setting identifier, in the title, in a
+  table row's title, or in a template that builds the title. A case id
   may sit in a title while the test is being written, so that a run maps back to the contract; it is removed before
   the work is handed over. The contract's case id and the test title are linked in the implementation report, which
   lists each test it added as `<case id> → <title>`.
@@ -62,10 +67,29 @@ seed once with `commands.seed` before the first run and after a change to the se
 - No conditional logic and no `as` casts in specs. Repeated cases are one table-driven test whose rows may hold small
   lambdas.
 - A read that several tests of one spec repeat may be a `function` declaration at the end of the spec, such as
-  `pricelistOf(api, id)`. A read that several specs need goes to the suite's shared code (in this suite `support/`);
-  setup that several specs need becomes an `arrange` method.
+  `pricelistOf(api, id)`. A read that several specs need goes to the suite's shared code (the directory of its kind in
+  `layout.layers`, else where neighbouring specs keep it); setup that several specs need becomes an `arrange` method.
 - No raw selectors in specs. Add them to the page objects.
-- Place a test by the platform module that owns the behaviour, not by the noun in its title.
+- A spec explains itself through its titles and steps. The context a comment would carry (where a case comes from,
+  why a test is shaped the way it is, the full story of a blocker or an environment quirk) goes to the knowledge
+  snapshot (`knowledgeDir`), in the same change. Which short comments a spec may keep is the repository's style.
+
+## Where a Test Goes and Where It Runs
+
+- A spec goes where the facts' `layout.specs` pattern for its kind puts it, named after the behaviour that owns it:
+  the platform module or feature whose rule the test checks, not the noun in its title. One spec per owning behaviour;
+  a new case of that behaviour joins its spec. A building block goes to the directory of its kind in
+  `layout.layers`. Without `layout`, follow the repository's `CLAUDE.md`, README and neighbouring specs.
+- Never place a test per configuration, tenant or stand: no directory, file, describe, project or tag named after
+  one, and no copy of a spec for another. The suite runs once per configuration of the same solution, and one test
+  serves every configuration that meets what it needs.
+- A test declares what it needs of the stand (its stand profile) with the `requirement` options of `testOptions`, on
+  its describe: a module, a feature flag in a state, data seeded for a configuration. The suite skips it, with the
+  reason, wherever the stand does not meet them. Never a branch on the configuration inside a test, and never a
+  `test.skip` on a stand value.
+- A test whose subject is a switch (a feature flag, a setting, a module turned on or off) asserts the switch: it reads
+  or sets the state it is about and fails when that state is wrong. It never declares that state as a requirement,
+  which would make a flipped switch skip the test silently. A requirement is what a test needs, never what it tests.
 
 ## Layers and Imports
 
@@ -79,9 +103,9 @@ seed once with `commands.seed` before the first run and after a change to the se
 - Read seeded data from the dataset; a spec may name a dataset id as a constant. Create what the test changes with
   `arrange`, which removes it after the test, last first, so tests have no teardown code.
 - A test that changes the acting customer's own state (cart, lists, addresses, locks) uses a customer created for the
-  test, never a dataset user: `shopperAs: "customer"` or an `arrange` customer method, if the suite has them; where it
-  has neither, add the `arrange` method that creates the customer (below); where there is no `arrange` layer, Shared
-  Accounts applies.
+  test, never a dataset user: an `identity` option or an `arrange` customer method that creates one, if the suite has
+  them; where it has neither, add the `arrange` method that creates the customer (below); where there is no
+  `arrange` layer, Shared Accounts applies.
 - REST administration tests run as `roleFor.admin`, the role the project facts name for administration; the facts may
   name none, and then who administers is a scope question for the person. A test that
   locks, deletes or changes the password of the acting user creates its own user through `arrange`.
@@ -94,6 +118,19 @@ seed once with `commands.seed` before the first run and after a change to the se
   first, and never fails from inside the `finally`. A removal that throws is caught and reported with a `leaves data`
   annotation that names the record, so it cannot hide the test's own failure; data the test cannot remove is reported
   the same way.
+- Seeded data is held to three rules, whoever writes it:
+  - **Its shape is the real source's.** A record goes through the endpoint the real source of that data uses to
+    fill the stands (an integration feed, an import), with the fields and values that source sends. The reference is
+    a sample of that source or the feature's documentation; a field neither shows is left out, never invented. A value
+    no real source carries makes a test prove behaviour that never happens.
+  - **It tells right from wrong.** For every behaviour a test checks, a wrong implementation must make the test fail
+    on this data. Seed the pair that differs (two records whose values must not be confused, a limit below the
+    available quantity, a specific price different from the base one); equal values on both sides of a distinction
+    under test are a data defect.
+  - **A failing test may add a missing precondition, never change data to pass.** A test that fails because a record
+    it needs is missing gets it added to the dataset. A test that fails on its assertion is a defect or a wrong
+    expectation, never a reason to edit the seeded values until it passes; this is the data side of "Never change an
+    expected value" (Assertions).
 - Find records by search criteria, never by "is listed in the first N" windows. Assert on the test's own records,
   never on a whole shared list.
 - Prove a deletion by reading the record by id (the read returns `undefined` or 404), not by a search.
@@ -113,10 +150,10 @@ seed once with `commands.seed` before the first run and after a change to the se
 ## Isolated Tests
 
 - Tests that change platform-wide state (global settings, store access, the search index, a restart) are the only
-  tests allowed to change state that other tests share. They live in the suite's isolated directory (in this suite
-  `tests/isolated/{restapi,graphql}/`, project `isolated`, one worker), and their describe carries
-  `{ tag: DESTRUCTIVE_TAG }` from `@virtocommerce/test-automation-framework/core`.
-- They run only when `RUN_DESTRUCTIVE_TESTS` is on, in a run of their own (in this suite `npm run test:vc:isolated`),
+  tests allowed to change state that other tests share. They live in the suite's isolated directory (its pattern in
+  `layout.specs`, the project `isolated` with one worker), and their describe carries `{ tag: DESTRUCTIVE_TAG }` from
+  `@virtocommerce/test-automation-framework/core`.
+- They run only when `RUN_DESTRUCTIVE_TESTS` is on, in a run of their own (the facts' `commands.test["isolated"]`),
   never next to the other projects.
 - They still change state only through `arrange` methods that restore it, and wait for the change to take effect.
 
@@ -135,11 +172,33 @@ seed once with `commands.seed` before the first run and after a change to the se
 
 ## Failing Loudly
 
-- Missing data fails loudly: `requireFields(value, [...], label)` or `requireDefined(list, label)`, never `?? ""`,
-  `?? []` or `?? 0`.
-- A skipped test without a reason is a failure. A test skips only through `modules` (a required module is missing or
-  outside its versions) or the stand profile; never `test.skip` or `test.fixme`. `test.fail` marks only a known
-  platform defect (Platform Defects).
+- Missing data fails loudly, with the suite's helper for it (`requireFields(value, [...], label)`,
+  `requireDefined(list, label)`) or, where it has none, a check that throws with a label; never `?? ""`, `?? []` or
+  `?? 0`.
+- A test checks the state it relies on instead of assuming it: the stored value its assertions build on, the format
+  of the answer, the length of a window it reasons about. A value read at run time gets a sanity check before an
+  assertion is built on it. Seeded or configured data can be overwritten by an integration, a job or a migration; the
+  failure this guards against is a test that stays green after it stopped testing.
+- A skipped test without a reason is a failure. A test skips only through a `requirement` option of `testOptions`
+  (`modules`: a required module is missing or outside its versions) or the stand profile; never `test.skip`.
+  `test.fail` marks only a known platform defect (Platform Defects).
+- `test.fixme` marks only a case the approved contract lists as not buildable yet (`## Not buildable yet`, or an
+  approved amendment's `Not buildable:` line): `test.fixme(true, "<the contract's reason>")` as the first line of an
+  untitled describe that holds that case's test alone, so it marks that test and nothing else, and no fixture of it
+  runs. The reason is the contract's, word for word, with no case id, like the title. The test is still written, its
+  title naming the behaviour, its body as far as it can be written and type-checked, and the implementation report
+  links it to its case like any other. Never `test.fixme` inside a test body, for a case a person did not approve,
+  for a platform defect or for a test that merely fails.
+
+  ```ts
+  test.describe(() => {
+    test.fixme(true, "<the reason the contract gives>");
+
+    test("<the behaviour the case shows>", async ({ api }) => {
+      …
+    });
+  });
+  ```
 
 ## Assertions
 
@@ -186,7 +245,8 @@ seed once with `commands.seed` before the first run and after a change to the se
   where it has one). The test is skipped where the module is missing or outside its
   range (`minVersion` inclusive, `beforeVersion` exclusive), and the skip reason names the module. The seed manifest
   uses the same `MODULES` entries, so a collection the seed skips and the tests that read it skip for the same reason.
-- An inner `test.use` replaces the outer `modules`; spread them to keep both.
+- An inner `test.use` replaces the outer `modules`; spread them to keep both. The same holds for every requirement
+  option whose value is a record.
 - Keep that module's GraphQL fields out of shared fragments.
 
 ## Tests Target Edge
@@ -195,14 +255,15 @@ seed once with `commands.seed` before the first run and after a change to the se
   older (stable) platform. When a test relies on a newer fix or feature, raise that module's `minVersion` so older
   platforms skip it.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in (`virtocommerce/`), as an example and not a rule; your
+repository's values come from its facts, its `CLAUDE.md` and README, and its files.
 
-- Fixtures entry `virtocommerce/fixtures/index.ts` (`@fixtures`); options `user`, `shopperAs`, `modules`; module
-  constants `MODULES` in `virtocommerce/modules.ts` (`@modules`), each `minVersion` the edge version the suite is
-  proven on.
-- Describe identities: `(anonymous)`, `(store administrator)` (our `roleFor.admin`, `user: STORE_ADMINISTRATOR`),
+- `suiteDir` is `virtocommerce`; fixtures entry `virtocommerce/fixtures/index.ts` (`@fixtures`); `testOptions` `user`,
+  `shopperAs`, `modules`; module constants `MODULES` in `virtocommerce/modules.ts` (`@modules`), each `minVersion` the
+  edge version the suite is proven on.
+- Describe identities: `(anonymous)`, `(store administrator)` (its `roleFor.admin`, `user: STORE_ADMINISTRATOR`),
   `(customer of their own)` for `shopperAs: "customer"` or `arrange.customers.customer()`, `(signed-in customer)`
   for a dataset shopper, and `(platform admin)` for the admin UI signed in as `ADMINISTRATOR`.
 - `arrange` domains: `customers`, `carts`, `orders`, `catalog`, `pickup`, `content`, `platform`, `mailbox`,
@@ -211,5 +272,6 @@ The framework's own suite, as an example and not a rule; another repository's va
   `cartPickupLocations`, `productPickupLocations`.
 - `requireFields`, `requireDefined` (`@support/require-fields.ts`), `pollUntil`, `INDEX_LAG_TIMEOUT_MS`
   (`@support/poll.ts`); `expect(cart).toHaveConsistentTotals()` from `@fixtures`.
+- Shared code in `support/`; isolated specs in `tests/isolated/{restapi,graphql}/`, run by `npm run test:vc:isolated`.
 - Place by module: users and accounts are `security`, not `customer`.
-- Layers: `.biome/layers.json`; the tables are in `CLAUDE.md` "Layers".
+- Layers: `.biome/layers.json`; the tables are in its `CLAUDE.md` "Layers".

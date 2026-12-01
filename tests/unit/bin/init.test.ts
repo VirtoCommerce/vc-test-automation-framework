@@ -227,7 +227,14 @@ test.describe("vc-qa-agents init", () => {
     expect(existsSync(join(dir, suiteDir, ".qa"))).toBe(false);
     const factsPath = join(dir, ".qa", "project.json");
     const facts = readJson(factsPath);
-    expect(facts).toMatchObject({ suiteDir, healerPaths: expect.arrayContaining([`${suiteDir}/pages/`]) });
+    expect(facts).toMatchObject({
+      suiteDir,
+      healerPaths: expect.arrayContaining([`${suiteDir}/pages/`]),
+      layout: {
+        specs: expect.arrayContaining([`${suiteDir}/tests/restapi/<module>/<topic>.spec.ts`]),
+        layers: expect.objectContaining({ pageObjects: `${suiteDir}/pages/` }),
+      },
+    });
     const result = spawnSync(process.execPath, [join(dir, ".claude", "checks", "project-facts.mts")], {
       cwd: dir,
       encoding: "utf8",

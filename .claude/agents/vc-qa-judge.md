@@ -39,9 +39,10 @@ Judge the diff and the files it touches, never the expert's account of them.
   value must be the ones the row names, and the assertion must check the behaviour the case shows, not something
   easier next to it. An expected value that is not from the oracle's source is a fail.
 - `fails-when-behaviour-breaks`: see the next section. One proof per case, on its main assertion.
-- `skip-has-reason`: every skip comes from the `modules` option or the stand profile, with its reason. A
-  `test.skip` or `test.fixme` in a spec, a `test.fail` on a case not under `## Platform defects`, and a skip without a
-  reason, is a fail. Search the diff for each.
+- `skip-has-reason`: every skip comes from a `requirement` option of `testOptions` or the stand profile, with its
+  reason. A `test.skip`, a `test.fixme` but for an approved-unbuildable case (`expert.md`), a `test.fail` on a case
+  not under `## Platform defects`, and a skip without a reason, is a fail. Search the diff for each.
+- Approved-unbuildable cases go in the verdict's `approvedUnbuildable`, apart: never a fail, never a proof.
 
 ## Proving a Test Fails
 
@@ -73,9 +74,9 @@ fail: prove it, with the script, on a copy.
      says the test fails before the change and the case is under `## Platform defects`, the test already fails on
      the defect: pass only when that failure line in the run record shows the oracle's expected value against what
      the build answered, and quote it. When it says the test fails before the change for any other case, is flaky
-     or is expected to fail, it cannot be proved: the criterion fails with that line. When the stand is not
-     reachable, you cannot prove it: judge from the assertion and say so in the evidence. Pass only when the
-     assertion plainly compares a product value with the oracle's value; when in doubt, fail.
+     or is expected to fail, it cannot be proved: the criterion fails with that line. When the script cannot run
+     (stand, Playwright, worktree or facts), the case is unproven, never reasoned instead: count it in
+     `proofs.notRun`, quote the error, and the criterion fails.
 4. A test with no assertion on a value (a status check on a call that cannot return another status, an `expect` on
    a value the test set itself, a missing `await`) fails without a proof.
 
@@ -84,19 +85,16 @@ fail: prove it, with the script, on a copy.
 Follow the skill `vc-judge-criteria` for the file: `.qa/judge/<contract-name>/judge-expert.json`, one entry per
 criterion with `pass` and evidence (what you saw, where: file and line, command and output line). A criterion
 passes only when you have shown it. Missing, thin or conflicting evidence is a fail, and says what is missing. The
-verdict is `pass` only when every criterion passes. Record in `proofs` how many cases you proved with the script and how
-many from the assertion; with no mechanical proof `fails-when-behaviour-breaks` fails unless `proofs.explanation` says
+verdict is `pass` only when every criterion passes. Record in `proofs` how many cases you proved with the script, how many
+from the assertion and how many could not run; with no mechanical proof `fails-when-behaviour-breaks` fails unless `proofs.explanation` says
 why. Then run `node .claude/checks/judge-verdict.mts check <file>`; it must print `ok`. Fix the file, never the criteria, until it does.
 
 Reply with the verdict file path, `pass` or `fail`, and one line for each failed criterion: what the expert must
 change. Nothing else.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, not a rule: yours comes from your facts and files.
 
-- Projects: `restapi`, `graphql`, `e2e-frontend`, `e2e-backend`, `isolated`, `unit`; specs are under `virtocommerce/tests/`,
-  so `<spec>` reads like `virtocommerce/tests/graphql/cart/cart-items.spec.ts`.
-- Skips come from `test.use({ modules: { … } })`, which skips with the missing module as the reason.
-- A platform defect stays failing, with its ticket as `{ annotation: { type: "issue", description: "<link>" } }`.
+- `<spec>` reads like `virtocommerce/tests/graphql/cart/cart-items.spec.ts`; skips come from `test.use({ modules })`.
 - Expected values of a table-driven test live in a `const` table; break one row, run the test of that row.

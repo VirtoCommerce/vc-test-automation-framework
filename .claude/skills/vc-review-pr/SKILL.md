@@ -6,6 +6,11 @@ argument-hint: "<pr-number-or-url>"
 
 ## Pull Request Review
 
+**Paths and names.** The paths, aliases (`@fixtures`, `@support/…`) and scripts below are those of a suite laid out
+like the framework's template (`npx vc-qa-agents init`), with `<suiteDir>` the facts' suite directory. Where the facts'
+`layout`, the repository's `CLAUDE.md` or README, or its neighbouring files put a layer elsewhere or name it otherwise,
+theirs win; never create a template directory that a suite laid out otherwise does not have.
+
 Analyze the full scope of the PR and give structured, actionable feedback. The skill `vc-framework-rules` is the source
 of the framework's rules and the repository's `CLAUDE.md` of its style; a framework rule beats a style rule.
 
@@ -26,53 +31,53 @@ gh pr checks <number>
 
 - What the PR does (title, description, linked ticket).
 - Which parts changed: the framework (`src/` areas `core`, `http`, `auth`, `graphql`, `modules`, `dataset`,
-  `fixtures`; `tests/unit/`; `docs/`; `.changeset/`), the suite (`virtocommerce/`: `tests`, `fixtures`, `arrange`,
+  `fixtures`; `tests/unit/`; `docs/`; `.changeset/`), the suite (`<suiteDir>/`: `tests`, `fixtures`, `arrange`,
   `builders`, `support`, `dataset`, `pages`, `graphql`, `rest`), config, CI.
 - Which projects are affected: `restapi`, `graphql`, `e2e-frontend`, `e2e-backend`, `isolated`, `seed`, and the unit tests of
   the framework (`unit`) and of the suite.
 
 ### Step 3: Review Each Changed File
 
-**Specs (`virtocommerce/tests/**/*.spec.ts`):** apply the `/vc-review-test-code` checklist.
+**Specs (`<suiteDir>/tests/**/*.spec.ts`):** apply the `/vc-review-test-code` checklist.
 
 **REST calls:**
 - Paths and methods match the platform's API; response types come from `@rest/generated/platform.ts`, never
   hand-written shapes.
 - `expectOk()` before `json<T>()`; `optionalJson<T>({ allow404 })` only where "not found" is an answer.
-- `virtocommerce/rest/generated/` regenerated with `npm run codegen:vc`, never edited by hand.
+- `<suiteDir>/rest/generated/` regenerated with the suite's codegen script, never edited by hand.
 
-**GraphQL documents (`virtocommerce/graphql/**/*.graphql`):**
-- Generated files regenerated in the same PR (`npm run codegen:vc`); no hand edits in
-  `virtocommerce/graphql/generated/`.
+**GraphQL documents (`<suiteDir>/graphql/**/*.graphql`):**
+- Generated files regenerated in the same PR (the suite's codegen script); no hand edits in
+  `<suiteDir>/graphql/generated/`.
 - Fragments reused instead of repeated field lists; optional modules' fields kept out of shared fragments.
 
-**Page objects (`virtocommerce/pages/**`):**
-- One class per file, named and placed as `virtocommerce/pages/README.md` says.
+**Page objects (`<suiteDir>/pages/**`):**
+- One class per file, named and placed as `<suiteDir>/pages/README.md` says.
 - `readonly` locators built in the constructor, the suite's test id (`getByTestId`) first, actions that wait for what
   they trigger.
 - Frontend settings handled inside the page object; no test assertions, no API calls.
 
-**Suite data (`virtocommerce/arrange/`, `builders/`, `support/`, `dataset/`):**
+**Suite data (`<suiteDir>/arrange/`, `builders/`, `support/`, `dataset/`):**
 - Builders are pure `newX()` functions with unique values.
 - `arrange` methods sit in the right domain and register the removal of what they create; `...Later` methods only
   register removal.
 - `dataset/data` or `dataset/manifest.ts` changes: which specs read the changed records? Is the seed still safe to
-  repeat? Does `npm run test:vc:unit` still pass?
+  repeat? Does the facts' `commands.test["unit"]` still pass?
 
-**Fixtures (`virtocommerce/fixtures/`, `src/fixtures/`):**
+**Fixtures (`<suiteDir>/fixtures/`, `src/fixtures/`):**
 - Right scope (worker vs test); worker fixtures have no per-test side effects.
 - Minimal dependencies: every destructured fixture is built for each test that uses it.
-- Options stay `user`, `shopperAs` and `modules`; renamed or removed fixtures updated in every spec, README, the
+- Options stay those of the facts' `testOptions`, which change with them; renamed or removed fixtures updated in every spec, README, the
   docs and CLAUDE.md.
 
 **Framework source (`src/**`):**
-- Layer rules of `.biome/layers.json`; nothing specific to one solution or store.
+- The repository's layer rules (its linter configuration); nothing specific to one solution or store.
 - Documentation comments on exported members; the concept page in `docs/concepts/` and the examples in
   `docs/examples/` follow the change; a changeset in `.changeset/` for what consumers get.
 - Unit tests in `tests/unit/` for every public behaviour.
 
-**Config and CI (`virtocommerce/playwright.config.ts`, `virtocommerce/env.ts`, `src/core/env.ts`,
-`.github/workflows/`, `virtocommerce/backend-packages.json`, `virtocommerce/modules.ts`):**
+**Config and CI (`<suiteDir>/playwright.config.ts`, `<suiteDir>/env.ts`, `src/core/env.ts`,
+`.github/workflows/`, `<suiteDir>/backend-packages.json`, `<suiteDir>/modules.ts`):**
 - New variables in the env schema and documented where the suite's environment is described.
 - Projects, test directories and worker settings match the npm scripts and the workflows.
 

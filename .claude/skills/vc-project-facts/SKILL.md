@@ -26,7 +26,7 @@ checked against the repository, and the reader exits with 1, one line per proble
   else the suite's own when the suite is its own npm project, else the root's;
 - a key of `commands.test` (other than `unit` and `all`), a key of `quality.durationBudgetMs` or a `--project` flag
   that is not a project the suite's `playwright.config` defines;
-- a `healerPaths` entry that is not an existing directory.
+- a `healerPaths` entry or a `layout.layers` directory that is not an existing directory.
 
 Project names are read from the config's source. When they cannot be (the config builds its `projects` list in a way
 the reader cannot follow), the reader says so in one line on stderr and does not check them.
@@ -43,17 +43,29 @@ the reader cannot follow), the reader says so in one line on stderr and does not
 ## Step 3: Read Only From Its Output
 
 - Suite directory: `suiteDir` is the directory of the test suite the agents work on, relative to the repository root
-  (`virtocommerce` here). It holds the suite's `playwright.config.ts` and its `.env`. The reader refuses a `suiteDir`
+  (`.` for a suite at the root). It holds the suite's `playwright.config.ts` and its `.env`. The reader refuses a `suiteDir`
   other than `.` that is not a plain relative directory, with the same rules as `healerPaths`.
 - Playwright: `playwright` is not in the file; the reader derives it from `suiteDir` and the files present. It is the
   command that starts Playwright Test on the suite from the repository root, written `<playwright>` in the skills:
   `npx --no playwright test` for a suite at the root, with `--config=<suiteDir>` for a suite in a directory
-  (`npx --no playwright test --config=virtocommerce` here), and `npm exec --prefix <suiteDir> --no -- playwright test
+  (`npx --no playwright test --config=tests-suite` for a suite in `tests-suite`), and `npm exec --prefix <suiteDir> --no -- playwright test
   --config=<suiteDir>` when `<suiteDir>/package.json` makes the suite its own npm project with its own
   `node_modules`. Start every Playwright command on the suite with it, exactly; spec paths stay repository-relative
-  (`virtocommerce/tests/restapi/security/api-keys.spec.ts`). The read-only shells allow exactly this launcher and
+  (`<suiteDir>/tests/<area>/<topic>.spec.ts`). The read-only shells allow exactly this launcher and
   config flag, and the same launcher before `tsc` and `biome` (`npx --no tsc`, or `npm exec --prefix <suiteDir> --no
   -- tsc`).
+- Layout (optional): `layout.specs` lists where specs go, as repository-relative patterns with a `<name>` placeholder
+  for what a spec is named after (`tests/api/<feature>.spec.ts`): one spec per owning behaviour, never one per
+  configuration (`vc-framework-rules`, "Where a Test Goes and Where It Runs"). `layout.layers` names the directory of
+  each layer, by kind: `pageObjects`, `clients`, `services`, `testData`, `seedData`, `fixtures`, `support` and the
+  like. A new file of a layer goes to its directory. Without `layout`, take the places from the repository's
+  `CLAUDE.md` and README and from the neighbouring files; never from an example of this skill set.
+- Test options: `testOptions["<name>"]` is a `test.use` option the suite declares, with its `kind` (`identity`: who
+  acts; `requirement`: what the stand must offer, and the suite skips the test with the reason where it does not;
+  `setting`: anything else), what it `requires` and how a test `set`s it. Set only these options, and only with
+  `test.use`. A file without `testOptions` prints the default, `modules` alone: the suite has no option of its own,
+  and who acts is then a question for the person, never an option you invent. The reader does not check that the
+  suite declares the options: read its fixtures when one is not where `set` says.
 - Roles: `roles["<role name>"]` is the account to pass to `test.use({ user })`. Name roles in plans and reports, not
   accounts.
 - Role purposes: `roleFor.admin` is the role `arrange` and REST administration tests act as, `roleFor.customer` an
@@ -120,7 +132,7 @@ the reader cannot follow), the reader says so in one line on stderr and does not
   into the report and wait; `apply` means do it.
 - Healer paths: `healerPaths` lists the directories the healer may change (page objects, data). Everything else,
   specs included, is off limits to it, and so is every `.env` file. Each is a plain relative directory that exists, relative to the
-  repository root (`virtocommerce/pages/`); the reader refuses a directory that does not exist, the
+  repository root (`<suiteDir>/pages/`); the reader refuses a directory that does not exist, the
   repository root, a leading `/` or `\`, a drive or UNC path, `..`, an 8.3 short name (`~1`) and any segment that
   starts with `.git` or `.qa` or is `qa`, `node_modules` or `.claude`.
 
@@ -148,16 +160,16 @@ PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/<contract-name>/list.<project>.json <playwr
 node .claude/checks/reconcile-run.mts .qa/runs/<contract-name>/list.<project>.json .qa/runs/<contract-name>/report.<project>.json --contract=.qa/contracts/<contract-name>.md
 ```
 
-For example, for `restapi`:
+For example, for `restapi` in a suite at the repository root whose `commands.test["restapi"]` is `npm test -- --project=restapi --no-deps`:
 
 ```shell
-PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/VCST-1234/report.restapi.json npm run test:vc -- --project=restapi --no-deps virtocommerce/tests/restapi/security/api-keys.spec.ts --repeat-each=3 --retries=0 --reporter=list,json
-PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/VCST-1234/list.restapi.json npx --no -- playwright test --config=virtocommerce --list --no-deps --reporter=json --project=restapi --repeat-each=3 virtocommerce/tests/restapi/security/api-keys.spec.ts
-node .claude/checks/reconcile-run.mts .qa/runs/VCST-1234/list.restapi.json .qa/runs/VCST-1234/report.restapi.json --contract=.qa/contracts/VCST-1234.md
+PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/KEY-1234/report.restapi.json npm test -- --project=restapi --no-deps tests/restapi/security/api-keys.spec.ts --repeat-each=3 --retries=0 --reporter=list,json
+PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/KEY-1234/list.restapi.json npx --no playwright test --list --no-deps --reporter=json --project=restapi --repeat-each=3 tests/restapi/security/api-keys.spec.ts
+node .claude/checks/reconcile-run.mts .qa/runs/KEY-1234/list.restapi.json .qa/runs/KEY-1234/report.restapi.json --contract=.qa/contracts/KEY-1234.md
 ```
 
 Set the variable the way the shell does it. For an npm script pass the arguments after `--`, once: a command that
-already holds `--` (`npm run test:vc -- --project=restapi --no-deps`) takes them as they are; for a direct `playwright test`
+already holds `--` (`npm test -- --project=restapi --no-deps`) takes them as they are; for a direct `playwright test`
 command append them without `--`, which would make Playwright read them as a file filter. Never hand-edit either JSON
 file. Both files name a test by its spec path relative to the suite directory (`tests/restapi/...`), the describe
 titles and its title. `reconcile-run` exits 1 when a test failed, was flaky, was skipped without a reason or is

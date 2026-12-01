@@ -42,6 +42,7 @@ ticket: <key>
 
 - Profile: <stand profile>
 - Modules: <required modules, with the minimum version the cases rely on>
+- Requirements: <per case, the other requirement options of the facts' testOptions it declares, with their values, or none>
 - Data roles: <roles from the facts>
 
 ## Building blocks
@@ -56,6 +57,17 @@ ticket: <key>
 <!-- One line per case whose correct behaviour the platform is known to break, or the single line `None`. The test
 asserts the correct behaviour and is marked as a known issue (`vc-framework-rules`, Platform Defects); a tracker link
 becomes its `issue` annotation. Never a skip or a workaround. -->
+
+## Not buildable yet
+
+- <case id>: <why it cannot be built yet: the endpoint that does not exist, the live integration the stand lacks, the data the stand cannot hold>
+
+<!-- Optional: leave the section out when every case can be built. Only a case the person agreed cannot be built yet
+goes here, never one the planner decided alone; the contract's approval approves it. Its test is written and marked
+`test.fixme(true, "<this reason>")` in its own untitled describe (`vc-framework-rules`, Failing Loudly), and the
+judge counts it as approved-unbuildable, never as a failure. A case found unbuildable during implementation comes
+through an amendment with a `Not buildable: <case id>: <reason>` line, which counts once that amendment is approved.
+A case is not buildable or a platform defect, never both. -->
 
 ## Verification
 

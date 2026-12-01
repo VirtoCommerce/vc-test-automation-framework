@@ -87,9 +87,10 @@ never nothing. The skill says what each holds.
 Reply with: the report path; the number of gaps; the first five gap ids with their names; the total test count from
 Metrics. Nothing else.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - Installed modules: no file holds them; the `modules` fixture reads them from the platform for each worker, so the
   report says "installed modules not available". `virtocommerce/modules.ts` lists the modules the suite depends

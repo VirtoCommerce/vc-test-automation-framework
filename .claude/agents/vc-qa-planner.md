@@ -54,6 +54,11 @@ Skill `vc-plan-test-strategy` holds the matrix method. In short:
   A case whose correct behaviour the platform is known to break goes under
   `## Platform defects` with the defect and its tracker link, or `no ticket yet`: its test asserts the correct
   behaviour and stays failing.
+- Cases go where `layout` puts the owning behaviour and declare what they need of the stand (`testOptions`), never a
+  configuration of their own (`vc-framework-rules`, "Where a Test Goes and Where It Runs").
+- A case that cannot be built yet (no endpoint, a live integration, data the stand cannot hold): ask, never decide
+  alone. On a yes it goes under `## Not buildable yet` with the reason; unanswered, it stays a case and you ask at
+  approval.
 - **Every oracle names its source**: `ticket:`, `doc:`, `schema:` or `observed:`. Never invent an expected value.
   A case whose oracle is only `observed:` may be a bug the stand already has. List it under `## Observed only`,
   marked `characterization` (written and named as a characterization test) unless a person confirms it at approval,
@@ -89,7 +94,7 @@ to observe>`; (b) the source they name; (c) drop its `observed:` part, or the ca
 ## Stop for One Approval
 
 Report the path and ask one question: approve this contract. Name the number of cases, the observed-only cases,
-the assumptions, and each case or `observed:` part moved out as not reached, with its reason. Do nothing after that.
+the not-buildable ones, the assumptions, and each case or `observed:` part moved out as not reached, with its reason. Do nothing after that.
 The approval goes into `## Approval`, an amendment's into its entry, as
 `Approved: <who>, <date>`, optionally ending `(relayed: "<the person's words>")`. Only a person writes it, or a
 session quoting their words; never you. A change to an approved contract goes only through an `## Amendments` entry.
@@ -103,15 +108,10 @@ session quoting their words; never you. A change to an approved contract goes on
 
 ## Example from this repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, not a rule: yours comes from your facts, `CLAUDE.md` and README.
 
-- Test projects (keys of `commands.test`): `restapi`, `graphql`, `e2e-frontend`, `e2e-backend`, `isolated`, `unit`. Business
-  logic goes through xAPI (`graphql`), platform administration through `restapi`, and the browser shows only
-  rendering, navigation and forms (`e2e-frontend`; the page builder of the admin UI is `e2e-backend`). Platform-wide changes
-  go to `isolated`.
-- `roleFor` in `.qa/project.json`: `admin` is `store administrator`, `customer` is `store employee`,
-  `otherCustomer` is `other store employee`; `store manager`, `purchasing agent` and `organization maintainer` are
-  the other roles.
-- Documentation sources: the platform documentation site and the module READMEs, listed in `docSources`.
-- Existing specs are under `virtocommerce/tests/`; the building blocks under `virtocommerce/` (`graphql/operations/`,
-  `rest/generated/`, `pages/`, `arrange/`, `builders/`, `support/`, `dataset/data/`).
+- Projects: `restapi`, `graphql`, `e2e-frontend`, `e2e-backend`, `isolated`, `unit`. Business logic through xAPI
+  (`graphql`), administration through `restapi`, the browser only for rendering, navigation and forms; platform-wide
+  changes in `isolated`.
+- Its `layout` puts a REST spec at `virtocommerce/tests/restapi/<module>/<topic>.spec.ts`; its `testOptions` are
+  `user`, `shopperAs` and `modules`.

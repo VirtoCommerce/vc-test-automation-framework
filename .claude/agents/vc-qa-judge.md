@@ -39,9 +39,10 @@ Judge the diff and the files it touches, never the expert's account of them.
   value must be the ones the row names, and the assertion must check the behaviour the case shows, not something
   easier next to it. An expected value that is not from the oracle's source is a fail.
 - `fails-when-behaviour-breaks`: see the next section. One proof per case, on its main assertion.
-- `skip-has-reason`: every skip comes from the `modules` option or the stand profile, with its reason. A
-  `test.skip` or `test.fixme` in a spec, a `test.fail` on a case not under `## Platform defects`, and a skip without a
-  reason, is a fail. Search the diff for each.
+- `skip-has-reason`: every skip comes from a `requirement` option of `testOptions` or the stand profile, with its
+  reason. A `test.skip`, a `test.fixme` but for an approved-unbuildable case (`expert.md`), a `test.fail` on a case
+  not under `## Platform defects`, and a skip without a reason, is a fail. Search the diff for each.
+- Approved-unbuildable cases go in the verdict's `approvedUnbuildable`, apart: never a fail, never a proof.
 
 ## Proving a Test Fails
 
@@ -93,10 +94,7 @@ change. Nothing else.
 
 ## Example from this repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, not a rule: yours comes from your facts and files.
 
-- Projects: `restapi`, `graphql`, `e2e-frontend`, `e2e-backend`, `isolated`, `unit`; specs are under `virtocommerce/tests/`,
-  so `<spec>` reads like `virtocommerce/tests/graphql/cart/cart-items.spec.ts`.
-- Skips come from `test.use({ modules: { … } })`, which skips with the missing module as the reason.
-- A platform defect stays failing, with its ticket as `{ annotation: { type: "issue", description: "<link>" } }`.
+- `<spec>` reads like `virtocommerce/tests/graphql/cart/cart-items.spec.ts`; skips come from `test.use({ modules })`.
 - Expected values of a table-driven test live in a `const` table; break one row, run the test of that row.

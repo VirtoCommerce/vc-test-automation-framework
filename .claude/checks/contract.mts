@@ -53,6 +53,10 @@ const ESCAPED_PIPE = /\\\|/g;
 const REPORTS_DIR = ".qa/";
 const REPORT_PATH = /^\.qa\/reports\/explore-[a-z0-9]+(-[a-z0-9]+)*\.md$/;
 const OBSERVED_VALUES = "Observed values";
+const NOT_BUILDABLE_SECTION = "Not buildable yet";
+const PLATFORM_DEFECTS_SECTION = "Platform defects";
+const NOT_BUILDABLE_ENTRY = /^[-*]\s+(\S+?):\s*(.*)$/;
+const NOT_BUILDABLE_AMENDMENT = /^Not buildable:\s*(\S+?):\s*(.*)$/gim;
 
 type CaseRow = { name: string; dataRole: string; oracle: string };
 
@@ -421,6 +425,69 @@ function droppedCases(sections: Section[]): string[] {
     .filter((id) => id !== "");
 }
 
+type NotBuildable = { caseId: string; reason: string; where: string };
+
+/**
+ * The cases a person approved as not buildable yet: the entries `- <case id>: <reason>` of `## Not buildable yet`
+ * (approved with the contract) and the `Not buildable: <case id>: <reason>` lines of approved amendments. A line of the
+ * section that is not such an entry is returned with an empty case id.
+ */
+function notBuildableCases(sections: Section[]): NotBuildable[] {
+  const listed = sections
+    .filter(({ heading }) => heading === NOT_BUILDABLE_SECTION)
+    .flatMap(({ lines }) => lines.map((line) => line.trim()).filter((line) => line !== ""))
+    .map((line) => {
+      const entry = NOT_BUILDABLE_ENTRY.exec(line);
+      return { caseId: entry?.[1] ?? "", reason: entry?.[2]?.trim() ?? line, where: `## ${NOT_BUILDABLE_SECTION}` };
+    });
+  const amended = sections
+    .filter(({ heading }) => AMENDMENTS_HEADING.test(heading))
+    .flatMap(({ lines }) => amendmentEntries(lines).entries)
+    .filter((entry) => APPROVAL.test(entry.body.join("\n")))
+    .flatMap((entry) =>
+      [...entry.body.join("\n").matchAll(NOT_BUILDABLE_AMENDMENT)].map((match) => ({
+        caseId: match[1] ?? "",
+        reason: match[2]?.trim() ?? "",
+        where: `amendment "${entry.title}"`,
+      })),
+    );
+  return [...listed, ...amended];
+}
+
+/**
+ * Each case approved as not buildable yet names a case of `## Cases` once, with a reason, and is not also a platform
+ * defect: a defect's test runs and fails, an unbuildable case's test is never run.
+ */
+function checkNotBuildable(sections: Section[], rows: CaseRow[]): string[] {
+  const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "");
+  const defects = sections
+    .filter(({ heading }) => heading === PLATFORM_DEFECTS_SECTION)
+    .flatMap(({ lines }) => lines.map((line) => NOT_BUILDABLE_ENTRY.exec(line.trim())?.[1] ?? ""));
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const { caseId, reason, where } of notBuildableCases(sections)) {
+    if (caseId === "") {
+      problems.push(problem(`${where} line "${reason}" is not - <case id>: <why it cannot be built yet>`));
+    } else if (!caseIds.includes(caseId)) {
+      problems.push(problem(`${where} names ${caseId}, which is not a case of ## Cases`));
+    } else if (reason === "") {
+      problems.push(problem(`${where} gives ${caseId} no reason: say why it cannot be built yet`));
+    } else if (seen.has(caseId)) {
+      problems.push(problem(`${where} names ${caseId} again: a case is not buildable once, for one reason`));
+    } else if (defects.includes(caseId)) {
+      problems.push(
+        problem(`${where} names ${caseId}, which is also under ## ${PLATFORM_DEFECTS_SECTION}: it is one or the other`),
+      );
+    }
+    seen.add(caseId);
+  }
+  const section = sections.find(({ heading }) => heading === NOT_BUILDABLE_SECTION);
+  if (section !== undefined && !hasText(section.lines)) {
+    problems.push(problem(`## ${NOT_BUILDABLE_SECTION} is empty: leave it out when every case can be built`));
+  }
+  return problems;
+}
+
 function checkAmendments(heading: string, lines: string[]): string[] {
   const { entries, outside } = amendmentEntries(lines);
   const problems: string[] = [];
@@ -536,6 +603,7 @@ export function checkContract(markdown: string, checks: ContractChecks = {}): st
       implemented: requireImplemented,
     }),
     ...checkObservedOnly(sections.get("Observed only"), checked.rows),
+    ...checkNotBuildable(parsed, checked.rows),
     ...(requireImplemented && checks.listedTests !== undefined
       ? checkTestsExist(checked.rows, checks.listedTests, markdown, droppedCases(parsed))
       : []),
@@ -566,6 +634,8 @@ export type ContractReferences = {
   sourceFiles: string[];
   /** Whether it has an `## Approval` section. */
   approved: boolean;
+  /** The cases approved as not buildable yet: `## Not buildable yet` and approved amendments' `Not buildable:` lines. */
+  notBuildable: string[];
 };
 
 /**
@@ -593,6 +663,7 @@ export function contractReferences(markdown: string): ContractReferences {
     observedReports: [...new Set(observedReports)],
     sourceFiles: [...new Set(sectionLines(parsed, "Source").flatMap(localStateFiles))],
     approved: parsed.some((section) => section.heading === APPROVAL_SECTION),
+    notBuildable: [...new Set(notBuildableCases(parsed).map(({ caseId }) => caseId))].filter((id) => id !== ""),
   };
 }
 

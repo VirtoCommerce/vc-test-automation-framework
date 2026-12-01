@@ -23,6 +23,7 @@ const PROOF_ROLE: JudgeRole = "expert";
 const PROOF_CRITERION = "fails-when-behaviour-breaks";
 const PROOF_KINDS = ["mechanical", "reasoned"] as const;
 const UNBUILDABLE_FIELD = "approvedUnbuildable";
+const NOT_RUN = "notRun";
 
 function problem(text: string): string {
   return `judge verdict: ${text}`;
@@ -60,7 +61,9 @@ export function criteriaOf(role: JudgeRole, directory: string = DEFAULT_CRITERIA
  * The expert's verdict records how its cases were proved: `proofs` holds the whole numbers `mechanical` (cases proved
  * with `prove-fails`) and `reasoned` (cases judged from the assertion), at least one case in all. Without a single
  * mechanical proof the criterion `fails-when-behaviour-breaks` may pass only with a non-empty `proofs.explanation` of why none
- * could be. A verdict whose every case is approved-unbuildable proves none.
+ * could be. A verdict whose every case is approved-unbuildable proves none. `notRun`, when present, counts the cases whose
+ * proof `prove-fails` could not run (the stand, Playwright, the worktree or the facts failed, not a refusal of the
+ * assertion's shape): such a case is unproven, never reasoned instead, so the criterion cannot pass while it is above 0.
  */
 function proofProblems(json: Record<string, unknown>, criteria: readonly unknown[], unbuildable: number): string[] {
   const proofs = json["proofs"];
@@ -76,13 +79,26 @@ function proofProblems(json: Record<string, unknown>, criteria: readonly unknown
   if (bad.length > 0) {
     return bad.map((kind) => problem(`proofs.${kind} is not a whole number of cases`));
   }
+  const notRunValue = proofs[NOT_RUN] ?? 0;
+  if (!Number.isInteger(notRunValue) || Number(notRunValue) < 0) {
+    return [problem(`proofs.${NOT_RUN} is not a whole number of cases`)];
+  }
+  const notRun = Number(notRunValue);
   const [mechanical = 0, reasoned = 0] = counts.map(Number);
-  if (mechanical + reasoned === 0) {
+  if (mechanical + reasoned + notRun === 0) {
     return unbuildable > 0 ? [] : [problem("proofs counts no case")];
   }
   const explanation = typeof proofs["explanation"] === "string" ? proofs["explanation"].trim() : "";
   const answer = criteria.find((entry) => isRecord(entry) && entry["name"] === PROOF_CRITERION);
-  return mechanical === 0 && explanation === "" && isRecord(answer) && answer["pass"] === true
+  const passes = isRecord(answer) && answer["pass"] === true;
+  if (notRun > 0 && passes) {
+    return [
+      problem(
+        `criterion "${PROOF_CRITERION}" passes, but proofs.${NOT_RUN} counts ${notRun} case(s) whose proof could not run: they are unproven, never reasoned instead`,
+      ),
+    ];
+  }
+  return mechanical === 0 && explanation === "" && passes
     ? [
         problem(
           `criterion "${PROOF_CRITERION}" passes with no case proved mechanically and no proofs.explanation saying why`,

@@ -74,9 +74,9 @@ fail: prove it, with the script, on a copy.
      says the test fails before the change and the case is under `## Platform defects`, the test already fails on
      the defect: pass only when that failure line in the run record shows the oracle's expected value against what
      the build answered, and quote it. When it says the test fails before the change for any other case, is flaky
-     or is expected to fail, it cannot be proved: the criterion fails with that line. When the stand is not
-     reachable, you cannot prove it: judge from the assertion and say so in the evidence. Pass only when the
-     assertion plainly compares a product value with the oracle's value; when in doubt, fail.
+     or is expected to fail, it cannot be proved: the criterion fails with that line. When the script cannot run
+     (stand, Playwright, worktree or facts), the case is unproven, never reasoned instead: count it in
+     `proofs.notRun`, quote the error, and the criterion fails.
 4. A test with no assertion on a value (a status check on a call that cannot return another status, an `expect` on
    a value the test set itself, a missing `await`) fails without a proof.
 
@@ -85,8 +85,8 @@ fail: prove it, with the script, on a copy.
 Follow the skill `vc-judge-criteria` for the file: `.qa/judge/<contract-name>/judge-expert.json`, one entry per
 criterion with `pass` and evidence (what you saw, where: file and line, command and output line). A criterion
 passes only when you have shown it. Missing, thin or conflicting evidence is a fail, and says what is missing. The
-verdict is `pass` only when every criterion passes. Record in `proofs` how many cases you proved with the script and how
-many from the assertion; with no mechanical proof `fails-when-behaviour-breaks` fails unless `proofs.explanation` says
+verdict is `pass` only when every criterion passes. Record in `proofs` how many cases you proved with the script, how many
+from the assertion and how many could not run; with no mechanical proof `fails-when-behaviour-breaks` fails unless `proofs.explanation` says
 why. Then run `node .claude/checks/judge-verdict.mts check <file>`; it must print `ok`. Fix the file, never the criteria, until it does.
 
 Reply with the verdict file path, `pass` or `fail`, and one line for each failed criterion: what the expert must

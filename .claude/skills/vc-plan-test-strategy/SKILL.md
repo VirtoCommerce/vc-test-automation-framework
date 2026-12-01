@@ -60,6 +60,11 @@ A criterion already covered is listed as covered, not planned again.
    - **Parameters**: every request parameter whose value changes the answer (a quantity, a page size, a filter, a sort, a
      culture, a currency, a store) and the value this case sends, or `none`. A case that does not state them cannot be
      implemented without a guess.
+   - **Requirements**: what the case needs of the stand, as the `requirement` options of the facts' `testOptions`
+     (a module, a feature flag in a state, data seeded for a configuration). A case is never planned for one
+     configuration, tenant or stand: it declares what it needs, and the suite skips it where a stand does not meet
+     it. A case whose subject is a switch asserts the switch instead of requiring it (`vc-framework-rules`, "Where a
+     Test Goes and Where It Runs").
    - **Oracle**: where the expected value comes from, written `ticket:`, `doc:`, `schema:` or `observed:` followed by
      the criterion, page or field. If the only source is what the stand did, the oracle is `observed:` and the case goes
      under `## Observed only`. An `observed:` oracle holds the value the explorer recorded on the stand, with its
@@ -73,7 +78,10 @@ Name the dataset records to read, the records and builders to add, the documents
 methods to add, the optional modules the cases need, and the cases whose correct behaviour the platform is known to
 break. A case that changes state on an account other specs also use (a shared dataset user) goes with the neighbouring
 specs of that account into a series run with `--workers=1`: it feeds the contract's Verification (`vc-framework-rules`,
-Shared Accounts). This feeds Stand needs, Building blocks, Platform defects and Verification in the contract.
+Shared Accounts). A case that cannot be built yet (an endpoint that does not exist, a live integration the stand lacks,
+data the stand cannot hold) is a question for the person, never your decision: on their yes it goes under
+`## Not buildable yet` with the reason (`vc-plan-implementation`). This feeds Stand needs, Building blocks, Platform
+defects, Not buildable yet and Verification in the contract.
 
 ## Output
 
@@ -93,9 +101,10 @@ The matrix, in the contract's columns, with the existing coverage above it:
 
 Then `vc-plan-implementation` turns it into the contract file.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 | Signal | Project |
 |---|---|

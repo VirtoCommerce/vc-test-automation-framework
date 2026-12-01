@@ -79,9 +79,10 @@ one such line under `## Approval`. Either line may end `(relayed: "<the person's
 or a session quoting the person's words verbatim (several lines joined with " / "); the planner and the implementer
 never write it.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 All paths are in the suite directory `virtocommerce/`.
 

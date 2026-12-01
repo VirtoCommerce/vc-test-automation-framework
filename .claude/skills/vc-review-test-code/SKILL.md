@@ -6,6 +6,11 @@ argument-hint: "<file-path-or-pattern>"
 
 ## Test Code Review
 
+**Paths and names.** The paths, aliases (`@fixtures`, `@support/…`) and scripts below are those of a suite laid out
+like the framework's template (`npx vc-qa-agents init`), with `<suiteDir>` the facts' suite directory. Where the facts'
+`layout`, the repository's `CLAUDE.md` or README, or its neighbouring files put a layer elsewhere or name it otherwise,
+theirs win; never create a template directory that a suite laid out otherwise does not have.
+
 Read the skill `vc-framework-rules` first, then check every item below against it (the framework's rules) and against the
 repository's own style (its `CLAUDE.md`, linter configuration and neighbouring files). A framework rule beats a style
 rule. Report only real issues, with line numbers.
@@ -15,7 +20,7 @@ rule. Report only real issues, with line numbers.
 ### Step 1: Read the Files
 
 Read each target file completely, plus what it depends on:
-- the fixtures it destructures and the options it sets (`user`, `shopperAs`, `modules`);
+- the fixtures it destructures and the options it sets (the facts' `testOptions`);
 - the `arrange` methods, builders and support functions it calls;
 - the page objects it uses;
 - the GraphQL documents behind its `…Document` imports and the generated REST types it names;
@@ -23,9 +28,12 @@ Read each target file completely, plus what it depends on:
 
 ### Step 2: Structure (every spec)
 
-- [ ] `test`, `expect` from `@fixtures`; nothing from `@playwright/test` (except unit tests).
-- [ ] One `test.describe("<topic> (<who>)")` per identity; who acts is set only with `test.use` (`user`,
-      `shopperAs`, `modules`), with no wrapper around it.
+- [ ] `test`, `expect` from the suite's fixtures entry; nothing from `@playwright/test` (except unit tests).
+- [ ] One `test.describe("<topic> (<who>)")` per identity; options are set only with `test.use`, only the facts'
+      `testOptions` (`modules` alone when the facts declare none), with no wrapper around it.
+- [ ] The spec sits where `layout.specs` puts the behaviour that owns it; no spec, directory, describe or tag per
+      configuration, tenant or stand; what the test needs of the stand is a `requirement` option; a test whose
+      subject is a switch asserts the switch and never gates on it.
 - [ ] Every phase is a `test.step("arrange: …" | "act: …" | "assert: …")` (`"act and assert: …"` for one call
       whose answer is the assertion); `expect` sits in `assert:` steps, or in an `arrange:` step that checks a
       precondition. No hand-written `cleanup:` steps.
@@ -43,7 +51,7 @@ Read each target file completely, plus what it depends on:
 ### Step 3: Isolation and Cleanup
 
 - [ ] Data the test changes is created with `arrange`; read-only data comes from `dataset`.
-- [ ] A test that changes a customer's own state uses a customer created for the test (`shopperAs: "customer"` or
+- [ ] A test that changes a customer's own state uses a customer created for the test (an identity option or
       `arrange.customers.customer()`), never a dataset user.
 - [ ] What the code under test creates is registered with a `…Later` method: before the act when a builder gave the
       id, right after the act when the platform assigns it, always before the first assertion.
@@ -66,6 +74,8 @@ Read each target file completely, plus what it depends on:
       issue: `PLATFORM_DEFECT_TAG`, an `issue` annotation with the ticket URL when one exists, and
       `test.fail(true, "<ticket>: <defect>")`. No `test.fixme`, `test.skip`, retries or workarounds, no `test.fail`
       for anything else, and no expectation edited to match the build.
+- [ ] `test.fixme` only for a case the contract approves as not buildable yet: `test.fixme(true, "<case id>:
+      <reason>")` first in an untitled describe that holds that test alone (`vc-framework-rules`, Failing Loudly).
 - [ ] Optional modules gated with `test.use({ modules: { … } })` on the describe; nothing adapted to an older
       (stable) platform, a `minVersion` raised instead.
 
@@ -98,7 +108,7 @@ under test.
 - [ ] Support: small shared reads and waits; arrange waits with `pollUntil`, not loops with sleeps.
 - [ ] REST calls typed with the generated types; generated files (`graphql/generated/`, `rest/generated/`) not edited
       by hand.
-- [ ] Layers respected (`.biome/layers.json`; the framework never imports suite code, the suite imports the framework
+- [ ] Layers respected (the repository's layer configuration; the framework never imports suite code, the suite imports the framework
       by package name); nothing duplicates an existing method.
 - [ ] Framework code (`src/`): a unit test for each public behaviour; a public API change updates its concept page,
       the examples in `docs/examples/` and adds a changeset in `.changeset/`.
@@ -214,9 +224,10 @@ APPROVE | REQUEST_CHANGES | NEEDS_DISCUSSION
 
 When reviewing several files, write one section per file, then an overall summary.
 
-## Example from this repository
+## Example from the framework's own repository
 
-The framework's own suite, as an example and not a rule; another repository's values come from its facts and files.
+The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
+from its facts, its `CLAUDE.md` and README, and its files.
 
 - `suiteDir` is `virtocommerce`; the layer configuration is `.biome/layers.json`; the tables are in `CLAUDE.md`
   "Layers".

@@ -13,8 +13,34 @@ export const ROLE_PURPOSES = ["admin", "customer", "otherCustomer"] as const;
 
 export type RolePurpose = (typeof ROLE_PURPOSES)[number];
 
+export const TEST_OPTION_KINDS = ["identity", "requirement", "setting"] as const;
+
+/**
+ * What a `test.use` option is for: `identity` sets who acts, `requirement` declares what the stand must offer (the
+ * test is skipped, with the reason, where it does not), `setting` anything else a test sets.
+ */
+export type TestOptionKind = (typeof TEST_OPTION_KINDS)[number];
+
+/** A `test.use` option the suite declares: what it is for, what it requires and how a test sets it. */
+export type TestOption = { kind: TestOptionKind; requires: string; set: string };
+
+/** Where the suite's files go: spec path patterns (one spec per owning behaviour) and the layer directories. */
+export type Layout = { specs: string[]; layers: Record<string, string> };
+
+/** The options a suite has when its facts declare none: the framework's `modules`. */
+export const DEFAULT_TEST_OPTIONS: Readonly<Record<string, TestOption>> = {
+  modules: {
+    kind: "requirement",
+    requires:
+      "the platform modules, and their versions, the test needs; the test is skipped, naming the module, where one is missing or outside its versions",
+    set: "test.use({ modules: { <key>: <the suite's requirement of that module> } })",
+  },
+};
+
 export type ProjectFacts = {
   suiteDir: string;
+  layout?: Layout;
+  testOptions: Record<string, TestOption>;
   tracker?: { kind: string; keyPattern: string; acceptanceCriteriaField?: string; routes: Route[] };
   docSources: { name: string; route: Route; where: string }[];
   commands: { typecheck: string; lint?: string; seed?: string; test: Record<string, string> };
@@ -62,6 +88,12 @@ const PROJECT_KEY_SUFFIXES = ["", "1", "12"];
 const SAMPLE_NUMBERS = ["1", "12", "123", "1234", "12345", "123456", "1234567"];
 const WORK_ITEM_PREFIXES = ["", "AB#", "#"];
 const LOST_ESCAPE = /(?<![\\A-Za-z0-9])[dws][+*{]/;
+const SPEC_SEGMENT = /^[A-Za-z0-9_<>.-]+$/;
+const SPEC_FILE = /\.[cm]?[jt]sx?$/;
+const PLACEHOLDER = /<[a-z][A-Za-z0-9-]*>/g;
+const LAYER_KEY = /^[a-z][A-Za-z0-9]*$/;
+const OPTION_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const TEST_USE = "test.use(";
 
 export const SHORT_NAME_SEGMENT = /~\d/;
 
@@ -415,14 +447,7 @@ function isForbiddenHealerSegment(segment: string): boolean {
 }
 
 function parseHealerPaths(value: unknown): string[] {
-  return asList(value, "healerPaths").map((item, index) => {
-    const path = `healerPaths[${index}]`;
-    const text = asString(item, path);
-    if (!HEALER_PATH.test(text) || text.split("/").filter(Boolean).some(isForbiddenHealerSegment)) {
-      fail(path, "must be a plain directory inside the repository, not its root, git, qa, tooling or a short name");
-    }
-    return text;
-  });
+  return asList(value, "healerPaths").map((item, index) => asPlainDirectory(item, `healerPaths[${index}]`));
 }
 
 /**
@@ -440,6 +465,101 @@ export function parseSuiteDir(value: unknown): string {
     fail("suiteDir", 'must be "." or a plain directory inside the repository, not git, qa, tooling or a short name');
   }
   return text.replace(TRAILING_SLASHES, "");
+}
+
+function asPlainDirectory(value: unknown, path: string): string {
+  const text = asString(value, path);
+  if (!HEALER_PATH.test(text) || text.split("/").filter(Boolean).some(isForbiddenHealerSegment)) {
+    fail(path, "must be a plain directory inside the repository, not its root, git, qa, tooling or a short name");
+  }
+  return text;
+}
+
+/**
+ * A spec path pattern, relative to the repository root: plain segments, at least one `<name>` placeholder for what the
+ * spec is named after (`<feature>`, `<module>`), a script extension, and inside `suiteDir` when that is not the root.
+ */
+function asSpecPattern(value: unknown, path: string, suiteDir: string): string {
+  const text = asString(value, path);
+  const segments = text.split("/");
+  const plain = segments.every(
+    (segment) =>
+      SPEC_SEGMENT.test(segment) &&
+      !/[<>]/.test(segment.replace(PLACEHOLDER, "")) &&
+      (segment.includes("<") || !isForbiddenHealerSegment(segment)),
+  );
+  if (!plain || !SPEC_FILE.test(text) || text.match(PLACEHOLDER) === null) {
+    fail(
+      path,
+      "must be a relative spec path with at least one <name> placeholder and a script extension, such as tests/<feature>.spec.ts",
+    );
+  }
+  if (suiteDir !== ROOT_SUITE_DIR && !text.startsWith(`${suiteDir}/`)) {
+    fail(path, `must lie in suiteDir "${suiteDir}": spec paths are relative to the repository root`);
+  }
+  return text;
+}
+
+function parseLayout(value: unknown, suiteDir: string): Layout {
+  const layout = asRecord(value, "layout");
+  const stray = Object.keys(layout).find((key) => key !== "specs" && key !== "layers");
+  if (stray !== undefined) {
+    fail(`layout.${stray}`, "is not a field of layout (specs, layers)");
+  }
+  const specs = asList(present(layout, "specs", "layout.specs"), "layout.specs").map((item, index) =>
+    asSpecPattern(item, `layout.specs[${index}]`, suiteDir),
+  );
+  if (specs.length === 0) {
+    fail("layout.specs", "is empty");
+  }
+  const layers = Object.fromEntries(
+    Object.entries(layout["layers"] === undefined ? {} : asRecord(layout["layers"], "layout.layers")).map(
+      ([key, dir]) => {
+        if (!LAYER_KEY.test(key)) {
+          return fail(`layout.layers["${key}"]`, "must be named in camelCase, such as pageObjects or testData");
+        }
+        return [key, asPlainDirectory(dir, `layout.layers.${key}`)];
+      },
+    ),
+  );
+  return { specs, layers };
+}
+
+function asTestOptionKind(value: unknown, path: string): TestOptionKind {
+  const kind = TEST_OPTION_KINDS.find((item) => item === value);
+  if (kind === undefined) {
+    fail(path, `is not a kind (${TEST_OPTION_KINDS.join(", ")})`);
+  }
+  return kind;
+}
+
+function parseTestOptions(value: unknown): Record<string, TestOption> {
+  if (value === undefined) {
+    return { ...DEFAULT_TEST_OPTIONS };
+  }
+  const options = Object.entries(asRecord(value, "testOptions")).map(([name, item]) => {
+    const path = `testOptions.${name}`;
+    if (!OPTION_NAME.test(name)) {
+      return fail(`testOptions["${name}"]`, "is not an option name");
+    }
+    const option = asRecord(item, path);
+    const set = asString(present(option, "set", `${path}.set`), `${path}.set`);
+    if (!set.includes(TEST_USE) || !new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`).test(set)) {
+      fail(`${path}.set`, `must show the test.use call that sets ${name}, such as test.use({ ${name}: … })`);
+    }
+    return [
+      name,
+      {
+        kind: asTestOptionKind(present(option, "kind", `${path}.kind`), `${path}.kind`),
+        requires: asString(present(option, "requires", `${path}.requires`), `${path}.requires`),
+        set,
+      },
+    ] as const;
+  });
+  if (options.length === 0) {
+    fail("testOptions", "is empty: leave it out for the default, modules only");
+  }
+  return Object.fromEntries(options);
 }
 
 /** The arguments that point Playwright at the suite: none for a suite at the repository root, else `--config`. */
@@ -517,8 +637,12 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
   const roleFor = parseRoleFor(present(root, "roleFor", "roleFor"), roles);
   const permissions = root["rolePermissions"];
   const passwordFor = root["passwordFor"];
+  const suiteDir = parseSuiteDir(root["suiteDir"]);
+  const layout = root["layout"];
   return {
-    suiteDir: parseSuiteDir(root["suiteDir"]),
+    suiteDir,
+    ...(layout === undefined ? {} : { layout: parseLayout(layout, suiteDir) }),
+    testOptions: parseTestOptions(root["testOptions"]),
     ...(root["tracker"] === undefined ? {} : { tracker: parseTracker(root["tracker"]) }),
     docSources: parseDocSources(present(root, "docSources", "docSources")),
     commands: parseCommands(present(root, "commands", "commands")),

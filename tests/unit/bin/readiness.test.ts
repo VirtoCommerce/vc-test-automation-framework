@@ -347,6 +347,7 @@ test.describe("runReadiness", () => {
     for (const suite of [dir, join(dir, "suite")]) {
       mkdirSync(join(suite, FIRST_TEST_DIR), { recursive: true });
       writeFileSync(join(suite, FIRST_TEST), "");
+      writeFileSync(join(suite, "package.json"), JSON.stringify({ scripts: { codegen: "codegen", test: "test" } }));
     }
   });
 
@@ -514,6 +515,74 @@ test.describe("runReadiness", () => {
 
     expect(statusOf(rows, "first test")).toBe(`skipped: ${FIRST_TEST} is not there`);
     expect(calls.some((call) => call.args[0] === "test")).toBe(false);
+  });
+
+  test.describe("a suite of its own, with its specs where the facts' layout puts them", () => {
+    const readyRun = (exec: ReturnType<typeof fakeExec>["exec"]) =>
+      runReadiness({
+        projectDir: dir,
+        suiteDir: "suite",
+        vars: vars(),
+        skipInstall: false,
+        skipVerify: false,
+        exec,
+        request: (url: string) =>
+          Promise.resolve(
+            url.endsWith("/connect/token")
+              ? { status: 200, body: JSON.stringify({ access_token: "t" }) }
+              : { status: 200, body: "" },
+          ),
+        probe: () => Promise.resolve({ ok: true, detail: "opened the frontend" }),
+      });
+
+    const withSpecs = (...specs: string[]) => {
+      rmSync(join(dir, "suite", FIRST_TEST));
+      mkdirSync(join(dir, ".qa"), { recursive: true });
+      writeFileSync(
+        join(dir, ".qa", "project.json"),
+        JSON.stringify({ suiteDir: "suite", layout: { specs: ["suite/tests/api/<domain>/<topic>.spec.ts"] } }),
+      );
+      for (const spec of specs) {
+        mkdirSync(join(dir, "suite", spec, ".."), { recursive: true });
+        writeFileSync(join(dir, "suite", spec), "");
+      }
+    };
+
+    test("runs its smoke spec first", async () => {
+      withSpecs(
+        "tests/api/auth/negative-sweep.spec.ts",
+        "tests/api/auth/smoke.spec.ts",
+        "tests/api/cart/limits.spec.ts",
+      );
+      const { exec, calls } = fakeExec();
+
+      await readyRun(exec);
+
+      expect(calls.at(-1)).toEqual({
+        command: "npm",
+        args: ["test", "--", "tests/api/auth/smoke.spec.ts"],
+        cwd: join(dir, "suite"),
+      });
+    });
+
+    test("runs the first of its specs in path order when none is a smoke spec", async () => {
+      withSpecs("tests/api/cart/limits.spec.ts", "tests/api/auth/sign-in.spec.ts");
+      const { exec, calls } = fakeExec();
+
+      await readyRun(exec);
+
+      expect(calls.at(-1)?.args).toEqual(["test", "--", "tests/api/auth/sign-in.spec.ts"]);
+    });
+
+    test("skips the first test when the layout holds no spec", async () => {
+      withSpecs();
+      const { exec, calls } = fakeExec();
+
+      const rows = await readyRun(exec);
+
+      expect(statusOf(rows, "first test")).toBe("skipped: no spec where the facts' layout.specs puts them");
+      expect(calls.some((call) => call.args[0] === "test")).toBe(false);
+    });
   });
 
   test("says which check starts before each row that runs, and the table stays the same", async () => {
@@ -865,9 +934,20 @@ test.describe("runReadiness", () => {
 });
 
 test.describe("password masking", () => {
+  let suite = "";
+
+  test.beforeEach(() => {
+    suite = mkdtempSync(join(tmpdir(), "vc masking "));
+    writeFileSync(join(suite, "package.json"), JSON.stringify({ scripts: { codegen: "codegen" } }));
+  });
+
+  test.afterEach(() => {
+    rmSync(suite, { recursive: true, force: true });
+  });
+
   test("keeps text the code writes and masks a password only as a whole token in child output", async () => {
     const rows = await runReadiness({
-      projectDir: ".",
+      projectDir: suite,
       suiteDir: ".",
       vars: vars({ ADMIN_PASSWORD: "store", FRONTEND_BASE_URL: "http://storefront.test" }),
       skipInstall: false,
@@ -908,7 +988,7 @@ test.describe("password masking", () => {
 
   test("masks a password at the 200-character cut instead of leaving its prefix", async () => {
     const rows = await runReadiness({
-      projectDir: ".",
+      projectDir: suite,
       suiteDir: ".",
       vars: vars({ ADMIN_PASSWORD: "Pa55word-long" }),
       skipInstall: false,

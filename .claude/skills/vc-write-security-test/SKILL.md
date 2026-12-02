@@ -231,8 +231,8 @@ sleep.
 6. Removal registered by `arrange`.
 7. No credentials, tokens or keys as literals; no request outside the stand; no sleeps.
 8. No conditionals or `as` casts in the spec; constants at module level in `UPPER_SNAKE_CASE`.
-9. Under a contract, a test's title starts with its case id (`C-01 …`), and each row of a table-driven test carries its
-   own case id in its title: `contract.mts check --implemented` finds a case's tests by it.
+9. Under a contract, no title carries a case id; write one `<case id> → <title>` line per test, and per row of a
+   table-driven test, to the run record's `cases.txt`, which `contract.mts check --implemented` reads.
 10. Style (comments, naming, wording) comes from the repository's `CLAUDE.md`.
 
 ## Verify

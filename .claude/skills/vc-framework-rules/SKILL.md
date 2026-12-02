@@ -56,10 +56,9 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
   `test.use`.
 - A test title names the behaviour, never where it came from or how it is checked: no case id from a contract or plan
   (`C-01`, `[TC-3]`), no ticket key, no HTTP status code, no feature-flag or setting identifier, in the title, in a
-  table row's title, or in a template that builds the title. A case id
-  may sit in a title while the test is being written, so that a run maps back to the contract; it is removed before
-  the work is handed over. The contract's case id and the test title are linked in the implementation report, which
-  lists each test it added as `<case id> → <title>`.
+  table row's title, or in a template that builds the title. The contract's case and its tests are linked in the
+  run record's `cases.txt` (`vc-project-facts`), one `<case id> → <title>` line per test, which the implementer writes
+  with the tests and `contract.mts check --implemented` reads.
 - Every phase is a `test.step`: `"arrange: …"`, `"act: …"` or `"assert: …"`; `"act and assert: …"` for one call
   whose answer is the assertion. `cleanup:` steps are not written by hand: `arrange` adds them after the test.
 - Setup happens in the test body through `arrange`. A `test.beforeEach` arranges only what every test of its describe

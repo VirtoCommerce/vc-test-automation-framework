@@ -144,7 +144,9 @@ The roles and the commands hand work to each other through fixed paths. Use exac
   `.qa/contracts/<ticket-key-or-slug>.md`.
 - The run record is `.qa/runs/<contract-name>/`, one pair of files per Playwright project, always named with the
   project, even when the contract has one: `report.<project>.json` (the run) and `list.<project>.json` (what should
-  have run). The reviewer writes its own `review-list.<project>.json` there; the healer's runs go to
+  have run). The implementer also writes `cases.txt` there, one `<case id> → <title>` line per test of the contract
+  (the test's own title, without describe titles; one line per row of a table-driven test), the only link between a
+  case and its tests. The reviewer writes its own `review-list.<project>.json` there; the healer's runs go to
   `.qa/runs/heal-<slug>/`.
 - The judge's verdict is `.qa/judge/<contract-name>/judge-expert.json`. Before the first expert dispatch of a run the
   dispatcher renames an existing one to `judge-expert.previous.json`. The expert reads the verdict only when its

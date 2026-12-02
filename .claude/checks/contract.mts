@@ -17,6 +17,8 @@ const CLI_FILE_NAME = "contract.mts";
 const APPROVED_FLAG = "--approved";
 const IMPLEMENTED_FLAG = "--implemented";
 const FLAGS = [APPROVED_FLAG, IMPLEMENTED_FLAG];
+const CASES_FILE = "cases.txt";
+const CASE_LINE = /^(\S+)\s+(?:→|->)\s+(\S.*)$/;
 const SOURCE_KINDS = ["ticket", "doc", "area", "gap"] as const;
 const ORACLE_SOURCES = ["ticket", "doc", "schema", "observed"] as const;
 const REQUIRED_SECTIONS = [
@@ -518,11 +520,18 @@ function checkAmendments(heading: string, lines: string[]): string[] {
 export type ListedTest = { file: string; title: string };
 
 /**
- * Every case id of the contract, but one an approved amendment drops, appears in the title of a listed test of a spec
- * file the contract's `## Verification` runs. Case ids (`C-01`) repeat from one contract to the next, so a test of
- * another contract's spec never counts.
+ * Every case that is not dropped by an approved amendment has a test: a line `<case id> → <title>` of the run record's
+ * `cases.txt` whose title is the own title of a listed test of a spec file the contract's `## Verification` runs. Case
+ * ids (`C-01`) repeat from one contract to the next, so a test of another contract's spec never counts. No title there
+ * carries a case id.
  */
-function checkTestsExist(rows: CaseRow[], tests: readonly ListedTest[], markdown: string, dropped: string[]): string[] {
+function checkTestsExist(
+  rows: CaseRow[],
+  tests: readonly ListedTest[],
+  markdown: string,
+  dropped: string[],
+  cases: string | undefined,
+): string[] {
   const specs = contractSeries(markdown).flatMap((series) => series.specs);
   if (specs.length === 0) {
     return [
@@ -532,15 +541,42 @@ function checkTestsExist(rows: CaseRow[], tests: readonly ListedTest[], markdown
     ];
   }
   const titles = tests.filter((test) => specs.some((spec) => sameSpec(spec, test.file))).map((test) => test.title);
-  return rows
-    .map((row) => row.name.split(/\s+/)[0] ?? "")
-    .filter((caseId) => caseId !== "" && !dropped.includes(caseId))
-    .filter((caseId) => !titles.some((title) => namesCase(title, caseId)))
-    .map((caseId) =>
-      problem(
-        `case ${caseId} has no test: no title of the tests in the spec files of ## Verification names it (the case id comes first in the title)`,
-      ),
+  const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "").filter((caseId) => caseId !== "");
+  const problems = titles
+    .filter((title) => caseIds.some((caseId) => namesCase(title, caseId)))
+    .map((title) =>
+      problem(`test "${title}" carries a case id in its title: the case goes into ${CASES_FILE} instead`),
     );
+  if (cases === undefined) {
+    return [
+      ...problems,
+      problem(`the run record has no ${CASES_FILE}: write one <case id> → <title> line for each test of the contract`),
+    ];
+  }
+  const covered = new Set<string>();
+  for (const line of cases.split(/\r?\n/).map((text) => text.trim())) {
+    if (line === "" || line.startsWith("#")) {
+      continue;
+    }
+    const entry = CASE_LINE.exec(line);
+    const caseId = entry?.[1] ?? "";
+    const title = entry?.[2]?.trim() ?? "";
+    if (entry === null) {
+      problems.push(problem(`${CASES_FILE} line "${line}" is not <case id> → <title>`));
+    } else if (!caseIds.includes(caseId)) {
+      problems.push(problem(`${CASES_FILE} names ${caseId}, which is not a case of ## Cases`));
+    } else if (!titles.includes(title)) {
+      problems.push(
+        problem(`${CASES_FILE}: ${caseId} → "${title}" is not a test of the spec files of ## Verification`),
+      );
+    } else {
+      covered.add(caseId);
+    }
+  }
+  for (const caseId of caseIds.filter((id) => !dropped.includes(id) && !covered.has(id))) {
+    problems.push(problem(`case ${caseId} has no test: ${CASES_FILE} has no line for it`));
+  }
+  return problems;
 }
 
 /** What the contract is checked against besides its own text; every part is optional and the CLI fills them from disk. */
@@ -556,12 +592,17 @@ export type ContractChecks = {
   /** The contract must also carry its `## Approval` line (`check --approved`). */
   requireApproval?: boolean;
   /**
-   * No `observed: at first run` part may be left and, when `listedTests` is given, every case id appears in the title of
-   * one of them in a spec file of `## Verification` (`check --implemented`).
+   * No `observed: at first run` part may be left and, when `listedTests` is given, every case has a line of
+   * `cases` naming one of them in a spec file of `## Verification` (`check --implemented`).
    */
   requireImplemented?: boolean;
   /** The tests the suite lists (`--list`): spec file and own title, without describe titles. */
   listedTests?: ListedTest[];
+  /**
+   * The text of the run record's `cases.txt`, one `<case id> → <title>` line per test, or `undefined` when it does not
+   * exist.
+   */
+  cases?: string | undefined;
 };
 
 /**
@@ -611,7 +652,7 @@ export function checkContract(markdown: string, checks: ContractChecks = {}): st
     ...checkObservedOnly(sections.get("Observed only"), checked.rows),
     ...checkNotBuildable(parsed, checked.rows),
     ...(requireImplemented && checks.listedTests !== undefined
-      ? checkTestsExist(checked.rows, checks.listedTests, markdown, droppedCases(parsed))
+      ? checkTestsExist(checked.rows, checks.listedTests, markdown, droppedCases(parsed), checks.cases)
       : []),
   );
   const approval = sections.get(APPROVAL_SECTION);
@@ -725,6 +766,30 @@ function listedTests(suiteDir: string): ListedTest[] {
   return tests;
 }
 
+/**
+ * The run record's `cases.txt` of a contract, `.qa/runs/<contract-name>/cases.txt` under `root`, or `undefined` when it
+ * is missing.
+ */
+export function readCasesFile(contractName: string, root: string = findProjectDir()): string | undefined {
+  try {
+    return readFileSync(join(root, ".qa", "runs", contractName, CASES_FILE), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/** The titles each case id maps to in a `cases.txt`; lines that are not `<case id> → <title>` are left out. */
+export function caseTitles(cases: string | undefined): Map<string, string[]> {
+  const titles = new Map<string, string[]>();
+  for (const line of (cases ?? "").split(/\r?\n/)) {
+    const entry = CASE_LINE.exec(line.trim());
+    if (entry?.[1] !== undefined && entry[2] !== undefined) {
+      titles.set(entry[1], [...(titles.get(entry[1]) ?? []), entry[2].trim()]);
+    }
+  }
+  return titles;
+}
+
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
   try {
     const [command, ...rest] = process.argv.slice(2);
@@ -756,7 +821,9 @@ if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
       modifiedOn: modifiedOnDay,
       requireApproval: flags.includes(APPROVED_FLAG),
       requireImplemented: implemented,
-      ...(implemented ? { listedTests: listedTests(facts.suiteDir) } : {}),
+      ...(implemented
+        ? { listedTests: listedTests(facts.suiteDir), cases: readCasesFile(basename(file).replace(/\.md$/, "")) }
+        : {}),
     });
     if (problems.length > 0) {
       process.stderr.write(`${problems.join("\n")}\n`);

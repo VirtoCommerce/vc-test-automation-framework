@@ -15,7 +15,10 @@ values of the repository the package is developed in; it is an example, never a 
 names for yours.
 
 **Precedence.** A framework rule beats a style rule. The repository's own style beats the framework repository's
-default style. When two framework rules seem to conflict, stop and ask; do not pick one silently.
+default style. A repository's `CLAUDE.md` overrides a framework rule only where it names the section it overrides
+(`overrides vc-framework-rules "Platform Defects"`), and only in that repository; a client rule that contradicts a
+section it does not name is a conflict, not an override. When two rules seem to conflict, stop and ask; do not pick
+one silently.
 
 **The suite directory.** The suite the agents work on is `suiteDir` in the project facts. Spec paths are
 repo-relative and every Playwright command on the suite is `<playwright> --no-deps <spec paths> --project=<name>`,
@@ -32,6 +35,10 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
 - Define success first, as something that can be checked: a command that passes, a count that matches, a record that
   is gone. Loop until the check passes; do not declare success from reading code.
 - Root-cause every failure. No retries, no waits added until it passes, no case-specific workaround.
+- Know whose stand it is. `node .claude/checks/stand.mts` prints `mode:`. On a `shared` stand (`STAND_MODE=shared` in
+  the suite's `.env`: another team's environment) you only read: the schema, anonymous answers, `--list`, the unit
+  tests, the browser. Never seed it, run a spec on it, `arrange` on it or send a request that writes; the hook refuses
+  them for every caller. Seed and run on a `throwaway` stand, one the suite brings up and throws away.
 
 ## Reading Order for Knowledge
 

@@ -284,8 +284,18 @@ runs each role as its own agent:
 | `vc-qa-reviewer`          | Reviews the diff against the framework rules and the definition of done                      |
 
 `/vc-qa-plan`, `/vc-qa-implement`, `/vc-qa-review`, `/vc-qa-heal`, `/vc-qa-explore` and `/vc-qa-coverage` run one role.
-The rules every test follows are in the `vc-framework-rules` skill; the read-only agents are held to their commands by
-the hook.
+The rules every test follows are in the `vc-framework-rules` skill; the read-only agents and the planner are held to
+their commands by the hook.
+
+### A shared stand
+
+When `.env` points at an environment another team owns, such as a client's dev stand, add `STAND_MODE=shared` to it.
+`node .claude/checks/stand.mts` then prints `mode: shared`, and the hook refuses, for every caller including your own
+session, the seed (`commands.seed`, the `seed` project), a test run other than `--list` and `commands.test.unit`, and
+a web request with a writing method or a body. Reading stays open: the schema, `npm run codegen`, anonymous requests,
+the browser. Without the variable, or with `STAND_MODE=throwaway`, the stand is one the suite brings up and throws away,
+and nothing is refused. Any other value counts as `shared`. The hook is a net under the rules, not a sandbox: a
+command it does not recognise passes.
 
 A case that cannot be built yet, such as one that needs an endpoint that does not exist, a live integration the stand
 lacks or data the stand cannot hold, is decided by you: the planner asks, and on your yes lists it under
@@ -300,13 +310,14 @@ unproven, and the test is not passed by reasoning.
 The agents' working files under `.qa/` are git-ignored and exist only on the machine of whoever worked, so CI cannot
 remove them: contracts (`.qa/contracts/`), run records (`.qa/runs/`), judge verdicts (`.qa/judge/`), explorer,
 coverage and healer reports (`.qa/reports/`) and probes (`.qa/probes/`). `/vc-qa`, `/vc-qa-plan` and
-`/vc-qa-coverage` start by running
+`/vc-qa-coverage` start with a dry run, which removes and fetches nothing, and show its list to the person:
 
 ```shell
-node .claude/checks/prune.mts --fetch --yes
+node .claude/checks/prune.mts
 ```
 
-which fetches `origin` and removes finished work only: a contract is finished when every case of its cases table, but
+Only on their yes do they run it with `--yes` (and `--include-stale` for the older files they accepted, `--fetch` when
+they ask to fetch `origin` first). A prune removes finished work only: a contract is finished when every case of its cases table, but
 the ones an approved amendment drops, has a test on the default branch of `origin` (`origin/HEAD`, else `main`, else
 `dev`): a title its run record's `cases.txt` maps the case to (`<case id> → <title>`; test titles carry no case id).
 Only the spec files the contract's Verification runs count, so a test of the same title in another spec never counts;

@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { join } from "node:path";
+import { join, posix, relative, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { probeBrowserServer } from "./mcp-probe.mjs";
@@ -49,6 +49,8 @@ const CANCELLED = "cancelled";
 const TEST_ID_NAME = "FRONTEND_TEST_ID_ATTRIBUTE";
 const TEST_ID_DEFAULT = "data-test-id";
 const FIRST_TEST = "tests/restapi/security/sign-in.spec.ts";
+const SPEC_FILE = /\.spec\.ts$/;
+const SKIPPED_DIRS = new Set(["node_modules", ".git", ".claude", ".qa", "reports", "test-results", "isolated"]);
 
 export function request(url, options) {
   return new Promise((resolve, reject) => {
@@ -264,6 +266,105 @@ function passwordForNames(projectDir) {
   }
 }
 
+function readFacts(projectDir) {
+  try {
+    const facts = JSON.parse(readFileSync(join(projectDir, FACTS_FILE), "utf8"));
+    return facts !== null && typeof facts === "object" ? facts : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Whether the suite's `package.json` has a `codegen` script, or why it cannot be told. */
+function codegenScriptOf(suiteCwd) {
+  const path = join(suiteCwd, "package.json");
+  if (!existsSync(path)) {
+    return { problem: "package.json is not there" };
+  }
+  try {
+    const scripts = JSON.parse(readFileSync(path, "utf8"))?.scripts;
+    return { present: typeof scripts?.codegen === "string" };
+  } catch (error) {
+    return { problem: `package.json cannot be read (${error instanceof Error ? error.message : String(error)})` };
+  }
+}
+
+/** Whether the run's variables mark the stand as shared, as `.claude/checks/stand.mts` reads `STAND_MODE`. */
+function isSharedStand(vars) {
+  const value = vars["STAND_MODE"]?.trim().toLowerCase();
+  return !(value === undefined || value === "" || value === "throwaway");
+}
+
+/** The facts' `suiteDir` as a prefix of a repository-relative path: `suite/` for `./suite`, `suite\` or `suite/`. */
+function suitePrefix(suiteDir) {
+  if (typeof suiteDir !== "string") {
+    return "";
+  }
+  const normalized = posix.normalize(suiteDir.replaceAll("\\", "/")).replace(/\/+$/, "");
+  return normalized === "" || normalized === "." ? "" : `${normalized}/`;
+}
+
+/** The patterns of the facts' `layout.specs`, such as `tests/api/<domain>/<topic>.spec.ts`; empty without a layout. */
+function specPatterns(facts) {
+  const specs = facts?.layout?.specs;
+  return Array.isArray(specs) ? specs.filter((pattern) => typeof pattern === "string" && pattern !== "") : [];
+}
+
+/**
+ * The fixed directory a pattern starts with, before its first `<placeholder>` or glob: `tests/api/` for
+ * `tests/api/<domain>/...` and for `tests/api/**\/*.spec.ts`.
+ */
+function patternRoot(pattern) {
+  const fixed = pattern.split(/[<*]/)[0] ?? "";
+  return fixed.slice(0, fixed.lastIndexOf("/") + 1);
+}
+
+/** Every spec under `dir` of the suite, as paths relative to the suite with `/`, sorted. */
+function specsUnder(suiteCwd, dir) {
+  const found = [];
+  const walk = (absolute) => {
+    let entries;
+    try {
+      entries = readdirSync(absolute, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const path = join(absolute, entry.name);
+      if (entry.isDirectory() && !SKIPPED_DIRS.has(entry.name)) {
+        walk(path);
+      } else if (entry.isFile() && SPEC_FILE.test(entry.name)) {
+        found.push(relative(suiteCwd, path).split(sep).join("/"));
+      }
+    }
+  };
+  walk(join(suiteCwd, dir));
+  return found.sort();
+}
+
+/**
+ * The spec doctor runs as the first test: a path relative to the suite, or `undefined` when there is none to run.
+ * A suite made by `init` has the template's {@link FIRST_TEST}; a suite of its own puts its specs where the facts'
+ * `layout.specs` patterns say (`vc-framework-rules`, "Where a Test Goes"). Those patterns are relative to the
+ * repository root, so a suite with a `suiteDir` has them start with it. Among the specs of the first pattern that has
+ * any, a smoke spec goes first: it needs the least of the stand.
+ */
+function firstTestOf(suiteCwd, facts) {
+  if (existsSync(join(suiteCwd, FIRST_TEST))) {
+    return FIRST_TEST;
+  }
+  const suiteDir = suitePrefix(facts?.suiteDir);
+  for (const pattern of specPatterns(facts)) {
+    const root = patternRoot(pattern);
+    const inSuite = suiteDir !== "" && root.startsWith(suiteDir) ? root.slice(suiteDir.length) : root;
+    const specs = specsUnder(suiteCwd, inSuite);
+    if (specs.length > 0) {
+      return specs.find((spec) => /(^|\/)smoke[^/]*\.spec\.ts$/.test(spec)) ?? specs[0];
+    }
+  }
+  return undefined;
+}
+
 export function secretValues(context) {
   const named = new Set(passwordForNames(context.projectDir));
   return Object.entries(context.vars)
@@ -452,33 +553,46 @@ export async function runReadiness(context) {
   const secrets = secretValues(context);
   const childEnv = verdict.verifySsl ? undefined : TRUST_ANY_CERTIFICATE;
   const typesReason = suiteReason(context, rows);
-  rows.types =
-    typesReason === undefined
-      ? execRow(
-          "types",
-          context,
-          "npm",
-          ["run", "codegen"],
-          suiteCwd,
-          (output) =>
-            row(
-              "types",
-              "fail",
-              `npm run codegen failed: ${summary(output, secrets)}; run it in ${context.suiteDir} to see the whole output.`,
-            ),
-          childEnv,
-        )
-      : row("types", "skipped", typesReason);
+  const codegen = codegenScriptOf(suiteCwd);
+  if (typesReason === undefined && codegen.problem !== undefined) {
+    rows.types = row("types", "fail", `${codegen.problem}; fix it in ${context.suiteDir}.`);
+  } else {
+    rows.types =
+      typesReason === undefined && codegen.present
+        ? execRow(
+            "types",
+            context,
+            "npm",
+            ["run", "codegen"],
+            suiteCwd,
+            (output) =>
+              row(
+                "types",
+                "fail",
+                `npm run codegen failed: ${summary(output, secrets)}; run it in ${context.suiteDir} to see the whole output.`,
+              ),
+            childEnv,
+          )
+        : row("types", "skipped", typesReason ?? "the suite has no codegen script; its types are its own");
+  }
 
+  const facts = readFacts(context.projectDir);
+  const firstTest = firstTestOf(suiteCwd, facts);
   let testReason = typesReason;
+  if (testReason === undefined && isSharedStand(context.vars)) {
+    testReason = "the stand is shared (STAND_MODE=shared): no test runs on it";
+  }
   if (testReason === undefined && rows.administrator.status !== "ok") {
     testReason = "the administrator cannot sign in";
   }
-  if (testReason === undefined && rows.types.status !== "ok") {
+  if (testReason === undefined && rows.types.status === "fail") {
     testReason = "the types were not generated";
   }
-  if (testReason === undefined && !existsSync(join(suiteCwd, FIRST_TEST))) {
-    testReason = `${FIRST_TEST} is not there`;
+  if (testReason === undefined && firstTest === undefined) {
+    testReason =
+      specPatterns(facts).length === 0
+        ? `${FIRST_TEST} is not there`
+        : "no spec where the facts' layout.specs puts them";
   }
   rows.firstTest =
     testReason === undefined
@@ -486,13 +600,13 @@ export async function runReadiness(context) {
           "first test",
           context,
           "npm",
-          ["test", "--", FIRST_TEST],
+          ["test", "--", firstTest],
           suiteCwd,
           (output) =>
             row(
               "first test",
               "fail",
-              `npm test -- ${FIRST_TEST} failed: ${summary(output, secrets)}; run it in ${context.suiteDir} to see the report.`,
+              `npm test -- ${firstTest} failed: ${summary(output, secrets)}; run it in ${context.suiteDir} to see the report.`,
             ),
           childEnv,
         )

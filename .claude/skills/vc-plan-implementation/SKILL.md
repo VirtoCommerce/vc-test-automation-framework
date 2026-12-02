@@ -44,7 +44,8 @@ fill every section:
 - **Preconditions**: the data each case needs and its source, decided here and approved with the contract
   (`vc-create-dataset`, Step 1): `seeded <collection>/<file>`, `seeded new <collection>`, `arrange`, `before the step`
   (state the stand can change on its own) or `by the act`; a seeded source names in `differs:` the values that tell
-  right from wrong. `None` when the cases need no data.
+  right from wrong, and the read that shows both on the stand; a read the suite does not have yet is a building
+  block to add. `None` when the cases need no data.
 - **Building blocks**: what to reuse and what to add, in dependency order, naming the existing file each addition
   follows and the skill to use. Never propose a new file when an existing one can be extended. Never ask for case
   ids in test titles (`vc-framework-rules`, Spec Structure).

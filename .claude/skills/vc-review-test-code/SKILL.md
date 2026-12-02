@@ -104,7 +104,8 @@ under test.
       keeps it.
 - [ ] Dataset (`vc-create-dataset`), for every record and collection the diff adds or changes:
   - it answers a line of the contract's `## Preconditions` with a `seeded` source, and the record holds the pair that
-    line's `differs:` names, with the two values different;
+    line's `differs:` names, with the two values different; the spec checks both sides on the stand before the act,
+    the side its case does not expect too;
   - its shape is the real source's: the knowledge snapshot names the sample or document it was copied from, and it
     holds no field that reference does not show;
   - no identifier the platform assigns, and no fixed date that expires (a placeholder instead);

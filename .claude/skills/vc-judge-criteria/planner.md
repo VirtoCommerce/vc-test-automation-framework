@@ -12,6 +12,7 @@ reasoning.
   and the cases need no data), and each source follows the table of `vc-create-dataset` Step 1: `seeded` only for
   data nothing but the seed writes, `before the step` for state the stand can change on its own, `arrange` for data
   the test changes. Each `differs:` names two different values that a wrong implementation would confuse, one value
-  alone or two equal values is a fail. Quote each doubtful line.
+  alone or two equal values is a fail. A seeded line names the read that shows both values on the stand; a read the
+  suite does not have is under `## Building blocks`, Add, or the criterion fails. Quote each doubtful line.
 - `nothing-invented`: no case, rule or expected value is absent from the source, the schemas and what the explorer
   observed. Quote the source of any doubtful row.

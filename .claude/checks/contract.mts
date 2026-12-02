@@ -65,6 +65,8 @@ const PLATFORM_DEFECTS_SECTION = "Platform defects";
 const NOT_BUILDABLE_ENTRY = /^[-*]\s+(\S+?):\s*(.*)$/;
 const NOT_BUILDABLE_AMENDMENT = /^Not buildable:\s*(\S+?):\s*(.*)$/gim;
 const PRECONDITIONS_SECTION = "Preconditions";
+const VERIFICATION_SECTION = "Verification";
+const TEMPLATE_PLACEHOLDER = /<[a-z][^<>]*>/i;
 const NO_PRECONDITIONS = "None";
 const PRECONDITION_ENTRY = /^[-*]\s+([^:]+?):\s*(.*)$/;
 const PRECONDITION_PART = /;\s*(source|differs):\s*/;
@@ -580,6 +582,16 @@ function checkPreconditions(lines: string[] | undefined, rows: CaseRow[]): strin
   return problems;
 }
 
+/** Each command of `## Verification` can run: none still holds a `<…>` placeholder of the template. */
+function checkVerification(lines: string[] | undefined): string[] {
+  return (lines ?? [])
+    .map((line) => TEMPLATE_PLACEHOLDER.exec(line)?.[0])
+    .filter((placeholder) => placeholder !== undefined)
+    .map((placeholder) =>
+      problem(`## ${VERIFICATION_SECTION} still holds the template's ${placeholder}: write the command it stands for`),
+    );
+}
+
 function checkAmendments(heading: string, lines: string[]): string[] {
   const { entries, outside } = amendmentEntries(lines);
   const problems: string[] = [];
@@ -697,6 +709,7 @@ export function checkContract(markdown: string, checks: ContractChecks = {}): st
     ...checkObservedOnly(sections.get("Observed only"), checked.rows),
     ...checkNotBuildable(parsed, checked.rows),
     ...checkPreconditions(sections.get(PRECONDITIONS_SECTION), checked.rows),
+    ...checkVerification(sections.get(VERIFICATION_SECTION)),
     ...(requireImplemented && checks.listedTests !== undefined
       ? checkTestsExist(checked.rows, checks.listedTests, markdown, droppedCases(parsed))
       : []),

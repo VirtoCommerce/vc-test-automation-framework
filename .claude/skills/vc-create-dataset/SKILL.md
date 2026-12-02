@@ -35,8 +35,11 @@ Each precondition gets exactly one source. The planner writes it in `## Precondi
 - A test never changes a seeded record. When it must, the precondition is `arrange` or `before the step`.
 - Even seeded data is checked by the test that relies on it ("Failing Loudly": a test checks the state it relies
   on). The seed is the starting point, the check is the guarantee. The line's need names the read that shows the
-  data on the stand (the operation and the fields it returns); when no read the suite has returns a field, the line
-  says so and the test checks what a read does return.
+  data on the stand (the operation and the fields it returns). The check covers both sides of the `differs:` pair,
+  the side a case does not expect too: a case that expects the base value passes when the record that overrides it
+  is missing, so it proves nothing until the test has seen that record on the stand. When no read the suite has
+  returns a field the check needs, that read (an operation, or a field added to a fragment) goes under
+  `## Building blocks`, Add; never a check on another field instead.
 - Every `seeded` line names, after `differs:`, the values that tell right from wrong (Step 5).
 - The contract check verifies the line's shape, not that the file exists: the implementer confirms the path in Step 2
   and stops with an amendment when it is wrong.
@@ -138,7 +141,8 @@ the solution). Its `CLAUDE.md` names the layers, their order and their directori
    `storedIdFrom` reports its records as already stored; one without sends them again, so read one of its records on
    the stand and see it once.
 3. Run the suite's dataset unit tests when it has them (the `unit` key of `commands.test`).
-4. Run the specs that read the records. Each checks the precondition before the assertion that depends on it.
+4. Run the specs that read the records. Each checks the precondition, both sides of its pair, before the assertion
+   that depends on it.
 
 Run these one after another, never two at once: they share the test runner's output directory.
 

@@ -32,8 +32,9 @@ copy itself.
   names, when it is reused as it is) holds the pair its `differs:` names with different values, and the test reads
   both from the dataset instead of copying them. Its assertion is on the field a wrong implementation changes: the
   stand's answer for the two sides of the pair differs in that field (quote the expert's run or report, or reason from
-  the oracle). An assertion on a field both sides share, or on a value the test copied into the spec, is a fail.
-  With no `seeded` line, say so and pass.
+  the oracle). Before the act, the test checks on the stand that both sides of the pair are there, the side its case
+  does not expect too (quote the lines). An assertion on a field both sides share, a value the test copied into the
+  spec, or a check of one side only, is a fail. With no `seeded` line, say so and pass.
 - `skip-has-reason`: every skip carries a reason a reader can act on: a `requirement` option of the facts'
   `testOptions` (`modules` by default: the missing or older module) or a stand-profile condition. A
   `test.fixme(true, "<reason>")` is a reason only for an approved-unbuildable case, as the first line of an untitled

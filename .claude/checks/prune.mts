@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 
-import { contractReferences, namesCase } from "./contract.mts";
+import { caseTitles, contractReferences, readCasesFile } from "./contract.mts";
 import { findProjectDir, ROOT_SUITE_DIR, readProjectFacts } from "./project-facts.mts";
 import { EXPLORER_WRITE_DIR, HEALER_RUN_DIR, JUDGE_WRITE_DIR, PROBE_DIR, PROBE_FILE } from "./readonly-shell.mts";
 import { contractSeries, sameSpec } from "./run-record.mts";
@@ -53,7 +53,15 @@ export type Git = (args: readonly string[], input?: string) => Buffer | undefine
 /** What the plan is made with: the suite directory, the age limit of the ask class, the time now, and whether to fetch. */
 export type PruneOptions = { suiteDir: string; days: number; now: number; fetch: boolean };
 
-type Contract = { name: string; path: string; markdown: string; references: ContractReferences; modified: number };
+type Contract = {
+  name: string;
+  path: string;
+  markdown: string;
+  references: ContractReferences;
+  /** The titles each case id maps to in the run record's `cases.txt`. */
+  cases: Map<string, string[]>;
+  modified: number;
+};
 
 type Branches = { ref: string; unmerged: string[] };
 
@@ -196,27 +204,36 @@ function readContracts(root: string): Contract[] {
     }
     const markdown = readFileSync(join(root, path), "utf8");
     return [
-      { name, path, markdown, references: contractReferences(markdown), modified: newestChange(join(root, path)) },
+      {
+        name,
+        path,
+        markdown,
+        references: contractReferences(markdown),
+        cases: caseTitles(readCasesFile(name, root)),
+        modified: newestChange(join(root, path)),
+      },
     ];
   });
 }
 
 /**
- * The spec files at the default branch that hold a test of the contract, when every live case has one; else none. Only
- * the spec files its `## Verification` runs count: case ids (`C-01`) repeat from one contract to the next, so a title
- * of another contract's spec never makes this one done, and a contract whose Verification names no spec file is never
- * done.
+ * The spec files at the default branch that hold a test of the contract, when every live case has one; else none. A
+ * case's tests are the titles its run record's `cases.txt` maps it to. Only the spec files its `## Verification` runs
+ * count, so a test of the same title in another spec never makes this one done, and a contract whose Verification
+ * names no spec file, or that has no `cases.txt`, is never done.
  */
 function doneSpecs(contract: Contract, titles: Map<string, string[]>, suiteDir: string): string[] | undefined {
   const { caseIds, dropped } = contract.references;
   const live = caseIds.filter((caseId) => !dropped.includes(caseId));
   const own = verificationSpecs(contract, suiteDir);
+  const testsOf = (caseId: string): string[] => contract.cases.get(caseId) ?? [];
   const specs = [...titles].filter(
     ([file, names]) =>
-      own.some((spec) => sameSpec(spec, file)) &&
-      names.some((title) => live.some((caseId) => namesCase(title, caseId))),
+      own.some((spec) => sameSpec(spec, file)) && live.some((caseId) => testsOf(caseId).some((t) => names.includes(t))),
   );
-  const covered = live.every((caseId) => specs.some(([, names]) => names.some((title) => namesCase(title, caseId))));
+  const covered = live.every((caseId) =>
+    specs.some(([, names]) => testsOf(caseId).some((title) => names.includes(title))),
+  );
   return live.length > 0 && covered ? specs.map(([file]) => file) : undefined;
 }
 

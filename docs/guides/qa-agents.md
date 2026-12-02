@@ -306,10 +306,11 @@ coverage and healer reports (`.qa/reports/`) and probes (`.qa/probes/`). `/vc-qa
 node .claude/checks/prune.mts --fetch --yes
 ```
 
-which fetches `origin` and removes finished work only: a contract is finished when every case id of its cases table,
-but the ones an approved amendment drops, is in a test title on the default branch of `origin` (`origin/HEAD`, else
-`main`, else `dev`). Only the spec files the contract's Verification runs count, because case ids repeat from one
-contract to the next; a contract whose Verification names no spec file is never finished. The titles are read from the
+which fetches `origin` and removes finished work only: a contract is finished when every case of its cases table, but
+the ones an approved amendment drops, has a test on the default branch of `origin` (`origin/HEAD`, else `main`, else
+`dev`): a title its run record's `cases.txt` maps the case to (`<case id> → <title>`; test titles carry no case id).
+Only the spec files the contract's Verification runs count, so a test of the same title in another spec never counts;
+a contract whose Verification names no spec file, or whose run record has no `cases.txt`, is never finished. The titles are read from the
 branch's spec files under `suiteDir` in git, with nothing checked out and no test run. A finished contract goes with its run record, its judge verdict and the `-observed` reports its
 oracles cite. A contract stays when its spec files have uncommitted or unpushed changes, or when a local branch that is
 not merged into the default branch carries its name. With no `origin` or no default branch ref it removes nothing and

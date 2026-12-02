@@ -33,8 +33,9 @@ read `.env*` files or print a secret.
 
 Judge the diff and the files it touches, never the expert's account of them.
 
-- `case-has-test`: walk the case rows. Each needs a test whose title names its case, or a written reason in the
-  contract (an approved amendment). A case with neither is a fail; list each case with its test or reason.
+- `case-has-test`: walk the case rows. Each needs a test, found through its `<case id> → <title>` line in the run
+  record's `cases.txt` (no title carries a case id), or a written reason in the contract (an approved amendment). A case
+  with neither is a fail; list each case with its test or reason.
 - `checks-claimed-behaviour`: read each test against its row. The project, the data role and the oracle's expected
   value must be the ones the row names, and the assertion must check the behaviour the case shows, not something
   easier next to it. An expected value that is not from the oracle's source is a fail.

@@ -167,8 +167,8 @@ Never `toEqual([...])` on a whole search result: other tests create data in para
 6. Bodies typed with `@rest/generated/platform.ts`; success bodies through `expectOk().json<T>()`.
 7. Missing data fails loudly: `requireFields(value, [...], label)`, never `?? ""` or `?? []`.
 8. No sleeps; index lag is waited for in `arrange` or with `INDEX_LAG_TIMEOUT_MS`.
-9. Under a contract, a test's title starts with its case id (`C-01 …`), and each row of a table-driven test carries its
-   own case id in its title: `contract.mts check --implemented` finds a case's tests by it.
+9. Under a contract, no title carries a case id; write one `<case id> → <title>` line per test, and per row of a
+   table-driven test, to the run record's `cases.txt`, which `contract.mts check --implemented` reads.
 10. Style (comments, naming, wording) comes from the repository's `CLAUDE.md`.
 
 ## Verify

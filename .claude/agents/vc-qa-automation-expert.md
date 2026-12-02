@@ -70,6 +70,7 @@ it, and the run as partial, never done.
 | An e2e spec | `/vc-write-e2e-test` |
 | A `.graphql` operation or fragment | `/vc-create-graphql-layer` |
 | A page object or component | `/vc-create-ui-layer` |
+| Dataset records, `## Preconditions` | `/vc-create-dataset` |
 
 ## Definition of Done
 
@@ -108,5 +109,4 @@ End with `Implementation complete. Run /vc-qa-review <contract path> to review t
 The suite of the repository the package is developed in, as an example and not a rule; your repository's values come
 from its facts, its `CLAUDE.md` and README, and its files.
 
-- New dataset records need `npm run seed:vc` and a reindex first; `roleFor.admin` is
-  `test.use({ user: STORE_ADMINISTRATOR })`, another account `credentialsOf("<account>")`.
+- `roleFor.admin` is `test.use({ user: STORE_ADMINISTRATOR })`, another account `credentialsOf("<account>")`.

@@ -12,3 +12,10 @@ section. The implementer builds it with the skill: reuse a record that already h
 collection, its seed settings and records in the real source's shape, without identifiers the platform assigns,
 place them in the shared layer or a configuration's layer where the repository's `CLAUDE.md` splits the dataset into
 layers, then seed twice, run the repository's steps after a seed and let each test check the precondition it relies on.
+The asserted field must be one a wrong implementation changes, found by reading the stand's answer for both sides of
+the pair.
+
+`node .claude/checks/introspect.mts rest` now ends each operation line of `schema-rest.txt` with the operation's
+request body type and adds one `type <name> | <field>:<type>[,required] …` line per schema type (`allOf`, `oneOf` and
+`anyOf` resolved), so the skill takes a collection's endpoint and body from the stand's own schema; the schema says
+what an endpoint accepts, while the real source's sample still decides which fields a record holds.

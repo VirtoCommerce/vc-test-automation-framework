@@ -24,7 +24,7 @@ Each precondition gets exactly one source. The planner writes it in `## Precondi
 
 | Source | When | What the test does |
 |---|---|---|
-| `seeded <collection>/<file>` | Master data that tests only read and that stays as seeded: a catalog, a product, a store, an organization and its addresses, a price list | Reads it from the dataset by id or by the source's own key, and checks the fields it relies on |
+| `seeded <collection>/<file>` | Master data that tests only read and that stays as seeded: a catalog, a product, a store, an organization and its addresses, a price list. The record in that file, as it is or extended with an entry no other test reads (Step 2) | Reads it from the dataset by id or by the source's own key, and checks the fields it relies on |
 | `seeded new <collection>` | The same, but no record holds it yet | As above, once the record is added (Steps 3 to 5) |
 | `arrange` | Data the test changes, or that must be new for each test: a customer, a cart, a list, a user it locks | Creates it through `arrange`, which removes it after the test |
 | `before the step` | State the stand can change on its own between the seed and the test: a stock that orders consume, a date that expires, a value an integration or a job overwrites, a flag another run flips | Sets or creates it right before the step that needs it, and asserts it before acting on it |
@@ -34,8 +34,12 @@ Each precondition gets exactly one source. The planner writes it in `## Precondi
   migration or other tests write it too, the source is `before the step`, or `arrange` when the test owns it.
 - A test never changes a seeded record. When it must, the precondition is `arrange` or `before the step`.
 - Even seeded data is checked by the test that relies on it ("Failing Loudly": a test checks the state it relies
-  on). The seed is the starting point, the check is the guarantee.
+  on). The seed is the starting point, the check is the guarantee. The line's need names the read that shows the
+  data on the stand (the operation and the fields it returns); when no read the suite has returns a field, the line
+  says so and the test checks what a read does return.
 - Every `seeded` line names, after `differs:`, the values that tell right from wrong (Step 5).
+- The contract check verifies the line's shape, not that the file exists: the implementer confirms the path in Step 2
+  and stops with an amendment when it is wrong.
 
 ## Step 2: Reuse What Exists
 
@@ -43,6 +47,10 @@ Each precondition gets exactly one source. The planner writes it in `## Precondi
   values the case needs. Reuse it when it holds both the role and the distinguishing pair the case needs.
 - Never change a field of an existing record that another test relies on: search the specs and the support code for
   its id or key first. Add a record instead.
+- **Extend or add.** A record that holds one entity's data (a product's prices, an organization's addresses) may be
+  extended with an entry (a tier price, an address) when no spec, `arrange` method or support code reads that
+  entity's entries as a whole (a count, "the first price", a total over them). Otherwise add a new entity with its
+  own records. The record is sent whole, so an endpoint that replaces the entity's entries keeps the old ones.
 - Read records in tests the way the suite does (a lookup by id from the dataset fixture, or by the source's own key,
   such as an outer id or a SKU). Never copy a value of a record into a spec; read it from the record.
 
@@ -53,7 +61,11 @@ Each precondition gets exactly one source. The planner writes it in `## Precondi
   - the module that owns the endpoint, from the suite's module list, so a stand without the module skips the
     collection and the tests that need it for the same reason;
   - the method and path the real source writes through (Step 4), and `send: "each"` or `"all"` as that endpoint takes
-    one record or a batch;
+    one record or a batch. Take the operation from the stand's schema in the knowledge snapshot
+    (`schema-rest.txt` in `knowledgeDir`): an operation line ends with its request body type, and a
+    `type <name> | <field>:<type> …` line lists the fields that type accepts. When the file is missing or older than
+    the stand's last upgrade, run `node .claude/checks/introspect.mts rest`; when the stand answers it only to a
+    signed-in user, read the type in the suite's generated REST types;
   - a `key` (one field or several) that names a record in logs when it has no `id`;
   - a way to seed twice without duplicates: `findPath` when a record keeps the id the dataset gives it,
     `storedIdFrom` when the platform assigns the id and the record is found by another field, or an endpoint that
@@ -63,7 +75,8 @@ Each precondition gets exactly one source. The planner writes it in `## Precondi
     after the collection.
 - **A record**: one JSON file per record in the collection's directory (its name in kebab case), named after the role
   the record plays (`limit-below-stock.json`, `address-weekly-delivery.json`), never after a test or a case id. A
-  numeric prefix orders files when the order matters.
+  collection that keeps one file per entity names the file after the entity, as its neighbours do; a new entity
+  added for a role is named after that role. A numeric prefix orders files when the order matters.
 - **No identifier the platform assigns.** A record carries the id the dataset gives it or the source's own key. A
   value that depends on the stand (the store, a URL) or on the day (a delivery date, a validity window) is an
   `${ENV:key}` placeholder, filled by the seed run; a computed value is computed by the suite's dataset code, never
@@ -75,8 +88,11 @@ Each precondition gets exactly one source. The planner writes it in `## Precondi
   payload. The reference is a sample of that source or the feature's documentation.
 - Copy the field names, the formats (dates, numbers, codes, identifiers) and the values the source sends. A field
   neither the sample nor the documentation shows is left out.
-- Write the reference (the sample, the document, the date you read it) into the knowledge snapshot (`knowledgeDir`),
-  next to what you learned about the endpoint (how it upserts, what it ignores, what it answers for an unknown id).
+- The schema says what the endpoint accepts, never what the source sends: a field the body type lists but the sample
+  does not show stays out of the record.
+- Write one entry per collection into the knowledge snapshot (`knowledgeDir`): the reference (the sample or the
+  document, and the day you read it), the endpoint's behaviour you saw (how it upserts, what it ignores, what it
+  answers for an unknown id) and each record with the difference it carries.
 
 ## Step 5: Values That Tell Right from Wrong
 
@@ -87,9 +103,16 @@ A ≠ B*. Seed the pair that makes the line true:
 - a limit below the available quantity, a minimum above the step, a date inside the window and one outside it;
 - a specific value different from the default or base one it overrides.
 
-Equal values on both sides of a distinction under test are a data defect: fix the data, not the assertion. The line
-goes into the contract's `differs:` part and into the record file's name or the knowledge snapshot, never into a
-comment in a spec.
+Equal values on both sides of a distinction under test are a data defect: fix the data, not the assertion.
+
+- **The asserted field must be the one a wrong implementation changes.** Before writing the assertion, read the
+  stand's answer once for both sides of the pair and find the field that carries the rule: a price can show as a list,
+  a sale and a placed price, and only one of them changes with the quantity. An assertion on a field that a wrong
+  implementation leaves as it is cannot fail. When the oracle does not say which field the rule governs, ask through
+  an amendment.
+- **Where the line lives.** In the contract's `differs:` part, and in the repository through the test: it reads both
+  values from the dataset, checks that they differ before the assertion that relies on it, and its steps say which
+  value is expected. Never in a comment in a spec.
 
 ## Step 6: Place It in the Right Layer
 
@@ -111,9 +134,17 @@ the solution). Its `CLAUDE.md` names the layers, their order and their directori
 1. Run `commands.seed`, then the repository's steps after a seed that its `CLAUDE.md` names (activation of what the
    seed created, a reindex, a cache reset). A collection the seed skips although it has records is a failure, not a
    skip.
-2. Run the seed a second time: it adds nothing and fails on nothing.
+2. Run the seed a second time: it fails on nothing and leaves one copy of each record. A collection with `findPath` or
+   `storedIdFrom` reports its records as already stored; one without sends them again, so read one of its records on
+   the stand and see it once.
 3. Run the suite's dataset unit tests when it has them (the `unit` key of `commands.test`).
 4. Run the specs that read the records. Each checks the precondition before the assertion that depends on it.
+
+Run these one after another, never two at once: they share the test runner's output directory.
+
+A seed that fails in a collection the change does not touch is a stand finding: report it with its failing line, seed
+the collections you touched alone where the suite can, and go on. Never change another collection's data to make the
+seed pass.
 
 A test that fails because a precondition is missing gets the record. A test that fails on its assertion is a finding,
 never a reason to change a seeded value (`vc-framework-rules`).
@@ -128,4 +159,8 @@ from its facts, its `CLAUDE.md` and README, and its files.
 - Records are read as `dataset.products.get("<id>")` (worker fixture `dataset`); users and their credentials come from
   `@dataset/users.ts`.
 - `npm run seed:vc` seeds, then indexing is started by hand (the seed turns the scheduled indexing off);
-  `npm run test:vc:unit` checks the dataset's integrity.
+  `SEED_ONLY=<collection>,… npm run seed:vc` seeds only those collections; `npm run test:vc:unit` checks the
+  dataset's integrity.
+- REST types generated from the stand's schema: `virtocommerce/rest/generated/platform.ts` (`npm run codegen:vc`).
+- `prices` has one file per product with all its prices, sent with `PUT`, which replaces the product's prices: a tier
+  price is added as one more entry of that file.

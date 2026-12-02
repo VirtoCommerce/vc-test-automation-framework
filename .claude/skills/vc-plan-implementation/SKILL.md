@@ -41,6 +41,11 @@ fill every section:
   each case requires of the stand through the facts' `testOptions` of kind `requirement` (modules, a feature flag in a
   state, data seeded for a configuration): the stand profile a test declares, never a configuration, tenant or stand
   it is written for (`vc-framework-rules`, "Where a Test Goes and Where It Runs").
+- **Preconditions**: the data each case needs and its source, decided here and approved with the contract
+  (`vc-create-dataset`, Step 1): `seeded <collection>/<file>`, `seeded new <collection>`, `arrange`, `before the step`
+  (state the stand can change on its own) or `by the act`; a seeded source names in `differs:` the values that tell
+  right from wrong, and the read that shows both on the stand; a read the suite does not have yet is a building
+  block to add. `None` when the cases need no data.
 - **Building blocks**: what to reuse and what to add, in dependency order, naming the existing file each addition
   follows and the skill to use. Never propose a new file when an existing one can be extended. Never ask for case
   ids in test titles (`vc-framework-rules`, Spec Structure).
@@ -93,7 +98,7 @@ All paths are in the suite directory `virtocommerce/`.
 | Frontend page | `pages/frontend/pages/<area>/<name>-page.ts` and a `Frontend` factory method | `pages/frontend/pages/cart/cart-page.ts` |
 | Builder | `builders/<domain>.ts` | `builders/pricing.ts` |
 | Arrange method | `arrange/<domain>.ts` | `arrange/pricing.ts` |
-| Seed record | `dataset/data/<collection>/*.json` | neighbouring files |
+| Seed record (`/vc-create-dataset`) | `dataset/data/<collection>/*.json` | neighbouring files |
 | Optional module | `modules.ts` (`MODULES`) | existing entries |
 | REST spec | `tests/restapi/<platform-module>/<topic>.spec.ts` | `tests/restapi/pricing/pricelists.spec.ts` |
 | GraphQL spec | `tests/graphql/<area>/<topic>.spec.ts` | `tests/graphql/cart/cart-items.spec.ts` |
@@ -101,6 +106,6 @@ All paths are in the suite directory `virtocommerce/`.
 
 - Order: `.graphql` documents then `npm run codegen:vc`, page objects, dataset records then `npm run seed:vc` and a
   reindex, builders, `arrange` methods, specs.
-- Skills for the implementer: `/vc-create-graphql-layer`, `/vc-create-ui-layer`, `/vc-write-graphql-test`,
+- Skills for the implementer: `/vc-create-dataset`, `/vc-create-graphql-layer`, `/vc-create-ui-layer`, `/vc-write-graphql-test`,
   `/vc-write-rest-api-test`, `/vc-write-security-test` (no session, wrong role, another customer's object, headers, input
   validation), `/vc-write-e2e-test`. REST calls use the generated types directly; there is no REST client layer.

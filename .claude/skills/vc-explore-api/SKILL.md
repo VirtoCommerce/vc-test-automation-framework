@@ -18,7 +18,8 @@ compares with it.
 - No schema in the repository and none in `knowledgeDir` (`schema-graphql.graphql`, `schema-rest.txt`): run
   `node .claude/checks/introspect.mts graphql`, and `rest` for a REST area. It asks the stand's backend for its schema
   without a credential, saves it in `knowledgeDir` with the capture date (`schema-rest.txt` holds one operation per
-  line, to search with Grep) and prints only counts. An answer other than 200 is `not reached: the backend describes
+  line, ending with its request body type, and a `type <name> | <field>:<type> …` line per type, to search with
+  Grep) and prints only counts. An answer other than 200 is `not reached: the backend describes
   its schema only to a signed-in user`, not a stop.
 - Still none: the live service is the only source, and the report says so.
 

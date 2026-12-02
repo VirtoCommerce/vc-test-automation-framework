@@ -45,6 +45,12 @@ ticket: <key>
 - Requirements: <per case, the other requirement options of the facts' testOptions it declares, with their values, or none>
 - Data roles: <roles from the facts>
 
+## Preconditions
+
+- <case ids>: <what the cases need of the stand's data>; source: <seeded <collection>/<file> | seeded new <collection> | arrange | before the step | by the act>; differs: <the values that tell right from wrong, A ≠ B>
+
+<!-- One line per precondition, or the single line `None`. Case ids are separated by commas. The source is where the data comes from (`vc-create-dataset`, Step 1): `seeded <collection>/<file>` reuses a dataset record, `seeded new <collection>` adds one, `arrange` creates it for the test, `before the step` sets state the stand can change on its own right before the step that needs it, `by the act` is what the code under test creates (removed with `…Later`). A seeded source needs `differs:`, the pair of values a wrong implementation would confuse. -->
+
 ## Building blocks
 
 - Reuse: <existing documents, generated types, page objects, arrange methods, builders, dataset records>

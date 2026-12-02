@@ -77,8 +77,45 @@ function parametersOf(operation: Record<string, unknown>): string {
 }
 
 /**
+ * The type of a schema: a `$ref` by its name, an array as `<item type>[]`, the parts of `allOf`, `oneOf` or `anyOf`
+ * joined with `&` or `|`, else its type with its format.
+ */
+function typeOf(schema: unknown): string {
+  if (!isRecord(schema)) {
+    return "";
+  }
+  const ref = schema["$ref"];
+  if (typeof ref === "string") {
+    return ref.slice(ref.lastIndexOf("/") + 1);
+  }
+  for (const [key, separator] of [
+    ["allOf", "&"],
+    ["oneOf", "|"],
+    ["anyOf", "|"],
+  ] as const) {
+    const parts = schema[key];
+    if (Array.isArray(parts)) {
+      return parts.map(typeOf).join(separator);
+    }
+  }
+  if (schema["type"] === "array") {
+    return `${typeOf(schema["items"])}[]`;
+  }
+  const type = typeof schema["type"] === "string" ? schema["type"] : "object";
+  return typeof schema["format"] === "string" ? `${type}(${schema["format"]})` : type;
+}
+
+function bodyOf(operation: Record<string, unknown>): string {
+  const body = operation["requestBody"];
+  const content = isRecord(body) && isRecord(body["content"]) ? body["content"] : {};
+  const media = content["application/json"] ?? Object.values(content)[0];
+  return isRecord(media) ? typeOf(media["schema"]) : "";
+}
+
+/**
  * One line per operation of an OpenAPI document, `<METHOD> <path> | <operationId> | <summary> | <parameters> |
- * <response codes>`, the form the agents search with `Grep`.
+ * <response codes> | <request body type>`, the form the agents search with `Grep`. The body type is empty when the
+ * operation takes no body; {@link typeLines} lists its fields.
  *
  * @throws Error when the document holds no paths.
  */
@@ -96,11 +133,34 @@ export function operationLines(document: unknown): string[] {
           .replace(/\s+/g, " ")
           .trim();
         const id = String(operation["operationId"] ?? "");
-        lines.push(`${method.toUpperCase()} ${path} | ${id} | ${summary} | ${parametersOf(operation)} | ${responses}`);
+        lines.push(
+          `${method.toUpperCase()} ${path} | ${id} | ${summary} | ${parametersOf(operation)} | ${responses} | ${bodyOf(operation)}`,
+        );
       }
     }
   }
   return lines;
+}
+
+/**
+ * One line per type of an OpenAPI document's schemas, `type <name> | <field>:<type>[,required] …`, or
+ * `type <name> | enum <value>,…` for an enumeration: what a request body accepts, never what a real source sends.
+ */
+export function typeLines(document: unknown): string[] {
+  const components = isRecord(document) ? document["components"] : undefined;
+  const schemas = isRecord(components) ? components["schemas"] : undefined;
+  return Object.entries(isRecord(schemas) ? schemas : {}).map(([name, schema]) => {
+    const record = isRecord(schema) ? schema : {};
+    if (Array.isArray(record["enum"])) {
+      return `type ${name} | enum ${record["enum"].map(String).join(",")}`;
+    }
+    const required = Array.isArray(record["required"]) ? record["required"] : [];
+    const properties = isRecord(record["properties"]) ? record["properties"] : {};
+    const fields = Object.entries(properties).map(
+      ([field, value]) => `${field}:${typeOf(value)}${required.includes(field) ? ",required" : ""}`,
+    );
+    return `type ${name} | ${fields.join(" ")}`;
+  });
 }
 
 async function fetchSchema(
@@ -126,7 +186,12 @@ async function fetchSchema(
     return { file: GRAPHQL_FILE, text, summary };
   }
   const lines = operationLines(body);
-  return { file: REST_FILE, text: lines.join("\n"), summary: `${lines.length} operations` };
+  const types = typeLines(body);
+  return {
+    file: REST_FILE,
+    text: [...lines, ...types].join("\n"),
+    summary: `${lines.length} operations, ${types.length} types`,
+  };
 }
 
 async function main(args: readonly string[]): Promise<void> {

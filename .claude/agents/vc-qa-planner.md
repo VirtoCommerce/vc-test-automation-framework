@@ -46,7 +46,8 @@ Skill `vc-plan-test-strategy` holds the matrix method. In short:
 - A behaviour is tested once, at the lowest layer that shows it. Pick the project from the keys of `commands.test`;
   the UI keeps only what only the UI shows.
 - Search existing specs first and name what is already covered. Reuse documents, generated types, page objects,
-  `arrange` methods, builders and dataset records; add only what is missing.
+  `arrange` methods, builders and dataset records; add only what is missing. Each precondition's source goes in
+  `## Preconditions` (`vc-create-dataset`, Step 1).
 - A case that changes state on an account other specs also use runs with `--workers=1`, with those neighbouring specs
   in the series: write the flag in `## Verification` (`vc-framework-rules`, Shared Accounts).
 - Name the flow of `critical` a case belongs to in `Critical flow`, and state in `Parameters` every request parameter

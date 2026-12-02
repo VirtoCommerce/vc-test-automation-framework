@@ -26,6 +26,7 @@ const REQUIRED_SECTIONS = [
   "Existing coverage",
   "Cases",
   "Stand needs",
+  "Preconditions",
   "Building blocks",
   "Platform defects",
   "Verification",
@@ -63,6 +64,22 @@ const NOT_BUILDABLE_SECTION = "Not buildable yet";
 const PLATFORM_DEFECTS_SECTION = "Platform defects";
 const NOT_BUILDABLE_ENTRY = /^[-*]\s+(\S+?):\s*(.*)$/;
 const NOT_BUILDABLE_AMENDMENT = /^Not buildable:\s*(\S+?):\s*(.*)$/gim;
+const PRECONDITIONS_SECTION = "Preconditions";
+const VERIFICATION_SECTION = "Verification";
+const TEMPLATE_PLACEHOLDER = /<[a-z][^<>]*>/i;
+const NO_PRECONDITIONS = "None";
+const PRECONDITION_ENTRY = /^[-*]\s+([^:]+?):\s*(.*)$/;
+const PRECONDITION_PART = /;\s*(source|differs):\s*/;
+const SEEDED = "seeded ";
+const PRECONDITION_SOURCES = [
+  /^seeded new \S+$/,
+  /^seeded (?!new )[^\s/]+\/\S+$/,
+  /^arrange$/,
+  /^before the step$/,
+  /^by the act$/,
+] as const;
+const PRECONDITION_SOURCE_NAMES =
+  "seeded <collection>/<file>, seeded new <collection>, arrange, before the step, by the act";
 
 type CaseRow = { name: string; dataRole: string; oracle: string };
 
@@ -494,6 +511,87 @@ function checkNotBuildable(sections: Section[], rows: CaseRow[]): string[] {
   return problems;
 }
 
+/** One line of `## Preconditions`: `- <case ids>: <what is needed>; source: <source>; differs: <A ≠ B>`. */
+type Precondition = { caseIds: string[]; need: string; source: string | undefined; differs: string | undefined };
+
+function parsePrecondition(line: string): Precondition | undefined {
+  const entry = PRECONDITION_ENTRY.exec(line);
+  if (entry === null) {
+    return undefined;
+  }
+  const [need = "", ...rest] = (entry[2] ?? "").split(PRECONDITION_PART);
+  const parts = new Map<string, string>();
+  for (let index = 0; index + 1 < rest.length; index += 2) {
+    parts.set(rest[index] ?? "", (rest[index + 1] ?? "").trim());
+  }
+  return {
+    caseIds: (entry[1] ?? "").split(",").map((id) => id.trim()),
+    need: need.trim(),
+    source: parts.get("source"),
+    differs: parts.get("differs"),
+  };
+}
+
+/**
+ * Returns the problem of a precondition's source, or `undefined` when it is valid. The source is one of
+ * `seeded <collection>/<file>`, `seeded new <collection>`, `arrange`, `before the step` or `by the act`
+ * (`vc-create-dataset`, Step 1).
+ *
+ * @param source the text after `source:`, or `undefined` when the line has none.
+ * @param differs the text after `differs:`, or `undefined` when the line has none.
+ */
+function sourceProblem(source: string | undefined, differs: string | undefined): string | undefined {
+  if (source === undefined || source === "") {
+    return "has no source: write ; source: <source>";
+  }
+  if (!PRECONDITION_SOURCES.some((pattern) => pattern.test(source))) {
+    return `source "${source}" must be one of ${PRECONDITION_SOURCE_NAMES}`;
+  }
+  if (source.startsWith(SEEDED) && (differs === undefined || differs === "")) {
+    return "a seeded source needs ; differs: <the values that tell right from wrong>";
+  }
+  return undefined;
+}
+
+/**
+ * Each line of `## Preconditions` names cases of `## Cases`, what they need and where it comes from, or the section is
+ * the single line `None`.
+ */
+function checkPreconditions(lines: string[] | undefined, rows: CaseRow[]): string[] {
+  const entries = (lines ?? []).map((line) => line.trim()).filter((line) => line !== "");
+  if (entries.length === 1 && entries[0] === NO_PRECONDITIONS) {
+    return [];
+  }
+  const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "");
+  const where = `## ${PRECONDITIONS_SECTION}`;
+  const problems: string[] = [];
+  for (const line of entries) {
+    const precondition = parsePrecondition(line);
+    if (precondition === undefined || precondition.need === "") {
+      problems.push(problem(`${where} line "${line}" is not - <case ids>: <what is needed>; source: <source>`));
+      continue;
+    }
+    for (const caseId of precondition.caseIds.filter((id) => !caseIds.includes(id))) {
+      problems.push(problem(`${where} names ${caseId}, which is not a case of ## Cases`));
+    }
+    const invalid = sourceProblem(precondition.source, precondition.differs);
+    if (invalid !== undefined) {
+      problems.push(problem(`${where} "${precondition.need}": ${invalid}`));
+    }
+  }
+  return problems;
+}
+
+/** Each command of `## Verification` can run: none still holds a `<…>` placeholder of the template. */
+function checkVerification(lines: string[] | undefined): string[] {
+  return (lines ?? [])
+    .map((line) => TEMPLATE_PLACEHOLDER.exec(line)?.[0])
+    .filter((placeholder) => placeholder !== undefined)
+    .map((placeholder) =>
+      problem(`## ${VERIFICATION_SECTION} still holds the template's ${placeholder}: write the command it stands for`),
+    );
+}
+
 function checkAmendments(heading: string, lines: string[]): string[] {
   const { entries, outside } = amendmentEntries(lines);
   const problems: string[] = [];
@@ -610,6 +708,8 @@ export function checkContract(markdown: string, checks: ContractChecks = {}): st
     }),
     ...checkObservedOnly(sections.get("Observed only"), checked.rows),
     ...checkNotBuildable(parsed, checked.rows),
+    ...checkPreconditions(sections.get(PRECONDITIONS_SECTION), checked.rows),
+    ...checkVerification(sections.get(VERIFICATION_SECTION)),
     ...(requireImplemented && checks.listedTests !== undefined
       ? checkTestsExist(checked.rows, checks.listedTests, markdown, droppedCases(parsed))
       : []),

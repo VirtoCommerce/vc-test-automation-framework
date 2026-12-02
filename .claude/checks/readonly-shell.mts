@@ -823,17 +823,19 @@ function browserBlockReason(agent: string, tool: string, toolInput: unknown, pro
   return undefined;
 }
 
-// The options npm takes before its subcommand, as `npm --prefix <suite>` from a suite with a suiteDir runs it, so
-// `npm --prefix suite test` counts as a test run and `npm --prefix test run typecheck` does not. The options that take
-// a value are named, so their value (`test`, a directory) is never read as the subcommand; any other option is a flag.
-const NPM_VALUE_OPTION = "(?:--prefix|--workspace|-C|-w)";
-const NPM_FLAG = String.raw`--?(?!(?:prefix|workspace|C|w)(?:[\s=]|$))[A-Za-z][\w-]*(?:=\S+)?`;
-const NPM_OPTIONS = String.raw`(?:\s+(?:${NPM_VALUE_OPTION}(?:=|\s+)\S+|${NPM_FLAG}))*`;
+const NPM_VALUE = String.raw`(?:"[^"]*"|'[^']*'|[^\s"']\S*)`;
+const NPM_SUBCOMMAND = String.raw`(?:test|tst|t|run-script|run|rum|urn)(?:\s|$)`;
+const NPM_VALUE_OPTION = String.raw`(?:--prefix|--workspace|-C|-w)(?:=|\s+)${NPM_VALUE}`;
+const NPM_FLAG = String.raw`--?(?!(?:prefix|workspace|C|w)(?:[\s=]|$))[A-Za-z][\w-]*(?:=${NPM_VALUE}|\s+(?!-|${NPM_SUBCOMMAND})${NPM_VALUE})?`;
+const NPM_OPTIONS = String.raw`(?:\s+(?:${NPM_VALUE_OPTION}|${NPM_FLAG}))*`;
 const NPM_RUN = String.raw`\bnpm${NPM_OPTIONS}\s+`;
+const NPM_SCRIPT = String.raw`(?:run-script|run|rum|urn)\s+`;
 const TEST_RUN = new RegExp(
-  String.raw`\bplaywright(\s+\S+)*?\s+test\b|${NPM_RUN}(test|t)\b|${NPM_RUN}run\s+(test|seed)[\w:-]*`,
+  String.raw`\bplaywright(\s+\S+)*?\s+test\b|${NPM_RUN}(?:test|tst|t)\b|${NPM_RUN}${NPM_SCRIPT}(?:test|seed)[\w:-]*`,
+  "i",
 );
-const SEED_RUN = new RegExp(String.raw`--project[= ]seed\b|\bseed\.setup\b|${NPM_RUN}run\s+seed`);
+const SEED_RUN = new RegExp(String.raw`--project[= ]seed\b|\bseed\.setup\b|${NPM_RUN}${NPM_SCRIPT}seed`, "i");
+const PROJECT_OPTION = /\s--project[= ](?:"([^"]*)"|'([^']*)'|(\S+))/g;
 const WRITING_REQUEST =
   /\b(curl|wget|http|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b.*(\s-X\s*(POST|PUT|PATCH|DELETE)\b|\s--request\s+(POST|PUT|PATCH|DELETE)\b|\s-Method\s+(Post|Put|Patch|Delete)\b|\s(-d|--data[\w-]*|--json|-F|--form|-Body)\b)/i;
 
@@ -849,6 +851,11 @@ function factsCommands(projectDir: string): { seed?: string; unit: string[] } | 
   }
 }
 
+function onlyUnitProjects(text: string): boolean {
+  const projects = [...text.matchAll(PROJECT_OPTION)].map((match) => match[1] ?? match[2] ?? match[3]);
+  return projects.length > 0 && projects.every((project) => project === "unit");
+}
+
 function sharedStandMode(projectDir: string): boolean {
   try {
     return standMode(runVariables(projectDir)) === "shared";
@@ -862,6 +869,12 @@ function sharedStandMode(projectDir: string): boolean {
  * seed (`commands.seed`, the `seed` project), a test run other than `--list` and the facts' `commands.test.unit`, and a
  * web request that sends a body or a writing method. It holds for every caller, the main session included. A
  * best-effort net under the read-only rules, not an allowlist: the restricted agents keep their own.
+ *
+ * npm is read with the options it takes before its subcommand, as `npm --prefix <suite>` from a suite with a
+ * `suiteDir` runs it, its aliases (`tst`, `run-script`, `rum`, `urn`) and any letter case. `--prefix`, `--workspace`,
+ * `-C` and `-w` always take a value, quoted or not, so `npm --prefix test run typecheck` is no test run; any other
+ * option takes the next word as its value unless that word is a subcommand, so `npm --loglevel warn test` is one. A
+ * run counts as the unit tests only when it is the facts' command or every `--project` it names is `unit`.
  */
 export function sharedStandBlockReason(input: unknown, projectDir: string = process.cwd()): string | undefined {
   if (!isRecord(input) || (input["tool_name"] !== "Bash" && input["tool_name"] !== "PowerShell")) {
@@ -880,7 +893,7 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
     if (seeds) {
       return `the stand is shared (STAND_MODE=shared): never seed it; seed a throwaway stack instead; blocked: ${shown}`;
     }
-    const unit = commands?.unit.includes(text.trim()) === true || /\s--project[= ]unit(\s|$)/.test(text);
+    const unit = commands?.unit.includes(text.trim()) === true || onlyUnitProjects(text);
     if (TEST_RUN.test(text) && !/\s--list(\s|$)/.test(text) && !unit) {
       return `the stand is shared (STAND_MODE=shared): only --list and the unit tests run here; run specs on a throwaway stack; blocked: ${shown}`;
     }

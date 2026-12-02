@@ -6,7 +6,9 @@ The QA agents can work against a stand another team owns. `STAND_MODE=shared` in
 `node .claude/checks/stand.mts` prints `mode: shared`, and the hook refuses, for every caller including the person's own
 session, the seed (`commands.seed`, the `seed` project), a test run other than `--list` and `commands.test.unit`, and a
 web request with a writing method or a body, checking each command of a chain on its own, also when npm options come
-before the subcommand (`npm --prefix <suite> test`, as a suite with a `suiteDir` runs it). Without the variable, or with
+before the subcommand (`npm --prefix <suite> test`, as a suite with a `suiteDir` runs it, a quoted path with spaces,
+`npm --loglevel warn test`), with npm's aliases (`tst`, `run-script`, `rum`, `urn`) in any letter case; a run counts as
+the unit tests only when every `--project` it names is `unit`. Without the variable, or with
 `STAND_MODE=throwaway`, nothing is refused; any other value counts as `shared`. The hook is a net under the rules, not a
 sandbox.
 

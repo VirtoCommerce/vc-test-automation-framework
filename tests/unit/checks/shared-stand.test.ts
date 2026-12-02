@@ -61,6 +61,14 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
     "npm --workspace suite run test",
     "npm --silent run test",
     "npm exec --prefix suite --no -- playwright test --config=suite --project=api",
+    'npm --prefix "C:/Users/qa/My Projects/repo/suite" test',
+    "npm --prefix='C:/Users/qa/My Projects/repo/suite' test",
+    "npm --prefix suite --loglevel warn test",
+    "npm --cache /tmp/npm-cache --prefix suite test",
+    "npm --prefix suite tst",
+    "NPM --prefix suite test",
+    "npm --prefix suite test -- --project=unit --project=api",
+    "npx playwright test --config=suite --project=unit --project=api",
   ]) {
     test(`blocks a test run: ${command}`, () => {
       const project = projectWithSuiteDir(top, "shared");
@@ -69,7 +77,15 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
     });
   }
 
-  for (const command of ["npm --prefix suite run seed", "npm -C suite run seed:dot", "npm --prefix=suite run seed"]) {
+  for (const command of [
+    "npm --prefix suite run seed",
+    "npm -C suite run seed:dot",
+    "npm --prefix=suite run seed",
+    'npm --prefix "C:/Users/qa/My Projects/repo/suite" run seed',
+    "npm --userconfig .npmrc --prefix suite run seed",
+    "npm --prefix suite run-script seed",
+    "npm --prefix suite rum seed",
+  ]) {
     test(`blocks a seed: ${command}`, () => {
       const project = projectWithSuiteDir(top, "shared");
 
@@ -83,6 +99,9 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
     "npm --prefix test run typecheck",
     "npm --prefix suite install",
     "npm exec --prefix suite --no -- playwright test --config=suite --list",
+    'npm --prefix "C:/Users/qa/My Projects/repo/suite" run typecheck',
+    "npm --silent --prefix suite run typecheck",
+    "npx playwright test --config=suite --project=unit",
   ]) {
     test(`lets through: ${command}`, () => {
       const project = projectWithSuiteDir(top, "shared");

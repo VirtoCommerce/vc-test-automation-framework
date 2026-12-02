@@ -518,11 +518,11 @@ test.describe("runReadiness", () => {
   });
 
   test.describe("a suite of its own, with its specs where the facts' layout puts them", () => {
-    const readyRun = (exec: ReturnType<typeof fakeExec>["exec"]) =>
+    const readyRun = (exec: ReturnType<typeof fakeExec>["exec"], overrides: Record<string, string> = {}) =>
       runReadiness({
         projectDir: dir,
         suiteDir: "suite",
-        vars: vars(),
+        vars: vars(overrides),
         skipInstall: false,
         skipVerify: false,
         exec,
@@ -535,18 +535,21 @@ test.describe("runReadiness", () => {
         probe: () => Promise.resolve({ ok: true, detail: "opened the frontend" }),
       });
 
-    const withSpecs = (...specs: string[]) => {
+    const withFacts = (facts: { suiteDir: string; pattern: string }, ...specs: string[]) => {
       rmSync(join(dir, "suite", FIRST_TEST));
       mkdirSync(join(dir, ".qa"), { recursive: true });
       writeFileSync(
         join(dir, ".qa", "project.json"),
-        JSON.stringify({ suiteDir: "suite", layout: { specs: ["suite/tests/api/<domain>/<topic>.spec.ts"] } }),
+        JSON.stringify({ suiteDir: facts.suiteDir, layout: { specs: [facts.pattern] } }),
       );
       for (const spec of specs) {
         mkdirSync(join(dir, "suite", spec, ".."), { recursive: true });
         writeFileSync(join(dir, "suite", spec), "");
       }
     };
+
+    const withSpecs = (...specs: string[]) =>
+      withFacts({ suiteDir: "suite", pattern: "suite/tests/api/<domain>/<topic>.spec.ts" }, ...specs);
 
     test("runs its smoke spec first", async () => {
       withSpecs(
@@ -582,6 +585,73 @@ test.describe("runReadiness", () => {
 
       expect(statusOf(rows, "first test")).toBe("skipped: no spec where the facts' layout.specs puts them");
       expect(calls.some((call) => call.args[0] === "test")).toBe(false);
+    });
+
+    test("finds its specs under a glob layout", async () => {
+      withFacts({ suiteDir: "suite", pattern: "suite/tests/**/*.spec.ts" }, "tests/api/auth/smoke.spec.ts");
+      const { exec, calls } = fakeExec();
+
+      await readyRun(exec);
+
+      expect(calls.at(-1)?.args).toEqual(["test", "--", "tests/api/auth/smoke.spec.ts"]);
+    });
+
+    test("never runs an isolated spec first", async () => {
+      withFacts(
+        { suiteDir: "suite", pattern: "suite/<area>/<topic>.spec.ts" },
+        "tests/isolated/restapi/smoke.spec.ts",
+        "tests/restapi/catalog/products.spec.ts",
+      );
+      const { exec, calls } = fakeExec();
+
+      await readyRun(exec);
+
+      expect(calls.at(-1)?.args).toEqual(["test", "--", "tests/restapi/catalog/products.spec.ts"]);
+    });
+
+    test("finds its specs when the facts write the suite directory another way", async () => {
+      withFacts(
+        { suiteDir: "./suite/", pattern: "suite/tests/api/<domain>/<topic>.spec.ts" },
+        "tests/api/auth/smoke.spec.ts",
+      );
+      const { exec, calls } = fakeExec();
+
+      await readyRun(exec);
+
+      expect(calls.at(-1)?.args).toEqual(["test", "--", "tests/api/auth/smoke.spec.ts"]);
+    });
+
+    test("runs no test on a shared stand", async () => {
+      withSpecs("tests/api/auth/smoke.spec.ts");
+      const { exec, calls } = fakeExec();
+
+      const rows = await readyRun(exec, { STAND_MODE: "shared" });
+
+      expect(statusOf(rows, "first test")).toBe("skipped: the stand is shared (STAND_MODE=shared): no test runs on it");
+      expect(statusOf(rows, "types")).toBe("ok: npm run codegen passes");
+      expect(calls.some((call) => call.args[0] === "test")).toBe(false);
+    });
+
+    test("fails the types when the suite has no package.json", async () => {
+      withSpecs("tests/api/auth/smoke.spec.ts");
+      rmSync(join(dir, "suite", "package.json"));
+      const { exec, calls } = fakeExec();
+
+      const rows = await readyRun(exec);
+
+      expect(statusOf(rows, "types")).toBe("fail: package.json is not there; fix it in suite.");
+      expect(statusOf(rows, "first test")).toBe("skipped: the types were not generated");
+      expect(calls.some((call) => call.args[0] === "test" || call.args[1] === "codegen")).toBe(false);
+    });
+
+    test("fails the types when the suite's package.json cannot be read", async () => {
+      withSpecs("tests/api/auth/smoke.spec.ts");
+      writeFileSync(join(dir, "suite", "package.json"), "{");
+      const { exec } = fakeExec();
+
+      const rows = await readyRun(exec);
+
+      expect(statusOf(rows, "types")).toMatch(/^fail: package\.json cannot be read \(.+\); fix it in suite\.$/);
     });
   });
 

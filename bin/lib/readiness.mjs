@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
-import { join, relative, sep } from "node:path";
+import { join, posix, relative, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { probeBrowserServer } from "./mcp-probe.mjs";
@@ -50,7 +50,7 @@ const TEST_ID_NAME = "FRONTEND_TEST_ID_ATTRIBUTE";
 const TEST_ID_DEFAULT = "data-test-id";
 const FIRST_TEST = "tests/restapi/security/sign-in.spec.ts";
 const SPEC_FILE = /\.spec\.ts$/;
-const SKIPPED_DIRS = new Set(["node_modules", ".git", ".claude", ".qa", "reports", "test-results"]);
+const SKIPPED_DIRS = new Set(["node_modules", ".git", ".claude", ".qa", "reports", "test-results", "isolated"]);
 
 export function request(url, options) {
   return new Promise((resolve, reject) => {
@@ -275,13 +275,33 @@ function readFacts(projectDir) {
   }
 }
 
-function hasCodegenScript(suiteCwd) {
-  try {
-    const scripts = JSON.parse(readFileSync(join(suiteCwd, "package.json"), "utf8"))?.scripts;
-    return typeof scripts?.codegen === "string";
-  } catch {
-    return false;
+/** Whether the suite's `package.json` has a `codegen` script, or why it cannot be told. */
+function codegenScriptOf(suiteCwd) {
+  const path = join(suiteCwd, "package.json");
+  if (!existsSync(path)) {
+    return { problem: "package.json is not there" };
   }
+  try {
+    const scripts = JSON.parse(readFileSync(path, "utf8"))?.scripts;
+    return { present: typeof scripts?.codegen === "string" };
+  } catch (error) {
+    return { problem: `package.json cannot be read (${error instanceof Error ? error.message : String(error)})` };
+  }
+}
+
+/** Whether the run's variables mark the stand as shared, as `.claude/checks/stand.mts` reads `STAND_MODE`. */
+function isSharedStand(vars) {
+  const value = vars["STAND_MODE"]?.trim().toLowerCase();
+  return !(value === undefined || value === "" || value === "throwaway");
+}
+
+/** The facts' `suiteDir` as a prefix of a repository-relative path: `suite/` for `./suite`, `suite\` or `suite/`. */
+function suitePrefix(suiteDir) {
+  if (typeof suiteDir !== "string") {
+    return "";
+  }
+  const normalized = posix.normalize(suiteDir.replaceAll("\\", "/")).replace(/\/+$/, "");
+  return normalized === "" || normalized === "." ? "" : `${normalized}/`;
 }
 
 /** The patterns of the facts' `layout.specs`, such as `tests/api/<domain>/<topic>.spec.ts`; empty without a layout. */
@@ -290,9 +310,12 @@ function specPatterns(facts) {
   return Array.isArray(specs) ? specs.filter((pattern) => typeof pattern === "string" && pattern !== "") : [];
 }
 
-/** The fixed directory a pattern starts with, before its first `<placeholder>`: `tests/api/` for `tests/api/<domain>/...`. */
+/**
+ * The fixed directory a pattern starts with, before its first `<placeholder>` or glob: `tests/api/` for
+ * `tests/api/<domain>/...` and for `tests/api/**\/*.spec.ts`.
+ */
 function patternRoot(pattern) {
-  const fixed = pattern.split("<")[0] ?? "";
+  const fixed = pattern.split(/[<*]/)[0] ?? "";
   return fixed.slice(0, fixed.lastIndexOf("/") + 1);
 }
 
@@ -330,7 +353,7 @@ function firstTestOf(suiteCwd, facts) {
   if (existsSync(join(suiteCwd, FIRST_TEST))) {
     return FIRST_TEST;
   }
-  const suiteDir = typeof facts?.suiteDir === "string" && facts.suiteDir !== "." ? `${facts.suiteDir}/` : "";
+  const suiteDir = suitePrefix(facts?.suiteDir);
   for (const pattern of specPatterns(facts)) {
     const root = patternRoot(pattern);
     const inSuite = suiteDir !== "" && root.startsWith(suiteDir) ? root.slice(suiteDir.length) : root;
@@ -530,28 +553,35 @@ export async function runReadiness(context) {
   const secrets = secretValues(context);
   const childEnv = verdict.verifySsl ? undefined : TRUST_ANY_CERTIFICATE;
   const typesReason = suiteReason(context, rows);
-  const codegen = hasCodegenScript(suiteCwd);
-  rows.types =
-    typesReason === undefined && codegen
-      ? execRow(
-          "types",
-          context,
-          "npm",
-          ["run", "codegen"],
-          suiteCwd,
-          (output) =>
-            row(
-              "types",
-              "fail",
-              `npm run codegen failed: ${summary(output, secrets)}; run it in ${context.suiteDir} to see the whole output.`,
-            ),
-          childEnv,
-        )
-      : row("types", "skipped", typesReason ?? "the suite has no codegen script; its types are its own");
+  const codegen = codegenScriptOf(suiteCwd);
+  if (typesReason === undefined && codegen.problem !== undefined) {
+    rows.types = row("types", "fail", `${codegen.problem}; fix it in ${context.suiteDir}.`);
+  } else {
+    rows.types =
+      typesReason === undefined && codegen.present
+        ? execRow(
+            "types",
+            context,
+            "npm",
+            ["run", "codegen"],
+            suiteCwd,
+            (output) =>
+              row(
+                "types",
+                "fail",
+                `npm run codegen failed: ${summary(output, secrets)}; run it in ${context.suiteDir} to see the whole output.`,
+              ),
+            childEnv,
+          )
+        : row("types", "skipped", typesReason ?? "the suite has no codegen script; its types are its own");
+  }
 
   const facts = readFacts(context.projectDir);
   const firstTest = firstTestOf(suiteCwd, facts);
   let testReason = typesReason;
+  if (testReason === undefined && isSharedStand(context.vars)) {
+    testReason = "the stand is shared (STAND_MODE=shared): no test runs on it";
+  }
   if (testReason === undefined && rows.administrator.status !== "ok") {
     testReason = "the administrator cannot sign in";
   }

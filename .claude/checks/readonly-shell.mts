@@ -823,8 +823,17 @@ function browserBlockReason(agent: string, tool: string, toolInput: unknown, pro
   return undefined;
 }
 
-const TEST_RUN = /\bplaywright(\s+\S+)*?\s+test\b|\bnpm\s+(test|t)\b|\bnpm\s+run\s+(test|seed)[\w:-]*/;
-const SEED_RUN = /--project[= ]seed\b|\bseed\.setup\b|\bnpm\s+run\s+seed/;
+// The options npm takes before its subcommand, as `npm --prefix <suite>` from a suite with a suiteDir runs it, so
+// `npm --prefix suite test` counts as a test run and `npm --prefix test run typecheck` does not. The options that take
+// a value are named, so their value (`test`, a directory) is never read as the subcommand; any other option is a flag.
+const NPM_VALUE_OPTION = "(?:--prefix|--workspace|-C|-w)";
+const NPM_FLAG = String.raw`--?(?!(?:prefix|workspace|C|w)(?:[\s=]|$))[A-Za-z][\w-]*(?:=\S+)?`;
+const NPM_OPTIONS = String.raw`(?:\s+(?:${NPM_VALUE_OPTION}(?:=|\s+)\S+|${NPM_FLAG}))*`;
+const NPM_RUN = String.raw`\bnpm${NPM_OPTIONS}\s+`;
+const TEST_RUN = new RegExp(
+  String.raw`\bplaywright(\s+\S+)*?\s+test\b|${NPM_RUN}(test|t)\b|${NPM_RUN}run\s+(test|seed)[\w:-]*`,
+);
+const SEED_RUN = new RegExp(String.raw`--project[= ]seed\b|\bseed\.setup\b|${NPM_RUN}run\s+seed`);
 const WRITING_REQUEST =
   /\b(curl|wget|http|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b.*(\s-X\s*(POST|PUT|PATCH|DELETE)\b|\s--request\s+(POST|PUT|PATCH|DELETE)\b|\s-Method\s+(Post|Put|Patch|Delete)\b|\s(-d|--data[\w-]*|--json|-F|--form|-Body)\b)/i;
 

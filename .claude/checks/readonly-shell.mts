@@ -12,7 +12,7 @@ import {
   suitePackageDir,
   toolLauncher,
 } from "./project-facts.mts";
-import { standOrigins } from "./stand.mts";
+import { standMode, standOrigins } from "./stand.mts";
 
 /**
  * How the suite's tools start from the repository root (`toolLauncher`) and the suite's Playwright config arguments
@@ -44,6 +44,20 @@ export const JUDGE_WRITE_DIR = ".qa/judge";
 export const EXPLORER_AGENT = "vc-qa-explorer";
 
 export const EXPLORER_QA_MODULES = ["introspect", "probe"] as const;
+
+/**
+ * The planner reads sources and writes only its contract: no test run, seed or request that changes a stand, because
+ * the stand may be shared with a client's team.
+ */
+export const PLANNER_AGENT = "vc-qa-planner";
+
+export const CONTRACT_DIR = ".qa/contracts";
+
+const CONTRACT_NAME = /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\.md$/;
+
+/** An Azure DevOps read the planner may run: `az devops invoke` (GET only, no body) or `az repos list|show`. */
+const AZ_READ = /^az (devops invoke|repos (list|show))( |$)/;
+const AZ_FORBIDDEN = /[;&|`$<>\\\r\n]|--in-file|--out-file|--http-method(?!(=| +)"?GET"?( |$))/i;
 
 export const COVERAGE_AGENT = "vc-qa-coverage";
 
@@ -128,11 +142,14 @@ const INTROSPECT_KINDS = ["graphql", "rest"];
 const MAX_SHOWN_COMMAND = 80;
 
 /**
- * Text shaped like a credential: a JSON Web Token, an `access_token`, `refresh_token` or `id_token` field, a
- * `"password"` field or a `Bearer` header. The explorer's report and an observed value in a contract never hold one.
+ * Text that holds a credential value: a JSON Web Token, a `Bearer` header with its token, or an `access_token`,
+ * `refresh_token`, `id_token`, `password` or `client_secret` field with a value (`"password": "s3cret"`,
+ * `access_token=abc…`). The field names alone, an empty value, `null` and a `<placeholder>` are not credentials, so a
+ * report on an auth area may name the fields it saw. The explorer's report, a probe's answer and an observed value in a
+ * contract never hold one.
  */
 export const CREDENTIAL_SHAPE =
-  /\beyJ[\w-]+\.[\w-]+\.[\w-]+|access_token|refresh_token|id_token|"password"|\bBearer\s/i;
+  /\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]{16,}|["']?\b(access_token|refresh_token|id_token|password|client_secret)["']?\s*[:=]\s*["']?(?!null\b|<)[^\s"',}<]{4,}/i;
 
 const QA_DIR_TOKEN = /(^|\/)\.qa(\/|$)/i;
 const REPORT_FILE = /^explore-[a-z0-9]+(-[a-z0-9]+)*\.md$/;
@@ -535,7 +552,47 @@ function writeRulesOf(agent: string): WriteRule[] {
       },
     ];
   }
+  if (bare === PLANNER_AGENT) {
+    return [
+      {
+        dir: CONTRACT_DIR,
+        allows: (segments) => segments.length === 1 && CONTRACT_NAME.test(segments[0] ?? ""),
+        shown: `${CONTRACT_DIR}/<ticket-key-or-slug>.md`,
+      },
+    ];
+  }
   return [];
+}
+
+/** True for a single Azure DevOps read: `az devops invoke` with GET only and no body file, or `az repos list|show`. */
+export function isAzureDevopsRead(command: string): boolean {
+  const text = command.trim();
+  return AZ_READ.test(text) && !AZ_FORBIDDEN.test(text);
+}
+
+function plannerBlockReason(agent: string, tool: unknown, toolInput: unknown, projectDir: string): string | undefined {
+  if (tool !== undefined && typeof tool !== "string") {
+    return `${agent} is restricted and its tool could not be identified; blocked`;
+  }
+  if (tool === "Write" || tool === "Edit" || tool === "MultiEdit") {
+    return writeBlockReason(agent, toolInput, projectDir);
+  }
+  if (tool === "NotebookEdit" || tool === "PowerShell") {
+    return `${agent} may not use ${tool}; blocked`;
+  }
+  if (typeof tool === "string" && tool.startsWith("mcp__")) {
+    return browserBlockReason(agent, tool, toolInput, projectDir);
+  }
+  if (tool !== undefined && tool !== "Bash") {
+    return undefined;
+  }
+  const command = isRecord(toolInput) ? toolInput["command"] : undefined;
+  const config = suiteConfigOf(projectDir);
+  if (typeof command === "string" && (isReadOnlyCommand(command, agent, config) || isAzureDevopsRead(command))) {
+    return undefined;
+  }
+  const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
+  return `${agent} plans and never runs tests, a seed or a request that changes the stand; it may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, node ${CHECKS_DIR}/<module>.mts and az devops invoke (GET) or az repos list|show, one command per call, never on a .env file; blocked: ${shown}`;
 }
 
 function writeBlockReason(agent: string, toolInput: unknown, projectDir: string): string | undefined {
@@ -766,6 +823,65 @@ function browserBlockReason(agent: string, tool: string, toolInput: unknown, pro
   return undefined;
 }
 
+const TEST_RUN = /\bplaywright(\s+\S+)*?\s+test\b|\bnpm\s+(test|t)\b|\bnpm\s+run\s+(test|seed)[\w:-]*/;
+const SEED_RUN = /--project[= ]seed\b|\bseed\.setup\b|\bnpm\s+run\s+seed/;
+const WRITING_REQUEST =
+  /\b(curl|wget|http|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b.*(\s-X\s*(POST|PUT|PATCH|DELETE)\b|\s--request\s+(POST|PUT|PATCH|DELETE)\b|\s-Method\s+(Post|Put|Patch|Delete)\b|\s(-d|--data[\w-]*|--json|-F|--form|-Body)\b)/i;
+
+function factsCommands(projectDir: string): { seed?: string; unit: string[] } | undefined {
+  try {
+    const commands = readProjectFactsIn(projectDir).commands;
+    const unit = Object.entries(commands.test)
+      .filter(([name]) => name === "unit")
+      .map(([, command]) => command.trim());
+    return commands.seed === undefined ? { unit } : { seed: commands.seed.trim(), unit };
+  } catch {
+    return undefined;
+  }
+}
+
+function sharedStandMode(projectDir: string): boolean {
+  try {
+    return standMode(runVariables(projectDir)) === "shared";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * On a shared stand (`STAND_MODE=shared`, `stand.mts`), the reason to block a shell command that would change it: the
+ * seed (`commands.seed`, the `seed` project), a test run other than `--list` and the facts' `commands.test.unit`, and a
+ * web request that sends a body or a writing method. It holds for every caller, the main session included. A
+ * best-effort net under the read-only rules, not an allowlist: the restricted agents keep their own.
+ */
+export function sharedStandBlockReason(input: unknown, projectDir: string = process.cwd()): string | undefined {
+  if (!isRecord(input) || (input["tool_name"] !== "Bash" && input["tool_name"] !== "PowerShell")) {
+    return undefined;
+  }
+  const toolInput = input["tool_input"];
+  const command = isRecord(toolInput) ? toolInput["command"] : undefined;
+  if (typeof command !== "string" || !sharedStandMode(projectDir)) {
+    return undefined;
+  }
+  const commands = factsCommands(projectDir);
+  const shown = JSON.stringify(command.trim().slice(0, MAX_SHOWN_COMMAND));
+  // Each command of a chain on its own, so an allowed one never carries another through.
+  for (const text of command.split(/\s*(?:;|&&|\|\||\||\r?\n|`|\$\()\s*/).filter((part) => part.trim() !== "")) {
+    const seeds = SEED_RUN.test(text) || (commands?.seed !== undefined && text.includes(commands.seed));
+    if (seeds) {
+      return `the stand is shared (STAND_MODE=shared): never seed it; seed a throwaway stack instead; blocked: ${shown}`;
+    }
+    const unit = commands?.unit.includes(text.trim()) === true || /\s--project[= ]unit(\s|$)/.test(text);
+    if (TEST_RUN.test(text) && !/\s--list(\s|$)/.test(text) && !unit) {
+      return `the stand is shared (STAND_MODE=shared): only --list and the unit tests run here; run specs on a throwaway stack; blocked: ${shown}`;
+    }
+    if (WRITING_REQUEST.test(text)) {
+      return `the stand is shared (STAND_MODE=shared): no request that writes; blocked: ${shown}`;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Decides a PreToolUse hook call for the Bash, Write and Playwright browser tools: a one-line reason to block it, or
  * undefined to let it pass. Only the read-only agents are limited; the main session and every other agent pass
@@ -788,6 +904,9 @@ export function hookBlockReason(input: unknown, projectDir: string = process.cwd
   const agent = input["agent_type"];
   if (typeof agent === "string" && bareName(agent) === HEALER_AGENT) {
     return healerBlockReason(agent, input["tool_name"], input["tool_input"], projectDir);
+  }
+  if (typeof agent === "string" && bareName(agent) === PLANNER_AGENT) {
+    return plannerBlockReason(agent, input["tool_name"], input["tool_input"], projectDir);
   }
   if (typeof agent !== "string" || !isReadOnlyAgent(agent)) {
     return undefined;

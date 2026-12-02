@@ -5,10 +5,11 @@ read-only and writes only a local report under `.qa/reports/`.
 
 `$ARGUMENTS` optionally limits the scope to a module, a page or an API area. No arguments: the whole stand.
 
-First run `node .claude/checks/prune.mts --fetch --yes`, which removes only finished work under `.qa/` (a contract
-whose cases are all in test titles on the default branch, with its run record, verdict and observed report), and keep
-its last line (`prune: …`). Show its `ask` lines to the person as one list; only on their yes run
-`node .claude/checks/prune.mts --yes --include-stale`. The coverage run does not wait for that answer, and a
+First run `node .claude/checks/prune.mts` without flags: a dry run that removes and fetches nothing and lists what a
+prune would remove (finished work under `.qa/`: a contract whose cases are all done on the default branch, with its
+run record, verdict and observed report) and what it would ask about. Keep its last line (`prune: …`). Show its
+removable and `ask` lines to the person as one list; only on their yes run `node .claude/checks/prune.mts --yes`,
+adding `--include-stale` for the `ask` lines they accepted, and `--fetch` only when they ask for it. The coverage run does not wait for that answer, and a
 `not reached` line or a failed check never stops it.
 
 Dispatch the agent fresh with the scope and nothing else. Show the report path, the ranked gaps with their ids, and

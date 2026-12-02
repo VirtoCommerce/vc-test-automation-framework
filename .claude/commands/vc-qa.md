@@ -9,10 +9,12 @@ cart"), a failing test, "review this branch", "what is not covered". Empty: ask 
 
 ## Step 0: Clean Up
 
-Run `node .claude/checks/prune.mts --fetch --yes`. It removes only finished work under `.qa/`: a contract whose cases
-are all in test titles on the default branch, with its run record, verdict and observed report. Keep its last line
-(`prune: …`) for the Output. Show its `ask` lines (older files it keeps unless told) to the person as one list and, only
-on their yes, run `node .claude/checks/prune.mts --yes --include-stale`. The flow does not wait for that answer, and a
+Run `node .claude/checks/prune.mts` without flags: a dry run that removes and fetches nothing. It lists the finished
+work under `.qa/` a prune would remove (a contract whose cases are all done on the default branch, with its run record,
+verdict and observed report) and its `ask` lines (older files it keeps unless told). Keep its last line (`prune: …`)
+for the Output. Show both to the person as one list and, only on their yes, run `node .claude/checks/prune.mts --yes`,
+adding `--include-stale` for the `ask` lines they accepted, and `--fetch` only when they ask for it: a fetch changes the
+remote refs of a checkout another session may be working in. The flow does not wait for that answer, and a
 `not reached` line or a failed check never stops it.
 
 ## Pick the Flow

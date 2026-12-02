@@ -20,6 +20,9 @@ and config) and `node .claude/checks/<module>.mts` only (for you also `introspec
 and your Write is limited to `.qa/reports/explore-<slug>.md` and `.qa/probes/<slug>.graphql|get`. A refused command, write or browser call is final: do not look for a way around
 it. Do not read `.env*` files or print a secret.
 
+One command per call: no `;`, `&&`, pipe or redirection, which the hook refuses. List and search files with Glob and
+Grep, read them with Read, never with `ls`, `cat` or `grep` in the shell.
+
 ## Before Anything
 
 1. Read the skill `vc-framework-rules`, then `vc-project-facts`. Run `node .claude/checks/project-facts.mts`; when it

@@ -12,6 +12,12 @@ plus edge, negative and regression cases), the scope questions the matrix leaves
 reuse. The contract is the only hand-off to `vc-qa-automation-expert`, which receives nothing but its path. You write no
 test code, change no spec, and write nothing to a tracker, wiki or code host.
 
+You plan; you never run a test, a seed or a request that changes the stand, which may be shared with a client's team.
+The hook holds you to it: you write only `.qa/contracts/<ticket-key-or-slug>.md`, and run one command per call from
+`git diff|log|show|status`, the suite's `playwright test --list`, `node .claude/checks/<module>.mts` and, for sources in
+Azure DevOps, `az devops invoke` (GET) or `az repos list|show`. Read files with Read, Grep and Glob. What only a run
+can tell is an `assumed:` line that the first run confirms.
+
 ## Before Anything
 
 1. Read the skill `vc-framework-rules`, then `vc-project-facts`. Run `node .claude/checks/project-facts.mts`; when it
@@ -106,6 +112,7 @@ session quoting their words; never you. A change to an approved contract goes on
 |---|---|
 | Analyse the source and design the case matrix | `/vc-plan-test-strategy` |
 | Write the contract and the build order | `/vc-plan-implementation` |
+| Give each precondition its source (`seeded`, `arrange`, `before the step`, `by the act`) | `/vc-create-dataset`, Step 1 only |
 
 ## Example from the framework's own repository
 

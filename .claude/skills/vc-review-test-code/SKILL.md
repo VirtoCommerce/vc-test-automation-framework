@@ -102,6 +102,19 @@ under test.
       settings hidden behind methods, no test assertions, no API calls, imports only Playwright and other page objects.
 - [ ] Builders: pure `newX()` functions with unique values (`uniqueId`), and a client-side `id` where the platform
       keeps it.
+- [ ] Dataset (`vc-create-dataset`), for every record and collection the diff adds or changes:
+  - it answers a line of the contract's `## Preconditions` with a `seeded` source, and the record holds the pair that
+    line's `differs:` names, with the two values different;
+  - its shape is the real source's: the knowledge snapshot names the sample or document it was copied from, and it
+    holds no field that reference does not show;
+  - no identifier the platform assigns, and no fixed date that expires (a placeholder instead);
+  - a changed existing record changes no value, and adds no entry, that another spec, `arrange` method or support code
+    reads (search for its id or key);
+  - a new collection sits after the collections its records refer to, names the owning module, and seeds twice
+    without duplicates (`findPath`, `storedIdFrom` or an upserting endpoint); the expert's report shows the second
+    seed;
+  - where the repository splits the dataset into layers, the record is in the shared layer only when every
+    configuration needs it with the same values, otherwise in its configuration's.
 - [ ] `arrange` methods: on the right domain, declared in its interface with a JSDoc that says what is created and
       removed, registering removal with `later` before anything else can fail, waiting for index lag where the data is
       searched; removals tolerate a record already gone; new result types exported from `arrange/index.ts`.

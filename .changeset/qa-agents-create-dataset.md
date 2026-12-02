@@ -15,6 +15,14 @@ layers, then seed twice, run the repository's steps after a seed and let each te
 The asserted field must be one a wrong implementation changes, found by reading the stand's answer for both sides of
 the pair.
 
+The data is reviewed like the tests. The judge answers two new criteria, checked by `judge-verdict.mts` like the
+others: `preconditions-sourced` for the planner (each precondition's source follows the skill's table, each
+`differs:` names two different values) and `seeded-data-tells` for the expert (the seeded pair is in the dataset with
+different values, the test reads both from it and asserts the field a wrong implementation changes). The reviewer's
+checklist gets a Dataset item: the record answers a precondition, has the real source's shape with its reference in
+the knowledge snapshot, no platform-assigned identifier or expiring date, changes nothing another test reads, seeds
+twice without duplicates and sits in the right layer.
+
 `node .claude/checks/introspect.mts rest` now ends each operation line of `schema-rest.txt` with the operation's
 request body type and adds one `type <name> | <field>:<type>[,required] …` line per schema type (`allOf`, `oneOf` and
 `anyOf` resolved), so the skill takes a collection's endpoint and body from the stand's own schema; the schema says

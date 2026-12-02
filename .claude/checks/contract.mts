@@ -73,15 +73,17 @@ const NO_PRECONDITIONS = "None";
 const PRECONDITION_ENTRY = /^[-*]\s+([^:]+?):\s*(.*)$/;
 const PRECONDITION_PART = /;\s*(source|differs):\s*/;
 const SEEDED = "seeded ";
+// A collection is named as its directory in the dataset (kebab case: organization-memberships), never as its manifest key
+// (organizationMemberships), so a contract points at one place.
 const PRECONDITION_SOURCES = [
-  /^seeded new \S+$/,
-  /^seeded (?!new )[^\s/]+\/\S+$/,
+  /^seeded new [a-z0-9]+(-[a-z0-9]+)*$/,
+  /^seeded (?!new )[a-z0-9]+(-[a-z0-9]+)*\/\S+$/,
   /^arrange$/,
   /^before the step$/,
   /^by the act$/,
 ] as const;
 const PRECONDITION_SOURCE_NAMES =
-  "seeded <collection>/<file>, seeded new <collection>, arrange, before the step, by the act";
+  "seeded <collection>/<file>, seeded new <collection> (the collection as its dataset directory, such as organization-memberships), arrange, before the step, by the act";
 
 type CaseRow = { name: string; dataRole: string; oracle: string };
 

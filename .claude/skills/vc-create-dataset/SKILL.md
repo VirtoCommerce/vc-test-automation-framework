@@ -12,7 +12,8 @@ of a contract into that data. The planner decides each precondition's source in 
 (`vc-plan-implementation`); the implementer builds what the contract decided. A source that turns out wrong is an
 amendment, never a silent change.
 
-Read first: skill `vc-framework-rules` ("Data, `arrange` and Cleanup", "Failing Loudly"; its three rules for seeded
+Read first, whoever runs this skill (an agent, or a session on its own that has not loaded them yet: load them with the
+Skill tool before Step 1): skill `vc-framework-rules` ("Data, `arrange` and Cleanup", "Failing Loudly"; its three rules for seeded
 data are not repeated here and hold for every record this skill adds), then `vc-project-facts`: the dataset directory
 is `layout.layers.seedData`, the seed command `commands.seed`. Where the repository's `CLAUDE.md` or README describes
 its dataset (layers, the endpoints that feed it, the steps after a seed), that description wins over the defaults
@@ -29,6 +30,9 @@ Each precondition gets exactly one source. The planner writes it in `## Precondi
 | `arrange` | Data the test changes, or that must be new for each test: a customer, a cart, a list, a user it locks | Creates it through `arrange`, which removes it after the test |
 | `before the step` | State the stand can change on its own between the seed and the test: a stock that orders consume, a date that expires, a value an integration or a job overwrites, a flag another run flips | Sets or creates it right before the step that needs it, and asserts it before acting on it |
 | `by the act` | A record the code under test creates | Registers its removal with the `…Later` method of `arrange` |
+
+`<collection>` is the collection's directory in the dataset, in kebab case as on disk (`organization-memberships`, `pricelists`),
+never its manifest key (`organizationMemberships`); the contract check refuses any other form.
 
 - Choose `seeded` only when nothing but the seed writes the data on the stand. When an integration, a job, a
   migration or other tests write it too, the source is `before the step`, or `arrange` when the test owns it.

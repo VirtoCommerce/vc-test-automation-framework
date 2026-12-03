@@ -20,6 +20,7 @@ export const KNOWN_ISSUE_NAMES = [
   "channelSearchIgnoresFilters",
   "contentStatisticNotCounted",
   "designerPreviewBlockedByEmbedderPolicy",
+  "designerSessionTokenRefused",
   "duplicatePermalinkAccepted",
   "memberDeleteDeadlock",
   "oauthAppSearchIgnoresFilters",

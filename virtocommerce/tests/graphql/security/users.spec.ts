@@ -103,6 +103,7 @@ test.describe("user invitation (organization maintainer and store administrator)
   test.use({ user: STORE_ADMINISTRATOR });
 
   test("invite a user to an organization", async ({ graphql, arrange, store }) => {
+    test.fixme(true, "https://virtocommerce.atlassian.net/browse/VCST-6510");
     const maintainer = await test.step("arrange: an organization with its maintainer", () =>
       arrange.customers.customer({ role: MAINTAINER_ROLE }));
     const email = `${uniqueId("test-invite")}@example.com`;

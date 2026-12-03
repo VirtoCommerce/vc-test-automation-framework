@@ -44,11 +44,11 @@ import {
 } from "./spec-syntax.mts";
 import { standMode } from "./stand.mts";
 
-export type ProveFailsResult = { failed: boolean; output: string; mutated: string };
+export type ProveFailsResult = { failed: boolean; output: string; mutated: string; file: string };
 
 type TestRef = { project: string; title: string; line: number; expectedStatus: string };
 
-type Outcome = { status: string; expectedStatus: string; messages: string[] };
+type Outcome = { status: string; expectedStatus: string; messages: string[]; failedSteps: string[] };
 
 type Edit = { start: number; end: number; text: string };
 
@@ -61,6 +61,8 @@ const SAFE_GIT_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GIT_NO
 const MAX_OUTPUT = 3000;
 const MAX_PROBLEM = 300;
 const PROJECT_FLAG = /^--project=([\w.-]+)$/;
+const IN_FLAG = /^--in=(.+)$/;
+const ARRANGE_STEP = "arrange:";
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 const ENV_FILE = /^\.env(\..+)?$/;
@@ -753,6 +755,17 @@ function refuseExpectedFailure(title: string, expectedStatus: string): void {
   }
 }
 
+/**
+ * The titles of the `test.step`s a result failed in, outermost first: the first step with an error, then the first of
+ * its own steps with one, down to where the error was thrown. Empty when the test failed outside every step.
+ */
+export function failedStepsOf(steps: unknown): string[] {
+  const failed = (Array.isArray(steps) ? steps : []).find(
+    (step) => isRecord(step) && step["error"] !== undefined && step["error"] !== null,
+  );
+  return isRecord(failed) ? [textOf(failed["title"]), ...failedStepsOf(failed["steps"])] : [];
+}
+
 function outcomeOf(report: unknown, target: TestRef): Outcome {
   const found: Outcome[] = [];
   entriesOf(report, (specEntry, entry) => {
@@ -760,15 +773,18 @@ function outcomeOf(report: unknown, target: TestRef): Outcome {
       return;
     }
     const messages: string[] = [];
+    const failedSteps: string[] = [];
     for (const result of Array.isArray(entry["results"]) ? entry["results"] : []) {
       for (const error of isRecord(result) && Array.isArray(result["errors"]) ? result["errors"] : []) {
         messages.push(stripAnsi(isRecord(error) ? textOf(error["message"]) : ""));
       }
+      failedSteps.push(...failedStepsOf(isRecord(result) ? result["steps"] : undefined));
     }
     found.push({
       status: textOf(entry["status"]),
       expectedStatus: textOf(entry["expectedStatus"]),
       messages: messages.filter((message) => message.trim() !== ""),
+      failedSteps,
     });
   });
   const [only] = found;
@@ -785,7 +801,7 @@ async function runOnce(
   spec: string,
   target: TestRef,
   reportFile: string,
-): Promise<{ failed: boolean; output: string }> {
+): Promise<{ failed: boolean; output: string; failedSteps: string[] }> {
   const args = [
     "--no-deps",
     "--retries=0",
@@ -797,10 +813,11 @@ async function runOnce(
   const outcome = outcomeOf(report, target);
   refuseExpectedFailure(target.title, outcome.expectedStatus);
   if (outcome.status === "expected") {
-    return { failed: false, output: "the test passed" };
+    return { failed: false, output: "the test passed", failedSteps: [] };
   }
   if (outcome.status === "unexpected") {
-    return { failed: true, output: outcome.messages.join("\n---\n").slice(0, MAX_OUTPUT) };
+    const output = outcome.messages.join("\n---\n").slice(0, MAX_OUTPUT);
+    return { failed: true, output, failedSteps: outcome.failedSteps };
   }
   const detail = firstLine(errorMessages(report).join(" "));
   throw problem(`the test "${target.title}" is ${outcome.status}, not a clean pass or failure: ${detail}`);
@@ -822,18 +839,28 @@ async function runOnce(
  * test that is expected to fail, are errors, not proofs. The worktree is removed on every path, and the removal never
  * hides the result or the error.
  *
+ * With `file`, the assertion is in that file of the suite, a helper the test calls (a service class, a page object):
+ * the script changes it there and runs the same test. A test that never reaches it still passes (`failed: false`), so
+ * the proof shows that this test depends on that assertion. Whether in the spec or a helper, a change that fails the
+ * test inside a `test.step("arrange: …")` is refused: it failed a guard on the data, not the behaviour.
+ *
  * @param spec repository-relative path of the spec file, inside the suite directory.
  * @param title the test's own title, or a part of it that matches exactly one test in the file.
- * @param line the line of the assertion (`expect(...).toXxx(...)`) inside that test whose literal is changed.
+ * @param line the line of the assertion (`expect(...).toXxx(...)`) whose literal is changed: inside that test, or in
+ * `file` when given.
  * @param project the Playwright project to run; resolved from the spec when omitted and the test is in one project.
+ * @param file repository-relative path of the file that holds the assertion, inside the suite directory; the spec when
+ * omitted.
+ * @returns `file` is the repository-relative path that was changed.
  * @throws Error when an input is wrong, the line holds no changeable literal, the test fails before the change, is
- * flaky, expected to fail, or does not run.
+ * flaky, expected to fail, does not run, or fails after the change in an `arrange:` step.
  */
 export async function proveFails(
   spec: string,
   title: string,
   line: number,
   project?: string,
+  file?: string,
 ): Promise<ProveFailsResult> {
   checkedLine(line);
   const top = resolve((await git(["rev-parse", "--show-toplevel"], process.cwd())).trim());
@@ -846,7 +873,10 @@ export async function proveFails(
   const packageDir = suitePackageDir(root, suiteDir);
   const specPath = await checkedSpec(spec, root);
   const suiteSpec = suitePathOf(specPath, suiteDir);
-  const source = readFileSync(join(root, specPath), "utf8");
+  const assertionPath = file === undefined ? specPath : await checkedSpec(file, root);
+  suitePathOf(assertionPath, suiteDir);
+  const inSpec = assertionPath === specPath;
+  const source = readFileSync(join(root, assertionPath), "utf8");
   mutateAssertion(source, line);
   const worktree = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
   const work = join(worktree, prefix);
@@ -865,14 +895,20 @@ export async function proveFails(
     );
     const target = resolveTest(listed.report, specPath, suiteSpec, title, project);
     refuseExpectedFailure(target.title, target.expectedStatus);
-    const change = mutateAssertion(source, line, target.line);
+    const change = inSpec ? mutateAssertion(source, line, target.line) : mutateAssertion(source, line);
     const before = await runOnce(work, command, specPath, target, reportFile);
     if (before.failed) {
       throw problem(`the test "${target.title}" fails before the change: ${firstLine(before.output)}`);
     }
-    writeFileSync(join(work, specPath), change.source);
-    const after = await runOnce(work, command, specPath, target, reportFile);
-    return { ...after, mutated: change.mutated };
+    writeFileSync(join(work, assertionPath), change.source);
+    const { failedSteps, ...after } = await runOnce(work, command, specPath, target, reportFile);
+    const arrange = failedSteps.find((step) => step.trim().startsWith(ARRANGE_STEP));
+    if (after.failed && arrange !== undefined) {
+      throw problem(
+        `the change failed the test in the step "${arrange}": a guard on the test's data, not the behaviour the case checks, so it proves nothing; prove an assertion that an "assert:" or "act and assert:" step reaches`,
+      );
+    }
+    return { ...after, mutated: change.mutated, file: assertionPath };
   } finally {
     await removeWorktree(top, worktree, packageDir, prefix);
   }
@@ -893,21 +929,40 @@ function projectPrefix(top: string, projectDir: string): string {
 }
 
 function usage(): Error {
-  return problem("usage is node .claude/checks/prove-fails.mts <spec> <line> <title words> [--project=<name>]");
+  return problem(
+    "usage is node .claude/checks/prove-fails.mts <spec> <line> <title words> [--project=<name>] [--in=<file with the assertion>]",
+  );
 }
 
-function parseArguments(args: readonly string[]): { spec: string; line: number; title: string; project?: string } {
+function parseArguments(args: readonly string[]): {
+  spec: string;
+  line: number;
+  title: string;
+  project?: string;
+  file?: string;
+} {
   const project = args.map((arg) => PROJECT_FLAG.exec(arg)?.[1]).find((name) => name !== undefined);
-  const [spec, lineText, ...words] = args.filter((arg) => !PROJECT_FLAG.test(arg));
+  const files = args.flatMap((arg) => IN_FLAG.exec(arg)?.[1] ?? []);
+  const [spec, lineText, ...words] = args.filter((arg) => !PROJECT_FLAG.test(arg) && !IN_FLAG.test(arg));
+  const [file] = files;
   if (spec === undefined || lineText === undefined || !/^\d+$/.test(lineText) || words.length === 0) {
     throw usage();
   }
-  return { spec, line: Number(lineText), title: words.join(" "), ...(project === undefined ? {} : { project }) };
+  if (files.length > 1) {
+    throw usage();
+  }
+  return {
+    spec,
+    line: Number(lineText),
+    title: words.join(" "),
+    ...(project === undefined ? {} : { project }),
+    ...(file === undefined ? {} : { file }),
+  };
 }
 
 async function main(args: readonly string[]): Promise<void> {
-  const { spec, line, title, project } = parseArguments(args);
-  const result = await proveFails(spec, title, line, project);
+  const { spec, line, title, project, file } = parseArguments(args);
+  const result = await proveFails(spec, title, line, project, file);
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }
 

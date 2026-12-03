@@ -60,17 +60,24 @@ fail: prove it, with the script, on a copy.
    `arrayContaining` or `objectContaining` get their first literal changed. Refused, so judge from the assertion and
    say so: a bound (`toBeGreaterThan`, `toBeLessThan` and their `OrEqual` forms: check that the limit is the oracle's
    and the tightest), a matcher with a second argument or a key (`toHaveAttribute`, `toHaveCSS`, `toHaveScreenshot`,
-   `toBeCloseTo`), a call as the expected value, a line with more than one assertion, an assertion outside the test (a
-   hook, a helper), one inside an `arrange:` step (a guard on the data: never credit a proof on it, by script or by
-   reasoning), and a spec that is git-ignored or under `.qa/`. Removing a `.not` only shows the line is evaluated: also
-   reason that the value it excludes is the broken behaviour.
+   `toBeCloseTo`), a call as the expected value, a line with more than one assertion, an assertion in a hook, one
+   inside an `arrange:` step (a guard on the data: never credit a proof on it, by script or by reasoning), and a spec
+   that is git-ignored or under `.qa/`. Removing a `.not` only shows the line is evaluated: also reason that the value
+   it excludes is the broken behaviour.
+   When the case's `assert:` step calls a helper that holds the assertion (a service class method such as
+   `assertRefused`, a page object), follow the call to the helper's `expect(...)` line that checks the case's value,
+   and prove that line with `--in=<helper file>`. The same shapes apply there.
 2. Run `node .claude/checks/prove-fails.mts <spec> <line> <title words> --project=<project>`, with the project from
-   the case row. `<spec>` is the repository-relative path, `<line>` the assertion's line, and the title words a part
-   of the test's title, unquoted, written only with letters, digits and `_ . / : = @ , + ^ ~ -`, that matches one
-   test in the spec. It runs the test as it is, then with the changed literal, on a throw-away git worktree outside
-   the repository, and prints `{ "failed": …, "output": …, "mutated": … }`.
+   the case row, and `--in=<helper file>` when the assertion is in a helper. `<spec>` is the repository-relative path,
+   `<line>` the assertion's line (in the helper with `--in`), and the title words a part of the test's title, unquoted,
+   written only with letters, digits and `_ . / : = @ , + ^ ~ -`, that matches one test in the spec. It runs the test
+   as it is, then with the changed literal, on a throw-away git worktree outside the repository, and prints
+   `{ "failed": …, "output": …, "mutated": …, "file": … }`. A helper's change that fails the test inside an `arrange:`
+   step is refused: the case's own step must be the one that fails.
 3. Read it:
-   - `failed: true`: proved. Quote `mutated` and the first line of `output` as evidence.
+   - `failed: true`: proved. Quote `file`, `mutated` and the first line of `output` as evidence. A proof in a helper
+     shows that this test reaches and depends on that assertion: also check that the value it compares is the one
+     the case's oracle names (the argument the spec passes, or the helper's own).
    - `failed: false`: the test still passes with that change, so it does not check it. The criterion fails; evidence:
      `mutated` and the output. If the line may not be what the case checks, try its other assertion line once first.
    - Exit 1 with a message: fix the call when it says the title is ambiguous or the line holds no assertion it can change. When it

@@ -127,6 +127,7 @@ const TEST_SHAPE_PATH = `${CHECKS_DIR}/test-shape.mts`;
 const TEST_DURATION_PATH = `${CHECKS_DIR}/test-duration.mts`;
 const TEST_DURATION_ARGUMENTS = [2, 3];
 const PROVE_FAILS_PROJECT = /^--project=[\w.-]+$/;
+const PROVE_FAILS_IN = "--in=";
 const REPORTER_FLAG = /^--reporter=/;
 const OUTPUT_VARIABLE = "PLAYWRIGHT_JSON_OUTPUT_FILE=";
 const CONFIGURATION_VARIABLE = "CONFIGURATION=";
@@ -270,20 +271,32 @@ function isPlaywrightList(tokens: readonly string[], config: SuiteConfig): boole
     );
 }
 
+/** A repository-relative path `prove-fails` may read and change on its copy: no `.env` file, nothing under `.qa/`. */
+function isProvablePath(path: string): boolean {
+  return (
+    PLAYWRIGHT_PATH.test(path) &&
+    !path.startsWith("-") &&
+    !path.startsWith("/") &&
+    !path.split("/").includes("..") &&
+    !namesEnvFile(path) &&
+    !QA_DIR_TOKEN.test(path)
+  );
+}
+
 function isProveFailsCall(tokens: readonly string[]): boolean {
   const [, , spec = "", line = "", ...rest] = tokens;
   const flags = rest.filter((token) => token.startsWith("-"));
   const words = rest.filter((token) => !token.startsWith("-"));
+  const projects = flags.filter((flag) => PROVE_FAILS_PROJECT.test(flag));
+  const files = flags.filter((flag) => flag.startsWith(PROVE_FAILS_IN));
   return (
-    PLAYWRIGHT_PATH.test(spec) &&
-    !spec.startsWith("-") &&
-    !spec.startsWith("/") &&
-    !spec.split("/").includes("..") &&
-    !namesEnvFile(spec) &&
+    isProvablePath(spec) &&
     /^\d+$/.test(line) &&
     words.length > 0 &&
-    flags.length <= 1 &&
-    flags.every((flag) => PROVE_FAILS_PROJECT.test(flag))
+    projects.length <= 1 &&
+    files.length <= 1 &&
+    projects.length + files.length === flags.length &&
+    files.every((flag) => isProvablePath(flag.slice(PROVE_FAILS_IN.length)))
   );
 }
 

@@ -34,3 +34,10 @@ included), instead of the repository the session was opened in. A session in one
 repository's `STAND_MODE` for `cd <other repository>/suite && npm run test:unit`, and a command that moves onto a shared
 stand from a throwaway one is now refused. A directory outside every repository with facts keeps the session's stand.
 The facts' unit tests are also known by their npm script run alone (`npm run test:unit` in the suite's directory).
+
+`prove-fails` proves an assertion that lives in a helper the test calls, such as a service class method, with
+`--in=<file>`: it changes that file's `expect(...)` on the line given and runs the test from the spec, and prints the
+changed `file`. A test that never reaches the helper's assertion still passes (`failed: false`). In the spec and in a
+helper alike, a change that fails the test inside an `arrange:` step is refused, read from the steps of the run. The
+hook lets the judge pass one `--in` with a repository path that is no `.env` file and not under `.qa/`, and the judge
+follows the case's `assert:` step into its helper instead of reasoning.

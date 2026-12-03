@@ -133,3 +133,36 @@ test.describe("the agents' guard in a suite with configurations", () => {
     });
   }
 });
+
+test.describe("the judge's prove-fails call", () => {
+  let top = "";
+
+  test.beforeEach(() => {
+    top = project(realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-prove-"))), "throwaway", ["paste"]);
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  test("may name the helper file that holds the assertion", () => {
+    const command =
+      "node .claude/checks/prove-fails.mts tests/api/auth/sign-in.spec.ts 129 refused --project=api --in=hot/services/storefront-auth.ts";
+
+    expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toBeUndefined();
+  });
+
+  for (const file of ["../other/helper.ts", "/etc/helper.ts", ".env", "hot/.env.dot", ".qa/runs/x.ts"]) {
+    test(`may not name a helper outside the repository, a .env file or one under .qa: ${file}`, () => {
+      const command = `node .claude/checks/prove-fails.mts tests/a.spec.ts 12 refused --in=${file}`;
+
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain("blocked");
+    });
+  }
+
+  test("may name one helper file only", () => {
+    const command = "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 refused --in=a.ts --in=b.ts";
+
+    expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain("blocked");
+  });
+});

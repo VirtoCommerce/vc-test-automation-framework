@@ -15,6 +15,10 @@
   "designerPreviewBlockedByEmbedderPolicy": {
     "summary": "The page designer's preview is blocked (ERR_BLOCKED_BY_RESPONSE): the platform serves the designer with Cross-Origin-Embedder-Policy: credentialless and the frontend's /designer-preview sends no such header"
   },
+  "designerSessionTokenRefused": {
+    "summary": "The page designer cannot get its access token with vc-platform#3191 (VCST-7180): POST /connect/token grant_type=impersonate without user_id is refused, so the designer tests time out; remove this entry when VCST-7180 is fixed",
+    "tests": ["tests/e2e/backend/page-builder/designer-*"]
+  },
   "duplicatePermalinkAccepted": {
     "issueUrl": "https://virtocommerce.atlassian.net/browse/VCST-6442",
     "summary": "The page builder accepts a second page whose permalink already exists in the same store and language"

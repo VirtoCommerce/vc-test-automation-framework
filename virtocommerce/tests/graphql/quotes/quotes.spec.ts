@@ -138,6 +138,7 @@ test.describe("quotes (customer of their own)", () => {
   });
 
   test("submit a quote request", async ({ arrange }) => {
+    test.fixme(true, "https://virtocommerce.atlassian.net/browse/VCST-6510");
     const customer = await test.step("arrange: a customer of their own", () => arrange.customers.customer());
     const cart = await test.step("arrange: cart with a product", () =>
       arrange.carts.cart(customer, [{ productId: PRODUCT_ID, quantity: 1 }]));

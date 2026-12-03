@@ -6,7 +6,7 @@ import { join, posix, relative, sep } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { probeBrowserServer } from "./mcp-probe.mjs";
-import { maskSecrets } from "./redact.mjs";
+import { maskSecrets, withoutCredentials } from "./redact.mjs";
 import { fillEnvText, setEnvValue } from "./suite-files.mjs";
 
 const CERTIFICATE_CODES = new Set([
@@ -59,7 +59,7 @@ export function request(url, options) {
     try {
       target = new URL(url);
     } catch {
-      reject(Object.assign(new Error(`${url} is not a URL`), { code: "ERR_INVALID_URL" }));
+      reject(Object.assign(new Error(`${withoutCredentials(url)} is not a URL`), { code: "ERR_INVALID_URL" }));
       return;
     }
     const transport = target.protocol === "https:" ? https : http;
@@ -91,6 +91,7 @@ export function request(url, options) {
 }
 
 export async function checkReachable(url, options) {
+  const shown = withoutCredentials(url);
   const where = options.fileOf?.("BACKEND_BASE_URL") ?? ".env";
   const send = options.request ?? request;
   const started = Date.now();
@@ -103,7 +104,7 @@ export async function checkReachable(url, options) {
     try {
       const { status } = await send(url, { verifySsl: options.verifySsl, timeoutMs });
       if (status < 500) {
-        return { ok: true, detail: `${url} answers (${status})`, certificate: false };
+        return { ok: true, detail: `${shown} answers (${status})`, certificate: false };
       }
       last = `answered ${status}`;
     } catch (error) {
@@ -111,21 +112,21 @@ export async function checkReachable(url, options) {
       if (code === HOST_MISMATCH) {
         return {
           ok: false,
-          detail: `the certificate of ${url} does not match its host (${code}); use in ${where} the host name the certificate is issued for.`,
+          detail: `the certificate of ${shown} does not match its host (${code}); use in ${where} the host name the certificate is issued for.`,
           certificate: false,
         };
       }
       if (CERTIFICATE_CODES.has(code)) {
         return {
           ok: false,
-          detail: `the certificate of ${url} is not trusted (${code}); set VERIFY_SSL=false in ${where} if the stand uses a self-signed certificate.`,
+          detail: `the certificate of ${shown} is not trusted (${code}); set VERIFY_SSL=false in ${where} if the stand uses a self-signed certificate.`,
           certificate: true,
         };
       }
       if (code === UNKNOWN_HOST) {
         return {
           ok: false,
-          detail: `the host of ${url} is not known (${code}); fix the URL in ${where}.`,
+          detail: `the host of ${shown} is not known (${code}); fix the URL in ${where}.`,
           certificate: false,
         };
       }
@@ -142,7 +143,7 @@ export async function checkReachable(url, options) {
   const seconds = Math.round((Date.now() - started) / 1000);
   return {
     ok: false,
-    detail: `${url} ${last} after ${attempts} attempts in ${seconds} s; start the stand or fix the URL in ${where}.`,
+    detail: `${shown} ${last} after ${attempts} attempts in ${seconds} s; start the stand or fix the URL in ${where}.`,
     certificate: false,
   };
 }
@@ -457,7 +458,7 @@ async function reachRow(check, key, context, verdict) {
   if (blank(url)) {
     return row(check, "fail", `${key} is empty; set it in ${variableFile(context, key)}.`);
   }
-  progressOf(context)(`checking the ${check} (${url})...`);
+  progressOf(context)(`checking the ${check} (${withoutCredentials(url)})...`);
   const reach = () =>
     checkReachable(url, {
       verifySsl: verdict.verifySsl,
@@ -647,7 +648,9 @@ export async function runReadiness(context) {
   } else if (rows.frontend.status !== "ok") {
     rows.browser = row("browser server", "skipped", "the frontend does not answer");
   } else {
-    progressOf(context)(`checking the browser server (opens ${context.vars["FRONTEND_BASE_URL"]})...`);
+    progressOf(context)(
+      `checking the browser server (opens ${withoutCredentials(context.vars["FRONTEND_BASE_URL"] ?? "")})...`,
+    );
     const probe = context.probe ?? probeBrowserServer;
     let result;
     try {

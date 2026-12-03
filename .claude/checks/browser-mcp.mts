@@ -87,15 +87,27 @@ function writeSecrets(projectDir: string, secrets: Readonly<Record<string, strin
     return false;
   }
   if (restricted.startsWith(WARNING)) {
-    warnings.push(restricted.slice(WARNING.length).trim());
+    const removed = removeSecrets(projectDir);
+    warnings.push(
+      `${BROWSER_SECRETS_PATH} could not be restricted to its owner (${restricted.slice(WARNING.length).trim()}), so ` +
+        (removed ? "the server starts without the passwords" : "delete it yourself"),
+    );
+    return !removed;
   }
   return true;
 }
 
-function removeStaleSecrets(projectDir: string, warnings: string[]): void {
+function removeSecrets(projectDir: string): boolean {
   try {
     rmSync(join(projectDir, BROWSER_SECRETS_PATH), { force: true });
+    return true;
   } catch {
+    return false;
+  }
+}
+
+function removeStaleSecrets(projectDir: string, warnings: string[]): void {
+  if (!removeSecrets(projectDir)) {
     warnings.push(`${BROWSER_SECRETS_PATH} from an earlier start could not be removed: delete it yourself`);
   }
 }
@@ -110,10 +122,12 @@ function startServer(projectDir: string, withSecrets: boolean, ignoreHttpsErrors
     process.on(signal, () => child.kill(signal));
   }
   child.on("error", (error) => {
+    removeSecrets(projectDir);
     process.stderr.write(`browser-mcp: the server did not start: ${error.message}\n`);
     process.exit(1);
   });
   child.on("exit", (code, signal) => {
+    removeSecrets(projectDir);
     process.exit(code ?? (signal === null ? 0 : 1));
   });
 }

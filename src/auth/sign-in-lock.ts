@@ -1,12 +1,13 @@
 import type { Credentials } from "./credentials.ts";
 
 import { createHash } from "node:crypto";
-import { mkdir, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { lstat, mkdir, rm, stat } from "node:fs/promises";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const LOCK_DIRECTORY = join(tmpdir(), "vc-test-automation-framework", "sign-in-locks");
+const LOCK_DIRECTORY = join(tmpdir(), `vc-test-automation-framework-${safeUserName()}`, "sign-in-locks");
+const OWNER_ONLY = 0o700;
 const POLL_INTERVAL_MS = 50;
 const STALE_AFTER_MS = 60_000;
 
@@ -15,7 +16,8 @@ const STALE_AFTER_MS = 60_000;
  *
  * @remarks
  * - The platform returns a 500 status when the same user signs in concurrently, and Playwright workers are separate
- *   processes. A lock directory in the temporary directory of the system serializes their sign-ins.
+ *   processes. A lock directory of the current user in the temporary directory of the system serializes their
+ *   sign-ins. It is refused when it is a link or, on Linux and macOS, owned by another user.
  * - A lock older than a minute is taken over, because its process ended without releasing it.
  *
  * @param credentials - The user who signs in. The user name and store identify the lock.
@@ -33,7 +35,9 @@ export async function withSignInLock<T>(credentials: Credentials, signIn: () => 
 }
 
 async function acquire(lock: string): Promise<void> {
-  await mkdir(LOCK_DIRECTORY, { recursive: true });
+  await mkdir(LOCK_DIRECTORY, { recursive: true, mode: OWNER_ONLY });
+  await checkOwnDirectory(join(LOCK_DIRECTORY, ".."));
+  await checkOwnDirectory(LOCK_DIRECTORY);
   for (;;) {
     try {
       await mkdir(lock);
@@ -59,6 +63,22 @@ async function isStale(lock: string): Promise<boolean> {
       return false;
     }
     throw error;
+  }
+}
+
+async function checkOwnDirectory(path: string): Promise<void> {
+  const entry = await lstat(path);
+  const uid = process.getuid?.();
+  if (!entry.isDirectory() || (uid !== undefined && entry.uid !== uid)) {
+    throw new Error(`The sign-in lock directory ${path} is not a directory of the current user; remove it.`);
+  }
+}
+
+function safeUserName(): string {
+  try {
+    return userInfo().username.replace(/[^A-Za-z0-9_.-]/g, "_") || "user";
+  } catch {
+    return String(process.getuid?.() ?? "user");
   }
 }
 

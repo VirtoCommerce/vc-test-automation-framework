@@ -2,7 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { maskSecrets } from "./redact.mjs";
+import { maskSecrets, withoutCredentials } from "./redact.mjs";
 
 const LAUNCHER = ".claude/checks/browser-mcp.mts";
 const PROTOCOL_VERSION = "2025-06-18";
@@ -268,12 +268,12 @@ async function navigate(channel, frontendUrl, options) {
     const said = firstLine(resultText(answer.result), options.secrets);
     return {
       ok: false,
-      detail: `the browser server could not open ${frontendUrl} (${said}); check FRONTEND_BASE_URL in .env.`,
+      detail: `the browser server could not open ${withoutCredentials(frontendUrl)} (${said}); check FRONTEND_BASE_URL in .env.`,
     };
   }
   return {
     ok: true,
-    detail: `opened ${frontendUrl} through the browser server`,
+    detail: `opened ${withoutCredentials(frontendUrl)} through the browser server`,
     testIdAttribute: await detectTestIdAttribute(channel, options),
   };
 }

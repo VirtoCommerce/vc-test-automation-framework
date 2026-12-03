@@ -153,7 +153,7 @@ const parsed = URL.parse(base);
 
 if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
   process.stderr.write(
-    `BACKEND_BASE_URL "${base}" is not a valid http or https URL. Fix it in ${source}, then run npm run codegen again.
+    `BACKEND_BASE_URL "${base.replace(/^([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^/?#\s]*@/, "$1***@")}" is not a valid http or https URL. Fix it in ${source}, then run npm run codegen again.
 `,
   );
   process.exit(1);

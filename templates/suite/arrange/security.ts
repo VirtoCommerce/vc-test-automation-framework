@@ -1,8 +1,9 @@
 import type { Credentials } from "@virtocommerce/test-automation-framework/auth";
 import type { ArrangeContext } from "./context.ts";
 
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
+
 import { newPlatformUser } from "../builders/security.ts";
-import { requireFields } from "../support/require-fields.ts";
 
 /** A platform user that `arrange` created. */
 export interface PlatformUser {

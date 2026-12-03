@@ -1,7 +1,7 @@
 import { expect, test } from "@fixtures";
 import { GetOrganizationsDocument } from "@graphql/generated/graphql.ts";
 import { MODULES } from "@modules";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const ORGANIZATIONS_PAGE_SIZE = 100;
 const SPECIAL_CHARACTER_TERMS = [

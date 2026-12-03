@@ -60,7 +60,14 @@ export interface DefaultFixtures {
   readonly http: HttpClient;
   /** Returns a client of the platform signed in as a user. The token is cached for the worker. */
   readonly signIn: (credentials: Credentials) => Promise<HttpClient>;
-  /** A GraphQL client of the platform without authentication. */
+  /**
+   * The user that `api` and `graphql` act as, set with `test.use`, such as a dataset user. Anonymous when `undefined`,
+   * the default.
+   */
+  readonly user: Credentials | undefined;
+  /** A client of the platform that acts as `user`: `http` when `user` is not set, else a client signed in as it. */
+  readonly api: HttpClient;
+  /** A GraphQL client of the platform that acts as `user`, through `api`. */
   readonly graphql: GraphqlClient;
   /**
    * The modules that the tests need, set with `test.use`, such as `{ QUOTES, XPICKUP }`. The keys are labels; a test
@@ -217,7 +224,11 @@ export function defaultFixtures<TEnv extends Env>(
 
     signIn: [async ({ http, tokens }, use) => use((credentials) => tokens.signIn(http, credentials)), { box: true }],
 
-    graphql: [async ({ http }, use) => use(new GraphqlClient(http)), { box: true }],
+    user: [undefined, { option: true }],
+
+    api: [async ({ user, http, signIn }, use) => use(user === undefined ? http : await signIn(user)), { box: true }],
+
+    graphql: [async ({ api }, use) => use(new GraphqlClient(api)), { box: true }],
 
     modules: [{}, { option: true }],
 

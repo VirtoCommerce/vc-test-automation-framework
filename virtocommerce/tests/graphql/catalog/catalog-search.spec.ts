@@ -1,6 +1,6 @@
 import { expect, test } from "@fixtures";
 import { ProductsDocument } from "@graphql/generated/graphql.ts";
-import { requireDefined, requireFields } from "@support/require-fields.ts";
+import { requireDefined, requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const PRODUCT_ID = "product-smartphone-google-pixel-10-pro-jade";
 const SMARTPHONES_ID = "category-acme-electronics-smartphones";

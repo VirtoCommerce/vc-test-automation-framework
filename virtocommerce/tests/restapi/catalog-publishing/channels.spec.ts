@@ -10,8 +10,7 @@ import { DEFAULT_COMPLETENESS_EVALUATOR, newCompletenessChannel } from "@builder
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { pushNotificationOf } from "@support/push-notifications.ts";
-import { requireFields } from "@support/require-fields.ts";
-import { PLATFORM_DEFECT_TAG } from "@virtocommerce/test-automation-framework/core";
+import { PLATFORM_DEFECT_TAG, requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const COMPLETENESS_PATH = "/api/completeness";
 const CHANNELS_PATH = `${COMPLETENESS_PATH}/channels`;

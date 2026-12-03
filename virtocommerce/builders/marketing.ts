@@ -6,7 +6,7 @@ import type {
 
 import { randomUUID } from "node:crypto";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /** A kind of dynamic content, named after its REST resource. */
 export type DynamicContentKind = "folders" | "items" | "places" | "publications";

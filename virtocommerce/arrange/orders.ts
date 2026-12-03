@@ -1,16 +1,16 @@
+import type { WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type { CustomerOrderDraft } from "../builders/order.ts";
 import type { QuoteFragment } from "../graphql/generated/graphql.ts";
 import type { VirtoCommerceOrdersModuleCoreModelSearchCustomerOrderSearchResult as CustomerOrderSearchResult } from "../rest/generated/platform.ts";
-import type { WithRequired } from "../support/require-fields.ts";
 import type { ArrangeContext } from "./context.ts";
 import type { Shopper } from "./shopper.ts";
 
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 import { GraphqlClient } from "@virtocommerce/test-automation-framework/graphql";
 
 import { newLineItem, newOrder } from "../builders/order.ts";
 import { dataset } from "../dataset/index.ts";
 import { CreateQuoteFromCartDocument, GetMeDocument } from "../graphql/generated/graphql.ts";
-import { requireFields } from "../support/require-fields.ts";
 
 /** A quote as xAPI returns it, with its identifier. */
 export type ArrangedQuote = WithRequired<QuoteFragment, "id">;

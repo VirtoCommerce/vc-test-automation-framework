@@ -1,7 +1,7 @@
 import { ORGANIZATION_EMPLOYEE } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { CategoriesDocument, CategoryDocument, ProductDocument, ProductsDocument } from "@graphql/generated/graphql.ts";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const CATEGORY_ID = "category-acme-electronics-laptops";
 

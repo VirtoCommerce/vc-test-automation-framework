@@ -13,9 +13,7 @@ import {
 } from "@graphql/generated/graphql.ts";
 import { MODULES } from "@modules";
 import { INDEX_LAG_TIMEOUT_MS } from "@support/poll.ts";
-import { requireFields } from "@support/require-fields.ts";
-import { uniqueId } from "@support/unique-id.ts";
-import { Secret } from "@virtocommerce/test-automation-framework/core";
+import { requireFields, Secret, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const RESET_PASSWORD_NOTIFICATION = "ResetPasswordEmailNotification";
 const INVITED_STATUS = "Invited";

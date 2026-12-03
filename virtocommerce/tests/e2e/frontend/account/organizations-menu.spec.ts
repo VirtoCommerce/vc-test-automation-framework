@@ -5,8 +5,7 @@ import { customerOf } from "@arrange";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { FRONTEND, MODULES } from "@modules";
-import { requireFields } from "@support/require-fields.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const NO_MATCH = "NonExistentOrg";
 const SEARCH_THRESHOLD = 10;

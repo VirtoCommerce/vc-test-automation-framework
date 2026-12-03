@@ -1,7 +1,7 @@
 import { expect, test } from "@fixtures";
 import { ProductsDocument } from "@graphql/generated/graphql.ts";
 import { ProductPage } from "@pages/frontend/pages/catalog/product-page.ts";
-import { requireDefined } from "@support/require-fields.ts";
+import { requireDefined } from "@virtocommerce/test-automation-framework/core";
 
 const SMARTPHONES = { id: "category-acme-electronics-smartphones", path: "smartphones" } as const;
 const LAPTOPS = "laptops";

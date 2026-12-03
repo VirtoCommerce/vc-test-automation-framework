@@ -4,7 +4,7 @@ import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import { newMenuLinkList } from "@builders/content.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 test.describe("menu link lists (store administrator)", () => {
   test.use({ user: STORE_ADMINISTRATOR });

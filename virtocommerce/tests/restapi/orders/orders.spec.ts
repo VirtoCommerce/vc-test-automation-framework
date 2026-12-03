@@ -15,7 +15,7 @@ import { MAX_ORDER_NUMBER_LENGTH, newOrder, withQuantity } from "@builders/order
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { GetMeDocument } from "@graphql/generated/graphql.ts";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const ORDERS_PATH = "/api/order/customerOrders";
 const PRODUCT_ID = "product-laptop-acer-predator-helios-neo-16-ai";

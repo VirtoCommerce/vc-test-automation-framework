@@ -2,7 +2,7 @@ import type { VirtoCommerceContentModuleCoreModelMenuLinkList as MenuLinkList } 
 
 import { randomUUID } from "node:crypto";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /** A menu link list to save, with its name, store, language and links. */
 export type MenuLinkListDraft = MenuLinkList & {

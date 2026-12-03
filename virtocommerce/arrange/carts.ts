@@ -1,12 +1,14 @@
+import type { WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type {
   CartFragment,
   InputNewCartItemType,
   InputNewWishlistItemType,
   ShoppingListFragment,
 } from "../graphql/generated/graphql.ts";
-import type { WithRequired } from "../support/require-fields.ts";
 import type { ArrangeContext } from "./context.ts";
 import type { Shopper } from "./shopper.ts";
+
+import { requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 import {
   AddItemsCartDocument,
@@ -21,8 +23,6 @@ import {
   GetShoppingListsDocument,
   RemoveCartDocument,
 } from "../graphql/generated/graphql.ts";
-import { requireFields } from "../support/require-fields.ts";
-import { uniqueId } from "../support/unique-id.ts";
 
 /** A product to add to a cart, such as `{ productId, quantity: 2 }`, with its configuration when configurable. */
 export type CartItem = Pick<InputNewCartItemType, "productId" | "quantity" | "configurationSections">;

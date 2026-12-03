@@ -9,7 +9,7 @@ import { contentPath } from "@builders/content.ts";
 import { markdownFile } from "@builders/files.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const CONTENT_TYPES = ["pages", "blogs", "themes"] as const;
 const COUNTED_CONTENT = [

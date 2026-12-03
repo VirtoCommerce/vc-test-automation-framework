@@ -1,7 +1,7 @@
 import { ORGANIZATION_MAINTAINER } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { GetOrganizationContactsDocument } from "@graphql/generated/graphql.ts";
-import { requireDefined } from "@support/require-fields.ts";
+import { requireDefined } from "@virtocommerce/test-automation-framework/core";
 
 const ORGANIZATION_ID = "organization-acme-store";
 const CONTACT_ID = "contact-acme-store-employee-1";

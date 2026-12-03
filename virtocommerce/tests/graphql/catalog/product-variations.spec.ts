@@ -1,6 +1,6 @@
 import { expect, test } from "@fixtures";
 import { ProductsDocument } from "@graphql/generated/graphql.ts";
-import { requireDefined } from "@support/require-fields.ts";
+import { requireDefined } from "@virtocommerce/test-automation-framework/core";
 
 const FAMILY_MAIN_ID = "product-smartphone-google-pixel-10-frost";
 const COLOR_VARIATIONS = [

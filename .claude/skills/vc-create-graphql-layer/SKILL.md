@@ -89,8 +89,7 @@ The generation needs the platform running at `BACKEND_BASE_URL` (read from `<sui
 
 ```ts
 import { AddItemDocument } from "@graphql/generated/graphql.ts";
-import { requireFields } from "@support/require-fields.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const { addItem } = await shopper.graphql.execute(AddItemDocument, {
   command: { ...shopper.storeContext, cartName: uniqueId("test-cart"), productId, quantity: 1 },

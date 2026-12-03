@@ -3,7 +3,7 @@ import type { StoreUnderTest } from "../support/store-under-test.ts";
 
 import { randomUUID } from "node:crypto";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /** The completeness evaluator that the platform ships. */
 export const DEFAULT_COMPLETENESS_EVALUATOR = "DefaultCompletenessEvaluator";

@@ -6,8 +6,7 @@ import {
   UpdateCartQuantityDocument,
 } from "@graphql/generated/graphql.ts";
 import { lineItemOf } from "@graphql/line-items.ts";
-import { requireFields } from "@support/require-fields.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const PRODUCT_ID = "product-smartphone-apple-iphone-17-256gb-black";
 const VARIATION_ID = "product-smartphone-apple-iphone-17-256gb-mist-blue";

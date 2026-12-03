@@ -1,3 +1,4 @@
+import type { WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type { HttpClient, MultipartFile } from "@virtocommerce/test-automation-framework/http";
 import type { ContentType, MenuLinkListDraft } from "../builders/content.ts";
 import type { PageOptions } from "../builders/page-builder.ts";
@@ -8,13 +9,12 @@ import type {
   VirtoCommercePageBuilderModuleCoreModelsGroupedPageBuilderPage as GroupedPage,
   VirtoCommercePageBuilderModuleCoreModelsGroupedPageBuilderPageSearchResult as GroupedPageSearchResult,
 } from "../rest/generated/platform.ts";
-import type { WithRequired } from "../support/require-fields.ts";
 import type { ArrangeContext } from "./context.ts";
+
+import { requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 import { contentPath, newMenuLinkList } from "../builders/content.ts";
 import { newPage } from "../builders/page-builder.ts";
-import { requireFields } from "../support/require-fields.ts";
-import { uniqueId } from "../support/unique-id.ts";
 
 /** A page builder page as the platform saved it. */
 export type ArrangedPage = WithRequired<GroupedPage, "id" | "name" | "permalink">;

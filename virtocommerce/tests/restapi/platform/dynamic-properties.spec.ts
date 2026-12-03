@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { MODULES } from "@modules";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const PROPERTIES_PATH = "/api/platform/dynamic/properties";
 const CONTACT_TYPE = "VirtoCommerce.CustomerModule.Core.Model.Contact";

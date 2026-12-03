@@ -1,8 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { Secret } from "@virtocommerce/test-automation-framework/core";
-
-import { uniqueId } from "../support/unique-id.ts";
+import { Secret, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /** A platform user to create, with a password kept secret until it is sent. */
 export interface UserDraft {

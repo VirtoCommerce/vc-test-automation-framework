@@ -1,8 +1,7 @@
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { saveSetting, settingOf } from "@support/settings.ts";
-import { uniqueId } from "@support/unique-id.ts";
-import { DESTRUCTIVE_TAG } from "@virtocommerce/test-automation-framework/core";
+import { DESTRUCTIVE_TAG, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const REVIEW_TYPES_SETTING = "Catalog.EditorialReviewTypes";
 

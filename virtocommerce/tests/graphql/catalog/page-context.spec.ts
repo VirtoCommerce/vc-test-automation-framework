@@ -2,7 +2,7 @@ import { ORGANIZATION_MAINTAINER } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { PageContextDocument, PageContextWhiteLabelingDocument } from "@graphql/generated/graphql.ts";
 import { MODULES } from "@modules";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const LOGO_URL = "https://example.com/test-logo.png";
 

@@ -1,7 +1,7 @@
 import { optionOfEachSection, productConfiguration } from "@builders/product-configuration.ts";
 import { expect, test } from "@fixtures";
 import { CreateConfiguredLineItemDocument } from "@graphql/generated/graphql.ts";
-import { requireDefined } from "@support/require-fields.ts";
+import { requireDefined } from "@virtocommerce/test-automation-framework/core";
 
 const CONFIGURABLE_PRODUCT_ID = "product-laptop-acer-predator-helios-neo-16-ai";
 

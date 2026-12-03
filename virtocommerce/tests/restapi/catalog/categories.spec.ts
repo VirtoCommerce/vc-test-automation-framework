@@ -4,7 +4,7 @@ import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import { newCategory } from "@builders/catalog.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const CATEGORIES_PATH = "/api/catalog/categories";
 

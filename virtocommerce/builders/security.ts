@@ -6,9 +6,7 @@ import type {
 
 import { randomUUID } from "node:crypto";
 
-import { Secret } from "@virtocommerce/test-automation-framework/core";
-
-import { uniqueId } from "../support/unique-id.ts";
+import { Secret, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /**
  * Returns a new password that meets the password policy of the platform.

@@ -10,7 +10,7 @@ import { taggedCategory, taggedProduct } from "@builders/personalization.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { setTags } from "@support/personalization.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const TAGGED_ITEM_PATH = "/api/personalization/taggeditem";
 const TAGGED_ENTITIES = [

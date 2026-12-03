@@ -178,7 +178,7 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
 
 ## Failing Loudly
 
-- Missing data fails loudly, with the suite's helper for it (`requireFields(value, [...], label)`,
+- Missing data fails loudly, with the framework's helper for it (`requireFields(value, [...], label)`,
   `requireDefined(list, label)`) or, where it has none, a check that throws with a label; never `?? ""`, `?? []` or
   `?? 0`.
 - A test checks the state it relies on instead of assuming it: the stored value its assertions build on, the format
@@ -257,8 +257,8 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
 - A frontend test of a feature that only newer frontends have declares it with the `frontendFeatures` option, as
   `modules` is declared, such as
   `test.use({ frontendFeatures: { organizationSwitcher: FRONTEND.organizationSwitcher } })` (`FRONTEND` sits next to
-  `MODULES`, where the suite has it). The test is skipped where the frontend is older or serves no version, and the
-  skip reason names the feature.
+  `MODULES`, where the suite has it). The test is skipped where the frontend is older or
+  serves no version, and the skip reason names the feature.
 
 ## Tests Target Edge
 
@@ -281,7 +281,7 @@ repository's values come from its facts, its `CLAUDE.md` and README, and its fil
   `security`, `pricing`, `marketing` (`virtocommerce/arrange/`). Index-wait methods:
   `arrange.customers.searchableMemberships`, `arrange.customers.lockMemberships`, `arrange.pickup.pickupLocations`,
   `cartPickupLocations`, `productPickupLocations`.
-- `requireFields`, `requireDefined` (`@support/require-fields.ts`), `pollUntil`, `INDEX_LAG_TIMEOUT_MS`
+- `requireFields`, `requireDefined`, `uniqueId` (the framework's `core`), `pollUntil`, `INDEX_LAG_TIMEOUT_MS`
   (`@support/poll.ts`); `expect(cart).toHaveConsistentTotals()` from `@fixtures`.
 - Shared code in `support/`; isolated specs in `tests/isolated/{restapi,graphql}/`, run by `npm run test:vc:isolated`.
 - Place by module: users and accounts are `security`, not `customer`.

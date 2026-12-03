@@ -1,5 +1,5 @@
 import type { Credentials } from "@virtocommerce/test-automation-framework/auth";
-import type { Secret } from "@virtocommerce/test-automation-framework/core";
+import type { Secret, WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import type {
   VirtoCommercePlatformCoreSecurityApplicationUser as ApplicationUser,
@@ -8,11 +8,11 @@ import type {
   VirtoCommercePlatformCoreSecuritySecurityResult as SecurityResult,
   VirtoCommercePlatformCoreSecurityUserApiKey as UserApiKey,
 } from "../rest/generated/platform.ts";
-import type { WithRequired } from "../support/require-fields.ts";
 import type { ArrangeContext } from "./context.ts";
 
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
+
 import { newApiKey, newOAuthApp, newPlatformUser, newRole } from "../builders/security.ts";
-import { requireFields } from "../support/require-fields.ts";
 import { userNamed } from "../support/users.ts";
 
 /** A back-office user as the platform saved it. */

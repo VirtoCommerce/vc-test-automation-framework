@@ -2,7 +2,7 @@ import type { VirtoCommercePlatformCorePushNotificationsPushNotificationSearchRe
 import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 
 import { expect, test } from "@fixtures";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const PUSH_NOTIFICATIONS_PATH = "/api/platform/pushnotifications";
 const NOTIFICATIONS_PAGE_SIZE = 20;

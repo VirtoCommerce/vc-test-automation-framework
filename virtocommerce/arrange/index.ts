@@ -11,9 +11,6 @@ import type { PlatformArrange } from "./platform.ts";
 import type { PricingArrange } from "./pricing.ts";
 import type { SecurityArrange } from "./security.ts";
 
-import { test } from "@playwright/test";
-import { errorMessage } from "@virtocommerce/test-automation-framework/core";
-
 import { cartsArrange } from "./carts.ts";
 import { catalogArrange } from "./catalog.ts";
 import { contentArrange } from "./content.ts";
@@ -82,61 +79,26 @@ export interface Arrange {
   readonly marketing: MarketingArrange;
 }
 
-/** The `arrange` of one test, and the removal of what it created. */
-export interface ArrangeSession {
-  readonly arrange: Arrange;
-  /**
-   * Runs the removal actions, last first, each as a `cleanup:` step. Every action runs, even after one fails.
-   *
-   * @throws {Error} An action failed, with the failures of all of them.
-   */
-  readonly cleanUp: () => Promise<void>;
-}
-
 /**
- * Returns the `arrange` of one test.
+ * Returns the `arrange` of one test. What it creates is removed by the `later` actions of the context.
  *
- * @param context - The sign-in, sign-out and store that the domains use; `later` is supplied here.
- * @returns The `arrange` and its removal.
+ * @param context - The sign-in, sign-out, store and removal list that the domains use.
+ * @returns The `arrange`.
  */
-export function createArrange(context: Omit<ArrangeContext, "later">): ArrangeSession {
-  const undo: { readonly description: string; readonly action: () => Promise<unknown> }[] = [];
-  const domainContext: ArrangeContext = {
-    ...context,
-    later: (description, action) => {
-      undo.push({ description, action });
-    },
-  };
-  const carts = cartsArrange(domainContext);
-
-  async function cleanUp(): Promise<void> {
-    const failures: string[] = [];
-    for (const { description, action } of undo.reverse()) {
-      try {
-        await test.step(`cleanup: ${description}`, action);
-      } catch (error) {
-        failures.push(`${description}: ${errorMessage(error)}`);
-      }
-    }
-    if (failures.length > 0) {
-      throw new Error(`Cleanup failed:\n${failures.join("\n")}`);
-    }
-  }
+export function createArrange(context: ArrangeContext): Arrange {
+  const carts = cartsArrange(context);
 
   return {
-    arrange: {
-      customers: customersArrange(domainContext, carts),
-      carts,
-      orders: ordersArrange(domainContext),
-      catalog: catalogArrange(domainContext),
-      pickup: pickupArrange(domainContext),
-      content: contentArrange(domainContext),
-      platform: platformArrange(domainContext),
-      mailbox: mailboxArrange(domainContext),
-      security: securityArrange(domainContext),
-      pricing: pricingArrange(domainContext),
-      marketing: marketingArrange(domainContext),
-    },
-    cleanUp,
+    customers: customersArrange(context, carts),
+    carts,
+    orders: ordersArrange(context),
+    catalog: catalogArrange(context),
+    pickup: pickupArrange(context),
+    content: contentArrange(context),
+    platform: platformArrange(context),
+    mailbox: mailboxArrange(context),
+    security: securityArrange(context),
+    pricing: pricingArrange(context),
+    marketing: marketingArrange(context),
   };
 }

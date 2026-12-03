@@ -1,9 +1,10 @@
+import type { WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type { PickupLocationSources } from "../builders/pickup-location.ts";
 import type { VirtoCommerceShippingModuleCoreModelPickupLocation as PickupLocation } from "../rest/generated/platform.ts";
-import type { WithRequired } from "../support/require-fields.ts";
 import type { ArrangeContext } from "./context.ts";
 import type { Shopper } from "./shopper.ts";
 
+import { requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
 import { GraphqlClient } from "@virtocommerce/test-automation-framework/graphql";
 
 import { newPickupLocation } from "../builders/pickup-location.ts";
@@ -13,8 +14,6 @@ import {
   ProductPickupLocationsDocument,
 } from "../graphql/generated/graphql.ts";
 import { INDEX_LAG_TIMEOUT_MS, pollUntil } from "../support/poll.ts";
-import { requireFields } from "../support/require-fields.ts";
-import { uniqueId } from "../support/unique-id.ts";
 
 /** A pickup location as the platform saved it. */
 export type ArrangedPickupLocation = WithRequired<PickupLocation, "id" | "name">;

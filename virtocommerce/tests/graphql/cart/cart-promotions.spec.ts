@@ -1,7 +1,7 @@
 import { expect, test } from "@fixtures";
 import { AddCouponDocument, RemoveCouponDocument } from "@graphql/generated/graphql.ts";
 import { lineItemOf } from "@graphql/line-items.ts";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const COUPON_PRODUCT_ID = "product-smartphone-apple-iphone-17-256gb-black";
 const COUPON_CODE = "COUPON-100-OFF";

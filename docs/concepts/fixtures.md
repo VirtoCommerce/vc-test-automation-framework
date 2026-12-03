@@ -8,7 +8,6 @@ them to `test.extend` and adds its own fixtures on top.
 ```ts
 import type { Credentials } from "@virtocommerce/test-automation-framework/auth";
 import type { DefaultFixtures, DefaultWorkerFixtures } from "@virtocommerce/test-automation-framework/fixtures";
-import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import type { ModuleRequirement } from "@virtocommerce/test-automation-framework/modules";
 
 import { test as base, expect } from "@playwright/test";
@@ -27,10 +26,7 @@ const customer: Credentials = {
   storeId: "B2B-store",
 };
 
-export const test = base.extend<DefaultFixtures, DefaultWorkerFixtures<SuiteEnv>>(defaultFixtures(env)).extend<{
-  customerApi: HttpClient;
-}>({
-  customerApi: async ({ signIn }, use) => use(await signIn(customer)),
+export const test = base.extend<DefaultFixtures, DefaultWorkerFixtures<SuiteEnv>>(defaultFixtures(env)).extend({
   context: async ({ context, frontendSessions, env }, use) => {
     await context.setStorageState(await frontendSessions.signedIn(env.FRONTEND_BASE_URL, customer));
     await use(context);
@@ -38,10 +34,10 @@ export const test = base.extend<DefaultFixtures, DefaultWorkerFixtures<SuiteEnv>
 });
 
 test.describe("quotes", () => {
-  test.use({ modules: { QUOTES } });
+  test.use({ user: customer, modules: { QUOTES } });
 
-  test("a customer sees their quotes", async ({ customerApi, page }) => {
-    expect((await customerApi.get("/api/platform/security/currentuser")).ok).toBe(true);
+  test("a customer sees their quotes", async ({ api, page }) => {
+    expect((await api.get("/api/platform/security/currentuser")).ok).toBe(true);
 
     await page.goto(new URL("/account/quotes", env.FRONTEND_BASE_URL).href);
     await expect(page.getByRole("heading", { name: "Quotes" })).toBeVisible();
@@ -83,13 +79,25 @@ points them all elsewhere.
 | `apiContext`            | The request context of the test, disposed of after it                                   |
 | `http`                  | A client of the platform without authentication                                         |
 | `signIn`                | Returns a client signed in as a user. The token is kept for the worker                  |
-| `graphql`               | A GraphQL client of the platform without authentication                                 |
+| `user`                  | The user that `api` and `graphql` act as, set with `test.use`; anonymous by default     |
+| `api`                   | A client of the platform that acts as `user`                                            |
+| `graphql`               | A GraphQL client of the platform that acts as `user`                                    |
 | `modules`               | The modules that the tests need, an option set with `test.use`                          |
 | `checkModules`          | Runs for every test and skips it when its `modules` do not qualify; tests do not use it |
 | `frontendFeatures`      | The frontend features that the tests need, an option set with `test.use`                |
 | `checkFrontendFeatures` | Runs for every test and skips it when the frontend does not meet its `frontendFeatures` |
 
 Users sign in once for each worker. Each test has its own request context, so cookies of one test never reach another.
+
+## Test data and cleanup
+
+A test suite's `arrange` fixture creates the data of a test and removes it after the test. `createUndoList` holds the
+removal actions: the suite's domains register each with `later`, and the fixture runs `cleanUp` after the test, which
+runs them last first, each as a `cleanup:` step, and fails with the failures of all of them once every action has run.
+
+The `core` area has the helpers for that data: `uniqueId(prefix)` names it so that no other test uses the name, and
+`requireFields(value, fields, label)` and `requireDefined(list, label)` fail with the label where the platform answers
+without a field or an entry that the test needs.
 
 ## Required modules
 

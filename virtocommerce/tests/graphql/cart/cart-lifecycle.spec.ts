@@ -1,6 +1,6 @@
 import { expect, test } from "@fixtures";
 import { ClearCartDocument, GetCartDocument } from "@graphql/generated/graphql.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const PRODUCT_ID = "product-smartphone-apple-iphone-17-256gb-mist-blue";
 

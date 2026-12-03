@@ -1,7 +1,7 @@
+import type { WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
-import type { WithRequired } from "./require-fields.ts";
 
-import { requireFields } from "./require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 /** A store as the platform returns it, with the fields that tests build on. */
 export interface Store {

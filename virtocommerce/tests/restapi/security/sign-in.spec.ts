@@ -10,9 +10,8 @@ import { newPassword } from "@builders/security.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { MODULES } from "@modules";
-import { requireFields } from "@support/require-fields.ts";
 import { authHeader, TokenClient } from "@virtocommerce/test-automation-framework/auth";
-import { PLATFORM_DEFECT_TAG } from "@virtocommerce/test-automation-framework/core";
+import { PLATFORM_DEFECT_TAG, requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const SECURITY_PATH = "/api/platform/security";
 const USERS_PATH = `${SECURITY_PATH}/users`;

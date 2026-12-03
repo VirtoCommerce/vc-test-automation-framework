@@ -115,6 +115,18 @@ test.describe("defaultFixtures clients", () => {
 
     expect((await manager.get("/api/platform/security/currentuser")).json()).toEqual({ userName: "manager" });
   });
+
+  test("api is anonymous when no user is set", async ({ api }) => {
+    expect((await api.get("/api/platform/security/currentuser")).status).toBe(401);
+  });
+});
+
+test.describe("defaultFixtures with a user", () => {
+  test.use({ user: { username: "operator", password: testEnv().ADMIN_PASSWORD } });
+
+  test("api acts as the user", async ({ api }) => {
+    expect((await api.get("/api/platform/security/currentuser")).json()).toEqual({ userName: "operator" });
+  });
 });
 
 test.describe("defaultFixtures checkModules", () => {

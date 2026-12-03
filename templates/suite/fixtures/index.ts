@@ -1,6 +1,4 @@
-import type { Credentials } from "@virtocommerce/test-automation-framework/auth";
 import type { DefaultFixtures, DefaultWorkerFixtures } from "@virtocommerce/test-automation-framework/fixtures";
-import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import type { Arrange } from "../arrange/index.ts";
 import type { SuiteEnv } from "../env.ts";
 import type { Shopper } from "../support/shopper.ts";
@@ -10,8 +8,7 @@ import { randomUUID } from "node:crypto";
 
 import { test as base } from "@playwright/test";
 import { anonymousVisitorState } from "@virtocommerce/test-automation-framework/auth";
-import { defaultFixtures } from "@virtocommerce/test-automation-framework/fixtures";
-import { GraphqlClient } from "@virtocommerce/test-automation-framework/graphql";
+import { createUndoList, defaultFixtures } from "@virtocommerce/test-automation-framework/fixtures";
 
 import { createArrange } from "../arrange/index.ts";
 import { env } from "../env.ts";
@@ -35,10 +32,6 @@ export interface SuiteWorkerFixtures {
 export interface SuiteFixtures {
   /** The app that the browser opens, set by the project. `undefined` for API projects. */
   readonly app: App | undefined;
-  /** The user that `api` and `graphql` act as, set with `test.use`. Anonymous when `undefined`, the default. */
-  readonly user: Credentials | undefined;
-  /** A client of the platform that acts as `user`. */
-  readonly api: HttpClient;
   /** Creates test data and removes it after the test. */
   readonly arrange: Arrange;
   /** An anonymous visitor of the store under test, on the API; the frontend browser starts as this visitor. */
@@ -51,7 +44,6 @@ export interface SuiteFixtures {
  * @remarks
  * - `test.use` sets who acts: `user` and `modules`. Tests arrange their data in `arrange:` steps with `arrange`,
  *   which removes it after the test.
- * - `graphql` acts as `user`, unlike the anonymous `graphql` of the framework.
  * - The browser sign-in is applied to `context`, not through the `storageState` option, so the requests of the
  *   fixtures it depends on appear in the trace.
  */
@@ -65,20 +57,10 @@ export const test = base
 
     app: [undefined, { option: true }],
 
-    user: [undefined, { option: true }],
-
-    api: async ({ user, http, signIn }, use) => {
-      await use(user === undefined ? http : await signIn(user));
-    },
-
-    graphql: async ({ api }, use) => {
-      await use(new GraphqlClient(api));
-    },
-
     arrange: async ({ signIn, store }, use) => {
-      const { arrange, cleanUp } = createArrange({ admin: () => signIn(ADMINISTRATOR), signIn, store });
-      await use(arrange);
-      await cleanUp();
+      const undo = createUndoList();
+      await use(createArrange({ admin: () => signIn(ADMINISTRATOR), signIn, store, later: undo.later }));
+      await undo.cleanUp();
     },
 
     shopper: async ({ http, store }, use) => {

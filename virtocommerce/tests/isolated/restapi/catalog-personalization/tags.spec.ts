@@ -6,8 +6,7 @@ import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { setTags } from "@support/personalization.ts";
 import { pushNotificationOf } from "@support/push-notifications.ts";
-import { uniqueId } from "@support/unique-id.ts";
-import { DESTRUCTIVE_TAG } from "@virtocommerce/test-automation-framework/core";
+import { DESTRUCTIVE_TAG, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const MEMBER_GROUPS_SETTING = "Customer.MemberGroups";
 const INHERITANCE_POLICY_SETTING = "CatalogPersonalization.TagsInheritancePolicy";

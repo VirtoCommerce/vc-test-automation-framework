@@ -8,7 +8,8 @@ import type {
 
 import { randomUUID } from "node:crypto";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
+
 import { TEST_ADDRESS } from "./address.ts";
 
 /** A member to create, with its identifier and name. */

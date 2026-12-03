@@ -1,4 +1,4 @@
-import { requireFields } from "../support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 interface LineItem {
   readonly id?: string | null;

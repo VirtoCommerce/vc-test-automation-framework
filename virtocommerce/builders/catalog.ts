@@ -6,7 +6,7 @@ import type {
 
 import { randomUUID } from "node:crypto";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /**
  * Returns a new physical catalog with one language.

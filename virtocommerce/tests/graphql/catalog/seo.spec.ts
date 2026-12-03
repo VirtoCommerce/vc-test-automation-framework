@@ -1,6 +1,6 @@
 import { expect, test } from "@fixtures";
 import { SlugInfoDocument } from "@graphql/generated/graphql.ts";
-import { requireDefined } from "@support/require-fields.ts";
+import { requireDefined } from "@virtocommerce/test-automation-framework/core";
 
 const CATEGORY_ID = "category-acme-electronics-smartphones";
 const PRODUCT_ID = "product-smartphone-apple-iphone-17-256gb-black";

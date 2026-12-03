@@ -1,3 +1,4 @@
+import type { WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type { Dictionary, DictionaryEntry } from "../builders/core.ts";
 import type { StoreDraft } from "../builders/store.ts";
 import type {
@@ -5,16 +6,15 @@ import type {
   VirtoCommerceStoreModuleCoreModelStore as Store,
   VirtoCommerceWhiteLabelingCoreModelsWhiteLabelingSetting as WhiteLabelingSetting,
 } from "../rest/generated/platform.ts";
-import type { WithRequired } from "../support/require-fields.ts";
 import type { PlatformSetting } from "../support/settings.ts";
 import type { ArrangeContext } from "./context.ts";
 
 import { randomUUID } from "node:crypto";
 
+import { requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
+
 import { newStore } from "../builders/store.ts";
-import { requireFields } from "../support/require-fields.ts";
 import { saveSetting, settingOf } from "../support/settings.ts";
-import { uniqueId } from "../support/unique-id.ts";
 
 /** A dynamic property as the platform saved it. */
 export type ArrangedDynamicProperty = WithRequired<DynamicProperty, "id" | "name">;

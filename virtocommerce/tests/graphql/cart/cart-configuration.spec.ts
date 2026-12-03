@@ -7,7 +7,7 @@ import {
 import { expect, test } from "@fixtures";
 import { ChangeCartConfiguredItemDocument, RemoveCartItemDocument } from "@graphql/generated/graphql.ts";
 import { lineItemOf } from "@graphql/line-items.ts";
-import { requireDefined } from "@support/require-fields.ts";
+import { requireDefined } from "@virtocommerce/test-automation-framework/core";
 
 const CONFIGURABLE_PRODUCT_ID = "product-laptop-acer-predator-helios-neo-16-ai";
 

@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { newContact, newEmployee, newOrganization, newVendor } from "@builders/customer.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 type NamedMember = Member & { readonly firstName?: string | null };
 

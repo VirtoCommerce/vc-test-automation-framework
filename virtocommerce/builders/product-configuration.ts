@@ -1,8 +1,9 @@
 import type { Shopper } from "../arrange/shopper.ts";
 import type { ConfigurationSectionInput, ProductConfigurationFragment } from "../graphql/generated/graphql.ts";
 
+import { requireDefined, requireFields } from "@virtocommerce/test-automation-framework/core";
+
 import { ProductConfigurationDocument } from "../graphql/generated/graphql.ts";
-import { requireDefined, requireFields } from "../support/require-fields.ts";
 
 /** The index that selects the last option of each section in {@link optionOfEachSection}. */
 export const LAST_OPTION = Number.POSITIVE_INFINITY;

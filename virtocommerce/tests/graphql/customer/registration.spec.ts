@@ -5,8 +5,7 @@ import { newPassword } from "@builders/security.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { RequestRegistrationDocument } from "@graphql/generated/graphql.ts";
-import { requireFields } from "@support/require-fields.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const APPROVED = "Approved";
 const REGISTRATION_TIMEOUT_MS = 30_000;

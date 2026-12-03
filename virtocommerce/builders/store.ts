@@ -1,6 +1,6 @@
 import type { VirtoCommerceStoreModuleCoreModelStore as Store } from "../rest/generated/platform.ts";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /** A store to create, with its id, name and catalog. */
 export type StoreDraft = Store & { readonly id: string; readonly name: string; readonly catalog: string };

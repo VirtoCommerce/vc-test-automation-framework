@@ -2,7 +2,7 @@ import { expect, test } from "@fixtures";
 import { MODULES, PAGE_BUILDER_REPLACED } from "@modules";
 import { Route } from "@pages/backend/page-builder/routes.ts";
 import { DISABLED_TOOLBAR_BUTTON } from "@pages/backend/vc-shell/blade.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const SEARCH_MARKER = "searchable";
 const NO_MATCH = "&";

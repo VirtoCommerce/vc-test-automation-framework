@@ -1,7 +1,6 @@
 import type { InputAddressType, InputMemberAddressType, MemberAddressFragment } from "../graphql/generated/graphql.ts";
 
-import { requireFields } from "../support/require-fields.ts";
-import { uniqueId } from "../support/unique-id.ts";
+import { requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /** A member address to save, with a unique description that finds it again. */
 export type MemberAddressDraft = InputMemberAddressType & { readonly description: string };

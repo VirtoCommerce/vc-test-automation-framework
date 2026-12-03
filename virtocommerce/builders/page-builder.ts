@@ -1,6 +1,6 @@
 import type { VirtoCommercePageBuilderModuleCoreModelsCreateGroupedPageRequest as CreateGroupedPageRequest } from "../rest/generated/platform.ts";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /** The prefix of the names of the pages that tests create. */
 export const TEST_PAGE_PREFIX = "test-page";

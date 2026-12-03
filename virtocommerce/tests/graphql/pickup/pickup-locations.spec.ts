@@ -9,7 +9,7 @@ import { expect, test } from "@fixtures";
 import { PickupLocationsDocument, ProductPickupLocationsDocument } from "@graphql/generated/graphql.ts";
 import { MODULES } from "@modules";
 import { INDEX_LAG_TIMEOUT_MS } from "@support/poll.ts";
-import { requireDefined } from "@support/require-fields.ts";
+import { requireDefined } from "@virtocommerce/test-automation-framework/core";
 
 const STOCKED_ID = "product-sodimm-crucial-ddr4-2400-8gb";
 const OUT_OF_STOCK_ID = "product-sodimm-samsung-ddr5-4800-8gb";

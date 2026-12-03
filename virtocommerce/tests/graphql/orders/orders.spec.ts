@@ -1,7 +1,7 @@
 import { ORGANIZATION_MAINTAINER, STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { OrderDocument, OrganizationOrdersDocument } from "@graphql/generated/graphql.ts";
-import { requireDefined, requireFields } from "@support/require-fields.ts";
+import { requireDefined, requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const ORGANIZATION_ID = "organization-acme-store";
 const ORDER_NUMBER = "CO251029-00038";

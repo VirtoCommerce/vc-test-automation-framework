@@ -1,11 +1,11 @@
+import type { WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import type { VirtoCommerceStoreModuleCoreModelStore as Store } from "../rest/generated/platform.ts";
-import type { WithRequired } from "./require-fields.ts";
 
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 import { GraphqlClient } from "@virtocommerce/test-automation-framework/graphql";
 
 import { StoreByDomainDocument } from "../graphql/generated/graphql.ts";
-import { requireFields } from "./require-fields.ts";
 
 /** The store under test as the platform has it, with the fields that tests build on. */
 export type StoreUnderTest = WithRequired<Store, "id" | "name" | "catalog" | "defaultLanguage" | "defaultCurrency">;

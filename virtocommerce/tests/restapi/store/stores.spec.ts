@@ -8,7 +8,7 @@ import { newStore } from "@builders/store.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { GetMeDocument } from "@graphql/generated/graphql.ts";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const STORES_PATH = "/api/stores";
 

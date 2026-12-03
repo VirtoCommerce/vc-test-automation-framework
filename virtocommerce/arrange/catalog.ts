@@ -1,3 +1,4 @@
+import type { WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type { CompletenessChannelDraft } from "../builders/completeness.ts";
 import type { TaggedEntity } from "../builders/personalization.ts";
 import type {
@@ -5,14 +6,14 @@ import type {
   VirtoCommerceCatalogModuleCoreModelCatalogProduct as CatalogProduct,
   VirtoCommerceCatalogModuleCoreModelCategory as Category,
 } from "../rest/generated/platform.ts";
-import type { WithRequired } from "../support/require-fields.ts";
 import type { ArrangeContext } from "./context.ts";
+
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 import { newCatalog, newCategory, newProduct } from "../builders/catalog.ts";
 import { newCompletenessChannel } from "../builders/completeness.ts";
 import { dataset } from "../dataset/index.ts";
 import { setTags } from "../support/personalization.ts";
-import { requireFields } from "../support/require-fields.ts";
 
 /** A catalog as the platform saved it. */
 export type ArrangedCatalog = WithRequired<Catalog, "id" | "name">;

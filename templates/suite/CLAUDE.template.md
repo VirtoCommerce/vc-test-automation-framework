@@ -19,18 +19,18 @@ edit or print `.env`.
 
 ## Layout
 
-| Directory                    | Alias         | Holds                                                                |
-| ---------------------------- | ------------- | -------------------------------------------------------------------- |
-| `tests/restapi/<module>/`    |               | REST specs (project `restapi`)                                       |
-| `tests/graphql/<area>/`      |               | xAPI specs (project `graphql`)                                       |
-| `tests/e2e/frontend/<area>/` |               | frontend specs (project `e2e-frontend`)                              |
-| `fixtures/`                  | `@fixtures`   | `test`, `expect`                                                     |
-| `arrange/`                   | `@arrange`    | the `arrange` factory, one file per domain                           |
-| `builders/`                  | `@builders/*` | `newX()` payload builders with unique values                         |
-| `support/`                   | `@support/*`  | `requireFields`, `uniqueId`, the store, the shopper, `ADMINISTRATOR` |
-| `pages/`                     | `@pages/*`    | page objects, one class per file                                     |
-| `graphql/operations/<area>/` | `@graphql/*`  | `.graphql` operations, `fragments/`, `generated/` (never edited)     |
-| `rest/generated/`            | `@rest/*`     | generated REST types `platform.ts` (never edited)                    |
+| Directory                    | Alias         | Holds                                                            |
+| ---------------------------- | ------------- | ---------------------------------------------------------------- |
+| `tests/restapi/<module>/`    |               | REST specs (project `restapi`)                                   |
+| `tests/graphql/<area>/`      |               | xAPI specs (project `graphql`)                                   |
+| `tests/e2e/frontend/<area>/` |               | frontend specs (project `e2e-frontend`)                          |
+| `fixtures/`                  | `@fixtures`   | `test`, `expect`                                                 |
+| `arrange/`                   | `@arrange`    | the `arrange` factory, one file per domain                       |
+| `builders/`                  | `@builders/*` | `newX()` payload builders with unique values                     |
+| `support/`                   | `@support/*`  | the store, the shopper, `ADMINISTRATOR`                          |
+| `pages/`                     | `@pages/*`    | page objects, one class per file                                 |
+| `graphql/operations/<area>/` | `@graphql/*`  | `.graphql` operations, `fragments/`, `generated/` (never edited) |
+| `rest/generated/`            | `@rest/*`     | generated REST types `platform.ts` (never edited)                |
 
 `tests/graphql/`, `tests/e2e/frontend/`, `pages/` and `graphql/operations/` are created with the first spec, page
 object or operation of their kind; `npm run codegen` writes the `generated/` directories.

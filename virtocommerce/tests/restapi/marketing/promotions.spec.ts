@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { newCoupon, newPromotion } from "@builders/marketing.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const PROMOTIONS_PATH = "/api/marketing/promotions";
 const COUPONS_PATH = `${PROMOTIONS_PATH}/coupons`;

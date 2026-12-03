@@ -1,4 +1,5 @@
 import type { Credentials } from "@virtocommerce/test-automation-framework/auth";
+import type { WithRequired } from "@virtocommerce/test-automation-framework/core";
 import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import type { MemberAddressDraft } from "../builders/address.ts";
 import type { MemberDraft } from "../builders/customer.ts";
@@ -9,19 +10,18 @@ import type {
   VirtoCommerceCustomerModuleCoreModelOrganization as Organization,
   VirtoCommerceCustomerModuleCoreModelOrganizationMembership as OrganizationMembership,
 } from "../rest/generated/platform.ts";
-import type { WithRequired } from "../support/require-fields.ts";
 import type { CartsArrange } from "./carts.ts";
 import type { ArrangeContext } from "./context.ts";
 import type { Shopper } from "./shopper.ts";
 
 import { randomUUID } from "node:crypto";
 
+import { requireDefined, requireFields, uniqueId } from "@virtocommerce/test-automation-framework/core";
+
 import { newPassword } from "../builders/security.ts";
 import { dataset } from "../dataset/index.ts";
 import { GetOrganizationsDocument, UpdateMemberAddressesDocument } from "../graphql/generated/graphql.ts";
 import { INDEX_LAG_TIMEOUT_MS, pollUntil } from "../support/poll.ts";
-import { requireDefined, requireFields } from "../support/require-fields.ts";
-import { uniqueId } from "../support/unique-id.ts";
 import { userNamed } from "../support/users.ts";
 import { signedInShopper } from "./shopper.ts";
 

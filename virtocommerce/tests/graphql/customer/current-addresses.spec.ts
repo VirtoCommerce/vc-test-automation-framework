@@ -8,8 +8,7 @@ import {
   GetCurrentOrganizationAddressesDocument,
 } from "@graphql/generated/graphql.ts";
 import { INDEX_LAG_TIMEOUT_MS } from "@support/poll.ts";
-import { requireDefined } from "@support/require-fields.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { requireDefined, uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 type AddressQuery = GetCurrentCustomerAddressesQueryVariables;
 

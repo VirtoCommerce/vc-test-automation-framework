@@ -102,7 +102,7 @@ and unique, so broken data fails in seconds instead of halfway through a seed.
 | `fixtures/`       | `test` and `expect` (`@fixtures`): the framework's fixtures plus the suite's                                                                                 |
 | `arrange/`        | `arrange` (`@arrange`): creates test data and removes it after the test                                                                                      |
 | `builders/`       | `newX()` payloads with unique values                                                                                                                         |
-| `support/`        | Small shared reads and helpers, such as `requireFields`, `uniqueId` and `pollUntil`                                                                          |
+| `support/`        | Small shared reads and helpers, such as `pollUntil` and `findStoreUnderTest`                                                                                 |
 | `dataset/`        | The seed: `data/` records, `manifest.ts`, `finishers.ts`, the dataset users                                                                                  |
 | `pages/`          | Page objects of the frontend and the admin UI; see [pages/README.md](pages/README.md)                                                                        |
 | `graphql/`        | `.graphql` operations and the generated typed documents                                                                                                      |

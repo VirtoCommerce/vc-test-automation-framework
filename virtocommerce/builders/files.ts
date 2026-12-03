@@ -1,6 +1,6 @@
 import type { MultipartFile } from "@virtocommerce/test-automation-framework/http";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /**
  * Returns a plain text file to upload.

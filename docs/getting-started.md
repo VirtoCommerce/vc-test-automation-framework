@@ -30,7 +30,7 @@ fails with the usage.
 | `env.ts`, `.env`, `.env.example`                                  | The environment schema, with `FRONTEND_BASE_URL` and `STORE_ID` on the framework's      |
 | `fixtures/index.ts`                                               | `test` and `expect`: the default fixtures plus `user`, `api`, `arrange`, `shopper`      |
 | `arrange/`                                                        | The `arrange` factory, which removes test data after the test, and a first domain       |
-| `builders/`, `support/`                                           | Payload builders, `requireFields`, `uniqueId`, the store and the shopper                |
+| `builders/`, `support/`                                           | Payload builders, the store and the shopper                                             |
 | `codegen.ts`, `scripts/`                                          | GraphQL and REST type generation from the running platform                              |
 | `tests/restapi/security/`                                         | The first test, which only reads, and `create-user.example.ts`, which writes            |
 | `pages/`                                                          | A README for the page objects, which the first browser test fills                       |

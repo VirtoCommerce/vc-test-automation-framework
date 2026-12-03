@@ -1,7 +1,7 @@
 import { expect, test } from "@fixtures";
 import { GetShoppingListDocument, GetShoppingListsDocument } from "@graphql/generated/graphql.ts";
 import { whenGraphql } from "@pages/shared/responses.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const SHARING_OPTIONS = [
   { scope: "Organization", option: "My organization" },

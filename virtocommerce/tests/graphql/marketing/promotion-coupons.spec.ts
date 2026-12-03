@@ -2,7 +2,7 @@ import { ORGANIZATION_EMPLOYEE } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { GetPromotionCouponsDocument } from "@graphql/generated/graphql.ts";
 import { MODULES } from "@modules";
-import { requireDefined } from "@support/require-fields.ts";
+import { requireDefined } from "@virtocommerce/test-automation-framework/core";
 
 const ALL_COUPONS = 100;
 const LABELED_COUPON = "QA10OFF";

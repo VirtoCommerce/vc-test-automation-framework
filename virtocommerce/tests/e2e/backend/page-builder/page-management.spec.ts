@@ -4,7 +4,7 @@ import { MODULES, PAGE_BUILDER_REPLACED } from "@modules";
 import { Column, DetailsToolbar, PageType, Route } from "@pages/backend/page-builder/routes.ts";
 import { DESIGNER_PATH } from "@pages/backend/page-designer/page-designer.ts";
 import { DISABLED_TOOLBAR_BUTTON } from "@pages/backend/vc-shell/blade.ts";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 test.skip(true, PAGE_BUILDER_REPLACED);
 

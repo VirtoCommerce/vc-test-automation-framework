@@ -3,7 +3,8 @@ import type {
   VirtoCommerceShippingModuleCoreModelPickupLocationAddress as PickupLocationAddress,
 } from "../rest/generated/platform.ts";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
+
 import { TEST_ADDRESS } from "./address.ts";
 
 /** Where a pickup location gets its products: its own fulfillment center and its transfer centers. */

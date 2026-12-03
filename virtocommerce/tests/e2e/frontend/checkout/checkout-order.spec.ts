@@ -4,7 +4,7 @@ import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import { TEST_ADDRESS } from "@builders/address.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const ITEMS = [{ productId: "product-smartphone-google-pixel-10-lemongrass", quantity: 3 }] as const;
 const FIXED_RATE_GROUND = "FixedRate_Ground";

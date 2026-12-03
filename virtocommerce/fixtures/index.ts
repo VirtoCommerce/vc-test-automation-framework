@@ -1,6 +1,5 @@
 import type { Credentials } from "@virtocommerce/test-automation-framework/auth";
 import type { DefaultFixtures, DefaultWorkerFixtures } from "@virtocommerce/test-automation-framework/fixtures";
-import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import type { Arrange, Shopper } from "../arrange/index.ts";
 import type { SuiteEnv } from "../env.ts";
 import type { StoreUnderTest } from "../support/store-under-test.ts";
@@ -12,8 +11,7 @@ import { PageDesigner } from "@pages/backend/page-designer/page-designer.ts";
 import { Frontend } from "@pages/frontend/frontend.ts";
 import { test as base } from "@playwright/test";
 import { anonymousVisitorState } from "@virtocommerce/test-automation-framework/auth";
-import { defaultFixtures } from "@virtocommerce/test-automation-framework/fixtures";
-import { GraphqlClient } from "@virtocommerce/test-automation-framework/graphql";
+import { createUndoList, defaultFixtures } from "@virtocommerce/test-automation-framework/fixtures";
 
 import { createArrange, shopperOf, signedInShopper } from "../arrange/index.ts";
 import { dataset } from "../dataset/index.ts";
@@ -48,17 +46,10 @@ export interface SuiteFixtures {
   /** The app that the browser starts signed in to, set by the project. `undefined` for API projects. */
   readonly app: App | undefined;
   /**
-   * The user that `api`, `graphql` and the admin UI act as, set with `test.use`, such as `STORE_ADMINISTRATOR`.
-   * Anonymous when `undefined`, the default; the admin UI then signs in as `ADMINISTRATOR`.
-   */
-  readonly user: Credentials | undefined;
-  /**
    * Who `shopper` is, set with `test.use`: `"anonymous"`, the default, `"customer"` for a customer created for the
    * test, or the credentials of a dataset user.
    */
   readonly shopperAs: ShopperAs;
-  /** A client of the platform that acts as `user`. */
-  readonly api: HttpClient;
   /** Creates test data and removes it after the test. */
   readonly arrange: Arrange;
   /**
@@ -85,7 +76,6 @@ export interface SuiteFixtures {
  * @remarks
  * - `test.use` sets who acts: `modules`, `user` and `shopperAs`. Tests arrange their data in `arrange:` steps with
  *   `arrange`, which removes it after the test.
- * - `graphql` acts as `user`, unlike the anonymous `graphql` of the framework.
  * - On the frontend, the browser starts as `shopper`. In the admin UI, it starts as `user`, or as `ADMINISTRATOR`
  *   when `user` is anonymous.
  * - The browser sign-in is applied to `context`, not through the `storageState` option. Playwright sets fixtures that
@@ -117,21 +107,12 @@ export const test = base
 
     app: [undefined, { option: true }],
 
-    user: [undefined, { option: true }],
-
     shopperAs: ["anonymous", { option: true }],
 
-    api: async ({ user, http, signIn }, use) => {
-      await use(user === undefined ? http : await signIn(user));
-    },
-
-    graphql: async ({ api }, use) => {
-      await use(new GraphqlClient(api));
-    },
-
     arrange: async ({ signIn, store, tokens, frontendSessions, platformSessions }, use) => {
-      let admin: Promise<HttpClient> | undefined;
-      const { arrange, cleanUp } = createArrange({
+      let admin: ReturnType<typeof signIn> | undefined;
+      const undo = createUndoList();
+      const arrange = createArrange({
         admin: () => {
           admin ??= signIn(STORE_ADMINISTRATOR);
           return admin;
@@ -143,9 +124,10 @@ export const test = base
           await platformSessions.signOut(credentials);
         },
         store,
+        later: undo.later,
       });
       await use(arrange);
-      await cleanUp();
+      await undo.cleanUp();
     },
 
     shopper: async ({ shopperAs, app, arrange, http, signIn, store }, use) => {

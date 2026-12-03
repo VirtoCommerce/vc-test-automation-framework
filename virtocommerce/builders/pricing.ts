@@ -6,7 +6,7 @@ import type {
 
 import { randomUUID } from "node:crypto";
 
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /** A pricelist to create, with its identifier, name and currency. */
 export type PricelistDraft = Pricelist & { readonly id: string; readonly name: string; readonly currency: string };

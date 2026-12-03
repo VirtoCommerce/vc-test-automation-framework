@@ -1,4 +1,4 @@
-import { uniqueId } from "../support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 /** A dictionary of the core module, such as the currencies, and how its entries are keyed. */
 export interface Dictionary {

@@ -7,8 +7,7 @@ import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
 import { pushNotificationOf } from "@support/push-notifications.ts";
-import { requireFields } from "@support/require-fields.ts";
-import { DESTRUCTIVE_TAG } from "@virtocommerce/test-automation-framework/core";
+import { DESTRUCTIVE_TAG, requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const INDEXES_PATH = "/api/search/indexes";
 const PRODUCT_DOCUMENT = "Product";

@@ -8,7 +8,7 @@ import { newProduct } from "@builders/catalog.ts";
 import { textFile } from "@builders/files.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
-import { uniqueId } from "@support/unique-id.ts";
+import { uniqueId } from "@virtocommerce/test-automation-framework/core";
 
 const PRODUCTS_PATH = "/api/catalog/products";
 const IMAGE = {

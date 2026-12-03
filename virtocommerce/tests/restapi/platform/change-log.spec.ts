@@ -3,7 +3,7 @@ import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
-import { requireFields } from "@support/require-fields.ts";
+import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const CHANGES_PATH = "/api/changes";
 const CHANGE_LOG_TIMEOUT_MS = 30_000;

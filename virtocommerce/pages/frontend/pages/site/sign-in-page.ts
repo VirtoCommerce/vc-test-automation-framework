@@ -1,7 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
-import type { Secret } from "@virtocommerce/test-automation-framework/core";
 
 import { MainLayout } from "../../layouts/main-layout.ts";
+
+/** A password that is revealed only where it is typed, such as the framework's `Secret`. */
+export type Password = { reveal(): string };
 
 /** Sign-in page. */
 export class SignInPage extends MainLayout {
@@ -26,7 +28,7 @@ export class SignInPage extends MainLayout {
    * @param email - Sign-in email; the account's user name works where it is the email.
    * @param password - Revealed only into the input.
    */
-  async signIn(email: string, password: Secret): Promise<void> {
+  async signIn(email: string, password: Password): Promise<void> {
     await this.emailInput.fill(email);
     await this.passwordInput.fill(password.reveal());
     await this.signInButton.click();

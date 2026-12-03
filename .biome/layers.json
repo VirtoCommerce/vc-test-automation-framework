@@ -311,6 +311,31 @@
       "linter": {
         "rules": {
           "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@/**",
+                      "@virtocommerce/**",
+                      "@fixtures",
+                      "@arrange",
+                      "@builders/**",
+                      "@support/**",
+                      "@dataset/**",
+                      "@graphql/**",
+                      "@rest/**",
+                      "@modules",
+                      "**/src/**",
+                      "**/{fixtures,arrange,builders,support,dataset,graphql,rest}/**",
+                      "**/modules.ts"
+                    ],
+                    "message": "Page objects import only Playwright and other page objects."
+                  }
+                ]
+              }
+            },
             "noExcessiveClassesPerFile": {
               "level": "error",
               "options": {

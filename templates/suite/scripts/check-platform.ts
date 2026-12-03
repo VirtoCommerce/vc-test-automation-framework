@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs, parseEnv } from "node:util";
 
 const SWAGGER_PATH = "/docs/PlatformUI/swagger.json";
+const NOT_FOUND = "404";
 const REQUEST_TIMEOUT_MS = 10_000;
 const SUITE_DIR = new URL("../", import.meta.url);
 const ENV_FILE = ".env";
@@ -167,6 +168,12 @@ for (let attempt = 1; attempt <= attempts; attempt++) {
   failure = await probe(url);
   if (failure === undefined) {
     process.exit(0);
+  }
+  if (failure === NOT_FOUND) {
+    process.stderr.write(
+      `The platform at ${origin} serves no ${SWAGGER_PATH} (404): its schemas are switched off, as on a platform with the Production defaults. Set VirtoCommerce:Swagger:Enable=true and VirtoCommerce:GraphQLPlayground:Enable=true in the platform's settings, restart it, then run npm run codegen again.\n`,
+    );
+    process.exit(1);
   }
   if (attempt < attempts) {
     await sleep(delayMs);

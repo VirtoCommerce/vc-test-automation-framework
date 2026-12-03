@@ -3,6 +3,21 @@
 A test suite generates TypeScript types from the platform's GraphQL schema and OpenAPI documents, so its operations and
 requests are typed. The framework never uses generated types; they belong to the test suite.
 
+## The platform must serve its schemas
+
+A platform with the Production defaults (`appsettings.Production.json`) serves neither: the OpenAPI documents answer
+404 and the GraphQL schema has no types, for every caller, signed in or not. Generate the types against a platform that
+has both switched on, such as a local or development stand:
+
+| Setting                                       | Switches on                                                    |
+| --------------------------------------------- | -------------------------------------------------------------- |
+| `VirtoCommerce:Swagger:Enable=true`           | The OpenAPI documents, such as `/docs/PlatformUI/swagger.json` |
+| `VirtoCommerce:GraphQLPlayground:Enable=true` | The GraphQL playground and the schema's introspection          |
+
+In a Docker Compose file they go to the platform service's `environment`, written as above. The tests need neither:
+the generated types are committed, so CI and the stands under test keep the Production defaults. The suite template's
+`npm run codegen` checks the OpenAPI document first and names both settings when it answers 404.
+
 ## GraphQL
 
 GraphQL Code Generator turns the test suite's operations into typed documents that `GraphqlClient` accepts. Install it

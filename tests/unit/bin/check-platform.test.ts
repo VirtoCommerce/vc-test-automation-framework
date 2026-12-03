@@ -87,6 +87,21 @@ test.describe("check-platform", () => {
     }
   });
 
+  test("names the settings that switch the schemas on, at once, when the platform serves no OpenAPI document", async () => {
+    const { server, origin, paths } = await listen([404]);
+    try {
+      const result = await run({ BACKEND_BASE_URL: origin });
+      expect(result.status).toBe(1);
+      expect(paths).toEqual([SWAGGER_PATH]);
+      expect(result.stderr).toContain(origin);
+      expect(result.stderr).toContain("VirtoCommerce:Swagger:Enable=true");
+      expect(result.stderr).toContain("VirtoCommerce:GraphQLPlayground:Enable=true");
+      expect(result.stderr).not.toContain("still starting");
+    } finally {
+      await close(server);
+    }
+  });
+
   test("names the connection error when nothing listens", async () => {
     const { server, origin } = await listen([200]);
     await close(server);

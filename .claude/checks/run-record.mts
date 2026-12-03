@@ -22,6 +22,7 @@ const VALUE_FLAGS = [PROJECT_FLAG, ...SERIES_FLAGS] as const;
 const SHORT_FLAGS: Readonly<Record<string, string>> = { g: "grep", j: "workers" };
 const SHELL_WORD = /(?:[^\s"']+|"[^"]*"|'[^']*')+/g;
 const QUOTED = /"([^"]*)"|'([^']*)'/g;
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -99,14 +100,28 @@ function verificationOf(markdown: string): string[] {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-/** The test commands the contract's Verification writes: a command with a series flag, a project or a spec file. */
+/** Whether the words are a command: the first word after the variables it sets is no option, so not a mention of a flag. */
+function isCommand(words: readonly string[]): boolean {
+  const first = words.find((word) => !ASSIGNMENT.test(word));
+  return first !== undefined && !first.startsWith("-");
+}
+
+/**
+ * The test commands the contract's Verification writes: a command with a series flag, a project or a spec file. A
+ * fragment that starts with an option (`No \`--workers=1\`: …`) names a flag in the prose and is no command, so a flag
+ * the contract requires is written inside its command.
+ */
 export function contractSeries(markdown: string): Series[] {
   const series: Series[] = [];
   for (const line of verificationOf(markdown)) {
     const text = line.replace(/^\s*(?:[-*]|\d+\.)\s+/, "");
     const segments = text.includes("`") ? text.split("`").filter((_, index) => index % 2 === 1) : [text];
     for (const segment of segments) {
-      const parsed = parseSeries(shellWords(segment));
+      const words = shellWords(segment);
+      if (!isCommand(words)) {
+        continue;
+      }
+      const parsed = parseSeries(words);
       if (parsed.projects.length > 0 || parsed.flags.size > 0 || parsed.specs.length > 0) {
         series.push(parsed);
       }

@@ -1,0 +1,41 @@
+import { expect, test } from "@playwright/test";
+
+import { argvDifferences } from "../../../.claude/checks/run-record.mts";
+
+const SERIES =
+  "npm exec --prefix suite --no -- playwright test --config=suite --project=api --no-deps suite/tests/api/auth/sign-in.spec.ts --repeat-each=3 --retries=0 --reporter=list,json";
+
+function contractWith(...verification: string[]): string {
+  return ["# Contract", "", "## Verification", "", ...verification, "", "## Approval", ""].join("\n");
+}
+
+function reportOf(command: string): unknown {
+  return { config: { argv: ["node", "playwright", ...command.split(" ").slice(6)] }, suites: [] };
+}
+
+test.describe("argvDifferences", () => {
+  test("reads a flag the Verification names only to rule it out as no part of the series", () => {
+    const contract = contractWith(
+      `- \`CONFIGURATION=dot ${SERIES}\``,
+      "- No `--workers=1`: every customer case creates its own customer, and the seeded outlet is only read.",
+    );
+
+    expect(argvDifferences(reportOf(SERIES), contract)).toEqual([]);
+  });
+
+  test("still compares a flag written inside the series' command", () => {
+    const contract = contractWith(`- \`${SERIES} --workers=1\``);
+
+    expect(argvDifferences(reportOf(SERIES), contract)).toEqual([
+      "--workers=1 in the contract's Verification, not given in the series",
+    ]);
+  });
+
+  test("still compares the flags of a command that sets variables before it", () => {
+    const contract = contractWith(`- \`PLAYWRIGHT_JSON_OUTPUT_FILE=out.json CONFIGURATION=dot ${SERIES} --workers=2\``);
+
+    expect(argvDifferences(reportOf(SERIES), contract)).toEqual([
+      "--workers=2 in the contract's Verification, not given in the series",
+    ]);
+  });
+});

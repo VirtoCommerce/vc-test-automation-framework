@@ -40,7 +40,7 @@ export const envSchema = object({
    */
   FRONTEND_BASE_URL: originUrl.optional(),
   /**
-   * The version that the `frontendVersion` requirements compare instead of the one that the page of the frontend
+   * The version that the `frontendFeatures` requirements compare instead of the one that the page of the frontend
    * serves, such as for a frontend built without the version tag.
    */
   FRONTEND_VERSION: nonBlankString.optional(),

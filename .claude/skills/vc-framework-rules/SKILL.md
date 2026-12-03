@@ -254,10 +254,11 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
 - An inner `test.use` replaces the outer `modules`; spread them to keep both. The same holds for every requirement
   option whose value is a record.
 - Keep that module's GraphQL fields out of shared fragments.
-- A frontend test of a feature that only newer frontends have declares it with the `frontendVersion` option, such as
-  `test.use({ frontendVersion: FRONTEND.organizationSwitcher })` (`FRONTEND` sits next to `MODULES`, where the suite
-  has it). The test is skipped where the frontend is older or serves no version, and the skip reason names the
-  feature.
+- A frontend test of a feature that only newer frontends have declares it with the `frontendFeatures` option, as
+  `modules` is declared, such as
+  `test.use({ frontendFeatures: { organizationSwitcher: FRONTEND.organizationSwitcher } })` (`FRONTEND` sits next to
+  `MODULES`, where the suite has it). The test is skipped where the frontend is older or serves no version, and the
+  skip reason names the feature.
 
 ## Tests Target Edge
 

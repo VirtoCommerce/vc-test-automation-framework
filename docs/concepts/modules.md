@@ -57,8 +57,8 @@ export function readFromSetup(saved: string): InstalledModules {
 
 A `FrontendRequirement` names a frontend feature, as the skip reason shows it, and the range of frontend versions that
 have it, with `minVersion` and `beforeVersion` as for a module. Versions are compared by major, minor and patch only,
-so an edge build such as `2.64.0-alpha.3` counts as the release `2.64.0` that it leads to. The `frontendVersion`
-option of the [fixtures](fixtures.md#required-frontend-version) applies it to tests.
+so an edge build such as `2.64.0-alpha.3` counts as the release `2.64.0` that it leads to. The `frontendFeatures`
+option of the [fixtures](fixtures.md#required-frontend-features) applies requirements to tests.
 
 - `readFrontendVersion` reads the version from the `<meta name="version">` tag of a frontend's page, or returns
   `undefined` when the page has none.

@@ -78,16 +78,16 @@ points them all elsewhere.
 
 ## Test fixtures
 
-| Fixture                | Is                                                                                      |
-| ---------------------- | --------------------------------------------------------------------------------------- |
-| `apiContext`           | The request context of the test, disposed of after it                                   |
-| `http`                 | A client of the platform without authentication                                         |
-| `signIn`               | Returns a client signed in as a user. The token is kept for the worker                  |
-| `graphql`              | A GraphQL client of the platform without authentication                                 |
-| `modules`              | The modules that the tests need, an option set with `test.use`                          |
-| `checkModules`         | Runs for every test and skips it when its `modules` do not qualify; tests do not use it |
-| `frontendVersion`      | The frontend feature that the tests need, an option set with `test.use`                 |
-| `checkFrontendVersion` | Runs for every test and skips it when the frontend does not meet its `frontendVersion`  |
+| Fixture                 | Is                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------- |
+| `apiContext`            | The request context of the test, disposed of after it                                   |
+| `http`                  | A client of the platform without authentication                                         |
+| `signIn`                | Returns a client signed in as a user. The token is kept for the worker                  |
+| `graphql`               | A GraphQL client of the platform without authentication                                 |
+| `modules`               | The modules that the tests need, an option set with `test.use`                          |
+| `checkModules`          | Runs for every test and skips it when its `modules` do not qualify; tests do not use it |
+| `frontendFeatures`      | The frontend features that the tests need, an option set with `test.use`                |
+| `checkFrontendFeatures` | Runs for every test and skips it when the frontend does not meet its `frontendFeatures` |
 
 Users sign in once for each worker. Each test has its own request context, so cookies of one test never reach another.
 
@@ -104,15 +104,16 @@ the same reason.
 
 An inner `test.use` replaces the requirements of the outer one. To keep them, spread them: `{ ...OUTER, QUOTES }`.
 
-## Required frontend version
+## Required frontend features
 
-A test of a frontend feature that only newer frontends have sets `frontendVersion` to a `FrontendRequirement`, such as
-`test.use({ frontendVersion: FRONTEND.organizationSwitcher })`. The test is skipped where the frontend is outside the
-feature's range of versions, and the reason names the feature, such as
-`frontend 2.62.0 is older than 2.63.0 (organization switcher)`.
+A test of frontend features that only newer frontends have sets `frontendFeatures` to a record of
+`FrontendRequirement`s, as `modules` is set, such as `test.use({ frontendFeatures: { organizationSwitcher } })`. The
+test is skipped where the frontend is outside a feature's range of versions, and the reason names each such feature,
+such as `frontend 2.62.0 is older than 2.63.0 (organization switcher)`. An inner `test.use` replaces the requirements of
+the outer one.
 
 The version is `FRONTEND_VERSION` when it is set, else the one that the page of `FRONTEND_BASE_URL` serves in its
-`<meta name="version">` tag, read once for each worker and only for a test that names a requirement. A frontend that
+`<meta name="version">` tag, read once for each worker and only for a test that names requirements. A frontend that
 serves no version, as before vc-frontend 2.63.0, counts as older than any `minVersion`. The worker fixture
 `frontendVersionOf` returns the same version to a test suite's own code. See [Modules](modules.md#frontend-versions).
 

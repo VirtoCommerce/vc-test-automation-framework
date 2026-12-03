@@ -73,15 +73,16 @@ export interface DefaultFixtures {
    */
   readonly checkModules: undefined;
   /**
-   * The frontend feature that the tests need, set with `test.use`, such as `FRONTEND.organizationSwitcher`. A test
-   * whose frontend is outside the feature's range of versions, or serves no version, is skipped, with the reason.
+   * The frontend features that the tests need, set with `test.use`, such as `{ organizationSwitcher }`. The keys are
+   * labels; a test whose frontend is outside a feature's range of versions, or serves no version, is skipped, with the
+   * reason.
    */
-  readonly frontendVersion: FrontendRequirement | undefined;
+  readonly frontendFeatures: Readonly<Record<string, FrontendRequirement>>;
   /**
-   * Skips a test whose frontend does not have the feature that it needs. It runs for every test, but reads the
-   * version of the frontend only when the test names a requirement; tests do not use it.
+   * Skips a test whose frontend does not have the features that it needs. It runs for every test, but reads the
+   * version of the frontend only when the test names requirements; tests do not use it.
    */
-  readonly checkFrontendVersion: undefined;
+  readonly checkFrontendFeatures: undefined;
 }
 
 /** The options of {@link defaultFixtures}. */
@@ -113,8 +114,8 @@ export type DefaultFixtureDefinitions<TEnv extends Env> = Fixtures<
  *   test that first needs them.
  * - A test whose `modules` do not qualify is skipped, with the reason. A module version that cannot be
  *   compared fails the test. The modules are read, as the administrator, only for a test that names requirements.
- * - A test whose `frontendVersion` the frontend does not meet is skipped, with the reason. The version is read from
- *   the page of `FRONTEND_BASE_URL` once for each worker, and only for a test that names a requirement.
+ * - A test whose `frontendFeatures` the frontend does not meet is skipped, with the reason. The version is read from
+ *   the page of `FRONTEND_BASE_URL` once for each worker, and only for a test that names requirements.
  * - Browser tests start signed in: the test suite applies a storage state of `frontendSessions` or `platformSessions`
  *   to `context`, so no sign-in page is needed.
  * - TypeScript cannot infer the fixture types from the definitions, so pass them to `extend`, as in the example.
@@ -233,13 +234,17 @@ export function defaultFixtures<TEnv extends Env>(
       { auto: true, box: true },
     ],
 
-    frontendVersion: [undefined, { option: true }],
+    frontendFeatures: [{}, { option: true }],
 
-    checkFrontendVersion: [
-      async ({ frontendVersion, frontendVersionOf }, use, testInfo) => {
-        if (frontendVersion !== undefined) {
-          const reason = unmetFrontendReason(await frontendVersionOf(), frontendVersion);
-          testInfo.skip(reason !== undefined, reason);
+    checkFrontendFeatures: [
+      async ({ frontendFeatures, frontendVersionOf }, use, testInfo) => {
+        const requirements = Object.values(frontendFeatures);
+        if (requirements.length > 0) {
+          const version = await frontendVersionOf();
+          const reasons = requirements
+            .map((requirement) => unmetFrontendReason(version, requirement))
+            .filter((reason) => reason !== undefined);
+          testInfo.skip(reasons.length > 0, reasons.join("; "));
         }
         await use(undefined);
       },

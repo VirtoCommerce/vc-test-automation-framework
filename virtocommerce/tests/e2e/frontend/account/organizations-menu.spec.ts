@@ -13,7 +13,11 @@ const SEARCH_THRESHOLD = 10;
 const DASHBOARD_PATH = /\/account\/dashboard/;
 
 test.describe("organizations menu (customer of their own)", () => {
-  test.use({ user: STORE_ADMINISTRATOR, shopperAs: "customer", frontendVersion: FRONTEND.organizationSwitcher });
+  test.use({
+    user: STORE_ADMINISTRATOR,
+    shopperAs: "customer",
+    frontendFeatures: { organizationSwitcher: FRONTEND.organizationSwitcher },
+  });
 
   test("switch the active organization", async ({ api, frontend, shopper, arrange }) => {
     const account = customerOf(shopper);
@@ -45,7 +49,7 @@ test.describe("organizations menu search (customer of their own)", () => {
   test.use({
     shopperAs: "customer",
     modules: { xProfile: MODULES.xProfile },
-    frontendVersion: FRONTEND.organizationSwitcher,
+    frontendFeatures: { organizationSwitcher: FRONTEND.organizationSwitcher },
   });
 
   test("search organizations by part of their name", async ({ frontend, shopper, arrange }) => {
@@ -102,7 +106,7 @@ test.describe("organizations menu with locked memberships (anonymous, then signi
   test.use({
     user: STORE_ADMINISTRATOR,
     modules: { xProfile: MODULES.xProfile },
-    frontendVersion: FRONTEND.organizationSwitcher,
+    frontendFeatures: { organizationSwitcher: FRONTEND.organizationSwitcher },
   });
 
   test("a locked organization stays listed but cannot be selected", async ({ api, frontend, page, arrange }) => {

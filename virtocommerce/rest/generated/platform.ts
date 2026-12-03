@@ -189,6 +189,7 @@ export interface CartLineItem {
   productId?: string | null;
   productOuterId?: string | null;
   productType?: string | null;
+  purchaseOrderLineNumber?: string | null;
   /** @format int32 */
   quantity?: number;
   requiredShipping?: boolean;
@@ -733,6 +734,7 @@ export interface OrderLineItem {
   productId?: string | null;
   productOuterId?: string | null;
   productType?: string | null;
+  purchaseOrderLineNumber?: string | null;
   /** @format int32 */
   quantity?: number;
   /**
@@ -1042,6 +1044,30 @@ export interface VirtoCommerceAdminShellCoreModelsCustomTheme {
   name?: string | null;
 }
 
+export interface VirtoCommerceAdminShellCoreModelsDashboardPatch {
+  /** @format int32 */
+  layoutVersion?: number;
+  widgets?: Record<string, VirtoCommerceAdminShellCoreModelsWidgetPatch> | null;
+}
+
+export interface VirtoCommerceAdminShellCoreModelsDashboardPersonalization {
+  allowMove?: boolean;
+  allowResize?: boolean;
+}
+
+export interface VirtoCommerceAdminShellCoreModelsEffectiveDashboard {
+  canManage?: boolean;
+  defaults?: Record<
+    string,
+    VirtoCommerceAdminShellCoreModelsWidgetLayout
+  > | null;
+  hidden?: string[] | null;
+  layout?: Record<string, VirtoCommerceAdminShellCoreModelsWidgetLayout> | null;
+  /** @format int32 */
+  layoutVersion?: number;
+  personalization?: VirtoCommerceAdminShellCoreModelsDashboardPersonalization | null;
+}
+
 export interface VirtoCommerceAdminShellCoreModelsEffectiveMenu {
   hidden?: string[] | null;
   personalization?: VirtoCommerceAdminShellCoreModelsMenuPersonalization | null;
@@ -1143,6 +1169,13 @@ export interface VirtoCommerceAdminShellCoreModelsMenuTarget {
   url?: string | null;
 }
 
+export interface VirtoCommerceAdminShellCoreModelsRoleDashboard {
+  dashboard?: VirtoCommerceAdminShellCoreModelsDashboardPatch | null;
+  id?: string | null;
+  name?: string | null;
+  permissions?: string[] | null;
+}
+
 export interface VirtoCommerceAdminShellCoreModelsSectionPatch {
   hidden?: boolean | null;
   icon?: string | null;
@@ -1152,10 +1185,39 @@ export interface VirtoCommerceAdminShellCoreModelsSectionPatch {
   titles?: Record<string, string | null>;
 }
 
+export interface VirtoCommerceAdminShellCoreModelsUserDashboardPrefs {
+  /** @format int32 */
+  layoutVersion?: number;
+  widgets?: Record<string, VirtoCommerceAdminShellCoreModelsWidgetPatch> | null;
+}
+
 export interface VirtoCommerceAdminShellCoreModelsUserMenuPrefs {
   hidden?: string[] | null;
   order?: Record<string, string[] | null>;
   pinned?: string[] | null;
+}
+
+export interface VirtoCommerceAdminShellCoreModelsWidgetLayout {
+  /** @format int32 */
+  height?: number | null;
+  /** @format int32 */
+  width?: number | null;
+  /** @format int32 */
+  x?: number | null;
+  /** @format int32 */
+  y?: number | null;
+}
+
+export interface VirtoCommerceAdminShellCoreModelsWidgetPatch {
+  /** @format int32 */
+  height?: number | null;
+  hidden?: boolean | null;
+  /** @format int32 */
+  width?: number | null;
+  /** @format int32 */
+  x?: number | null;
+  /** @format int32 */
+  y?: number | null;
 }
 
 export interface VirtoCommerceAssetsModuleCoreAssetsAssetEntry {
@@ -4894,6 +4956,223 @@ export interface VirtoCommerceInventoryModuleCoreModelSearchProductInventorySear
   withInventoryOnly?: boolean;
 }
 
+export interface VirtoCommerceMCPCoreModelsMcpAuditEntry {
+  arguments?: string | null;
+  clientId?: string | null;
+  /**
+   * @minLength 0
+   * @maxLength 64
+   */
+  createdBy?: string | null;
+  /** @format date-time */
+  createdDate?: string;
+  /** @format int64 */
+  durationMs?: number;
+  errorMessage?: string | null;
+  id?: string | null;
+  /**
+   * @minLength 0
+   * @maxLength 64
+   */
+  modifiedBy?: string | null;
+  /** @format date-time */
+  modifiedDate?: string | null;
+  outcome?: string | null;
+  pendingChangeId?: string | null;
+  scopeName?: string | null;
+  toolName?: string | null;
+  traceId?: string | null;
+  userId?: string | null;
+  userName?: string | null;
+}
+
+export interface VirtoCommerceMCPCoreModelsMcpAuditEntrySearchCriteria {
+  /** @format date-time */
+  endDate?: string | null;
+  keyword?: string | null;
+  languageCode?: string | null;
+  objectIds?: string[] | null;
+  objectType?: string | null;
+  objectTypes?: string[] | null;
+  outcomes?: string[] | null;
+  pendingChangeId?: string | null;
+  responseGroup?: string | null;
+  scopeName?: string | null;
+  searchPhrase?: string | null;
+  /** @format int32 */
+  skip?: number;
+  sort?: string | null;
+  readonly sortInfos?: VirtoCommercePlatformCoreCommonSortInfo[] | null;
+  /** @format date-time */
+  startDate?: string | null;
+  /** @format int32 */
+  take?: number;
+  toolName?: string | null;
+  traceId?: string | null;
+  userId?: string | null;
+}
+
+export interface VirtoCommerceMCPCoreModelsMcpAuditEntrySearchResult {
+  results?: VirtoCommerceMCPCoreModelsMcpAuditEntry[] | null;
+  /** @format int32 */
+  totalCount?: number;
+}
+
+export interface VirtoCommerceMCPCoreModelsMcpPendingChange {
+  arguments?: string | null;
+  /**
+   * @minLength 0
+   * @maxLength 64
+   */
+  createdBy?: string | null;
+  /** @format date-time */
+  createdDate?: string;
+  /** @format date-time */
+  expirationDate?: string;
+  id?: string | null;
+  /**
+   * @minLength 0
+   * @maxLength 64
+   */
+  modifiedBy?: string | null;
+  /** @format date-time */
+  modifiedDate?: string | null;
+  preview?: string | null;
+  requestedByUserId?: string | null;
+  requestedByUserName?: string | null;
+  result?: string | null;
+  reviewComment?: string | null;
+  reviewedByUserId?: string | null;
+  reviewedByUserName?: string | null;
+  /** @format date-time */
+  reviewedDate?: string | null;
+  scopeName?: string | null;
+  sensitiveArgumentPaths?: string[] | null;
+  status?: string | null;
+  toolName?: string | null;
+}
+
+export interface VirtoCommerceMCPCoreModelsMcpPendingChangeSearchCriteria {
+  keyword?: string | null;
+  languageCode?: string | null;
+  objectIds?: string[] | null;
+  objectType?: string | null;
+  objectTypes?: string[] | null;
+  requestedByUserId?: string | null;
+  responseGroup?: string | null;
+  scopeName?: string | null;
+  scopeNames?: string[] | null;
+  searchPhrase?: string | null;
+  /** @format int32 */
+  skip?: number;
+  sort?: string | null;
+  readonly sortInfos?: VirtoCommercePlatformCoreCommonSortInfo[] | null;
+  statuses?: string[] | null;
+  /** @format int32 */
+  take?: number;
+  toolName?: string | null;
+}
+
+export interface VirtoCommerceMCPCoreModelsMcpPendingChangeSearchResult {
+  results?: VirtoCommerceMCPCoreModelsMcpPendingChange[] | null;
+  /** @format int32 */
+  totalCount?: number;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpBackOfficeSummary {
+  /** @format int32 */
+  disabledToolCount?: number;
+  /** @format int32 */
+  failedCallCount?: number;
+  /** @format int32 */
+  pendingChangeCount?: number;
+  /** @format date-time */
+  since?: string;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpConnectedAgent {
+  /** @format int32 */
+  activeSessionCount?: number;
+  clientId?: string | null;
+  clientName?: string | null;
+  /** @format date-time */
+  connectedDate?: string | null;
+  id?: string | null;
+  /** @format date-time */
+  lastUsedDate?: string | null;
+  registrationType?: string | null;
+  resources?: string[] | null;
+  userId?: string | null;
+  userName?: string | null;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpConnectedAgentSearchCriteria {
+  clientId?: string | null;
+  keyword?: string | null;
+  selfRegistered?: boolean | null;
+  /** @format int32 */
+  skip?: number;
+  /** @format int32 */
+  take?: number;
+  userId?: string | null;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpConnectedAgentSearchResult {
+  results?: VirtoCommerceMCPWebModelsMcpConnectedAgent[] | null;
+  /** @format int32 */
+  totalCount?: number;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpPendingChangeDetails {
+  argumentsJson?: string | null;
+  canReview?: boolean;
+  cannotApproveReason?: string | null;
+  change?: VirtoCommerceMCPCoreModelsMcpPendingChange | null;
+  previewJson?: string | null;
+  resultJson?: string | null;
+  status?: string | null;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpProtectedResourceMetadata {
+  authorization_servers?: string[] | null;
+  bearer_methods_supported?: string[] | null;
+  resource?: string | null;
+  resource_name?: string | null;
+  scopes_supported?: string[] | null;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpReviewRequest {
+  comment?: string | null;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpScopeInfo {
+  approvalPermission?: string | null;
+  isApprover?: boolean;
+  isDisabled?: boolean;
+  name?: string | null;
+  path?: string | null;
+  supportsApproval?: boolean;
+  title?: string | null;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpToolAvailabilityRequest {
+  enabled?: boolean;
+  scopeName?: string | null;
+  toolName?: string | null;
+}
+
+export interface VirtoCommerceMCPWebModelsMcpToolInfo {
+  description?: string | null;
+  destructive?: boolean;
+  disabledBy?: string | null;
+  isEnabled?: boolean;
+  name?: string | null;
+  readOnly?: boolean;
+  requiresApproval?: boolean;
+  scopeName?: string | null;
+  title?: string | null;
+}
+
 export interface VirtoCommerceMarketingModuleCoreModelDynamicContentDynamicContentConditionTree {
   all?: boolean;
   availableChildren?:
@@ -5622,6 +5901,11 @@ export interface VirtoCommerceNotificationsModuleCoreModelNotificationMessage {
   /** @format date-time */
   createdDate?: string;
   id?: string | null;
+  /**
+   * True when the content is a redaction marker (with or without a reference to the protected store) instead of
+   * rendered content. Computed from M:VirtoCommerce.NotificationsModule.Core.Model.NotificationMessage.GetRenderedContent: it isn't stored, so it can't be used in queries.
+   */
+  readonly isContentRedacted?: boolean;
   readonly kind?: string | null;
   /** Code of language */
   languageCode?: string | null;
@@ -5774,6 +6058,7 @@ export interface VirtoCommerceNotificationsModuleCoreModelSearchNotificationMess
   objectType?: string | null;
   objectTypes?: string[] | null;
   responseGroup?: string | null;
+  /** @deprecated */
   searchInBody?: boolean;
   searchPhrase?: string | null;
   /** @format int32 */
@@ -6709,6 +6994,25 @@ export interface VirtoCommerceOrdersModuleCoreModelShipmentPackage {
   weightUnit?: string | null;
   /** @format double */
   width?: number | null;
+}
+
+export interface VirtoCommerceOtpCoreModelsOtpRequest {
+  /**
+   * @format email
+   * @minLength 1
+   * @maxLength 254
+   */
+  email: string;
+  /** @minLength 1 */
+  storeId: string;
+}
+
+export interface VirtoCommerceOtpCoreModelsOtpRequestResult {
+  error?: MicrosoftAspNetCoreIdentityIdentityError | null;
+  /** @format int32 */
+  lockoutSecondsRemaining?: number | null;
+  maskedEmail?: string | null;
+  readonly succeeded?: boolean;
 }
 
 export interface VirtoCommercePageBuilderModuleCoreModelsCreateGroupedPageRequest {
@@ -8012,6 +8316,7 @@ export interface VirtoCommercePlatformCoreSecuritySignInMethodsSignInMethod {
 
 export interface VirtoCommercePlatformCoreSecurityUserApiKey {
   apiKey?: string | null;
+  apiKeyHint?: string | null;
   /**
    * @minLength 0
    * @maxLength 64
@@ -8342,6 +8647,29 @@ export interface VirtoCommercePlatformWebModelModularityPluginRemote {
   name?: string | null;
 }
 
+/**
+ * An error of the API key endpoints: the RFC 9457 problem details members, sent as `application/problem+json`,
+ * plus VirtoCommerce.Platform.Web.Model.Security.ApiKeyProblemDetails.Message. A class of its own rather than a `ProblemDetails` subclass, whose extensions
+ * dictionary Newtonsoft.Json would write as an extra `extensions` member.
+ */
+export interface VirtoCommercePlatformWebModelSecurityApiKeyProblemDetails {
+  /** A human-readable explanation specific to this occurrence of the problem. */
+  detail?: string | null;
+  /** The request path that produced the problem. */
+  instance?: string | null;
+  /** The same text as VirtoCommerce.Platform.Web.Model.Security.ApiKeyProblemDetails.Detail, where the platform's other error responses and the admin UIs read it. */
+  message?: string | null;
+  /**
+   * The HTTP status code.
+   * @format int32
+   */
+  status?: number;
+  /** A short, human-readable summary of the problem type. */
+  title?: string | null;
+  /** A URI reference that identifies the problem type. */
+  type?: string | null;
+}
+
 export interface VirtoCommercePlatformWebModelSecurityChangePasswordRequest {
   newPassword?: string | null;
   oldPassword?: string | null;
@@ -8372,6 +8700,8 @@ export interface VirtoCommercePlatformWebModelSecurityOAuthAppSearchCriteria {
   objectTypes?: string[] | null;
   responseGroup?: string | null;
   searchPhrase?: string | null;
+  /** True: only self-registered applications; false: only the ones an administrator registered; null: all. */
+  selfRegistered?: boolean | null;
   /** @format int32 */
   skip?: number;
   sort?: string | null;
@@ -8384,6 +8714,16 @@ export interface VirtoCommercePlatformWebModelSecurityOAuthAppSearchResult {
   results?: OpenIddictAbstractionsOpenIddictApplicationDescriptor[] | null;
   /** @format int32 */
   totalCount?: number;
+}
+
+export interface VirtoCommercePlatformWebModelSecurityOAuthResourceInfo {
+  allowSelfRegisteredClients?: boolean;
+  description?: string | null;
+  /** Whether the resource is listed in Authorization:Resources. Tokens are issued only for listed resources. */
+  isRegistered?: boolean;
+  kind?: string | null;
+  title?: string | null;
+  uri?: string | null;
 }
 
 export interface VirtoCommercePlatformWebModelSecurityResetPasswordConfirmRequest {
@@ -9985,6 +10325,9 @@ export interface VirtoCommerceTaxModuleCoreModelTaxRate {
 }
 
 export interface VirtoCommerceUCPCoreModelsUcpCapabilityVersion {
+  config?: object | null;
+  schema?: string | null;
+  spec?: string | null;
   version?: string | null;
 }
 
@@ -10161,6 +10504,8 @@ export interface VirtoCommerceUCPCoreModelsUcpCheckout {
   /** @format date-time */
   expires_at?: string | null;
   id?: string | null;
+  /** @format date-time */
+  issued_at?: string | null;
   messages?: VirtoCommerceUCPCoreModelsUcpMessage[] | null;
   payment_handler?: string | null;
   payment_handlers?:
@@ -10264,6 +10609,8 @@ export interface VirtoCommerceUCPCoreModelsUcpDiscoveryProfile {
 
 export interface VirtoCommerceUCPCoreModelsUcpDiscoveryServiceProfile {
   endpoint?: string | null;
+  schema?: string | null;
+  spec?: string | null;
   transport?: string | null;
   version?: string | null;
 }
@@ -10309,6 +10656,7 @@ export interface VirtoCommerceUCPCoreModelsUcpOrder {
   line_items?: VirtoCommerceUCPCoreModelsUcpOrderLineItem[] | null;
   messages?: VirtoCommerceUCPCoreModelsUcpMessage[] | null;
   number?: string | null;
+  parent_order_id?: string | null;
   payments?: VirtoCommerceUCPCoreModelsUcpOrderPayment[] | null;
   shipments?: VirtoCommerceUCPCoreModelsUcpOrderShipment[] | null;
   status?: string | null;
@@ -10365,6 +10713,7 @@ export interface VirtoCommerceUCPCoreModelsUcpOrderPayment {
 export interface VirtoCommerceUCPCoreModelsUcpOrderResponse {
   messages?: VirtoCommerceUCPCoreModelsUcpMessage[] | null;
   order?: VirtoCommerceUCPCoreModelsUcpOrder | null;
+  orders?: VirtoCommerceUCPCoreModelsUcpOrder[] | null;
   ucp?: VirtoCommerceUCPCoreModelsUcpResponseMetadata | null;
 }
 
@@ -10494,14 +10843,6 @@ export interface VirtoCommerceUCPCoreModelsUcpResponseMetadata {
 export interface VirtoCommerceUCPCoreModelsUcpSearchFilters {
   categories?: string[] | null;
   price?: VirtoCommerceUCPCoreModelsUcpPriceFilter | null;
-}
-
-export interface VirtoCommerceUCPWebModelsUcpProtectedResourceMetadata {
-  authorization_servers?: string[] | null;
-  bearer_methods_supported?: string[] | null;
-  resource?: string | null;
-  resource_name?: string | null;
-  scopes_supported?: string[] | null;
 }
 
 export interface VirtoCommerceWhiteLabelingCoreModelsWhiteLabelingSetting {

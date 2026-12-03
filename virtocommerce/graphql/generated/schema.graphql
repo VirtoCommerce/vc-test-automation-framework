@@ -7697,7 +7697,7 @@ type UserType {
   phoneNumberConfirmed: Boolean!
   photoUrl: String
   roles: [RoleType]
-  securityStamp: String!
+  securityStamp: String @deprecated(reason: "No longer exposed for security reasons; always returns null.")
   storeId: String
   twoFactorEnabled: Boolean!
   userName: String!

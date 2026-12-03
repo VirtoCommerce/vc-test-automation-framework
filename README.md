@@ -4,8 +4,8 @@ A Playwright Test framework for the API and browser test suites of Virto Commerc
 same on every Virto Commerce platform. Each solution's test suite installs it as an npm package and adds its own code
 on top: API clients, page objects, test data and tests.
 
-> **Status: early development.** While the version is `0.x`, any minor release may contain breaking changes. Read
-> [CHANGELOG.md](CHANGELOG.md) before upgrading.
+Versions follow [semantic versioning](https://semver.org): a breaking change comes only in a major version, and
+[CHANGELOG.md](CHANGELOG.md) says how to migrate.
 
 ## Requirements
 
@@ -21,7 +21,7 @@ on top: API clients, page objects, test data and tests.
 The package is published to the public npm registry, so installing it needs no token:
 
 ```shell
-npm install --save-dev @virtocommerce/test-automation-framework
+npm install --save-dev --save-exact @virtocommerce/test-automation-framework
 ```
 
 Every version carries an npm provenance attestation that ties it to the GitHub Actions run that published it;

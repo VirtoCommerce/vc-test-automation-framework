@@ -10,8 +10,6 @@ Pick the bump and describe the change for consumers, not for reviewers:
 - `minor`: something new; existing code keeps working.
 - `major`: existing code must change. Add a "Migration" paragraph saying how.
 
-While the version is `0.x`, a breaking change is a `minor` bump.
-
 A pull request with nothing for consumers (CI, internal tests, the `virtocommerce` test suite) adds an empty one:
 
     npx changeset --empty

@@ -50,8 +50,8 @@ changeset. It needs no platform.
 
 ## Versions
 
-While the version is `0.x`, any minor release may contain breaking changes. Every change that consumers see is
-described in `CHANGELOG.md`.
+Versions follow semantic versioning: a fix is a patch, something new a minor version, and a change that makes
+existing code change a major version. Every change that consumers see is described in `CHANGELOG.md`.
 
 ## Releasing a version
 
@@ -59,9 +59,9 @@ The `Release` workflow publishes the package to npm. Where it publishes from dec
 
 | Where            | When        | Install with | Version example              |
 | ---------------- | ----------- | ------------ | ---------------------------- |
-| a feature branch | you run it  | `@alpha`     | `0.2.0-alpha.20261125103000` |
-| `dev`            | every merge | `@next`      | `0.2.0-next.20261125103000`  |
-| `main`           | every merge | `@latest`    | `0.2.0`                      |
+| a feature branch | you run it  | `@alpha`     | `1.1.0-alpha.20261125103000` |
+| `dev`            | every merge | `@next`      | `1.1.0-next.20261125103000`  |
+| `main`           | every merge | `@latest`    | `1.1.0`                      |
 
 The version comes from the changesets: each pull request that changes what consumers get adds one with
 `npm run changeset` ([how to write one](../../.changeset/README.md)); a pull request with nothing for consumers adds

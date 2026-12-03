@@ -34,6 +34,8 @@ test suite does, by its package name, and runs from the repository root with the
 | `RANGE_FILTER_TYPE`          | no       | The frontend's range filters: `slider` (default) or `default`                    |
 | `CHECKOUT_MODE`              | no       | The frontend's checkout: `single-page` (default) or `multi-step`                 |
 | `FRONTEND_TEST_ID_ATTRIBUTE` | no       | The attribute that `getByTestId` reads; `data-test-id` by default                |
+| `FRONTEND_VERSION`           | no       | The frontend version the tests compare instead of the one the frontend serves    |
+| `STAND_MODE`                 | no       | `shared` keeps the QA agents to reading the stand                                |
 | `CONFIGURATION`              | no       | The configuration to run, see [Configurations](#configurations)                  |
 
 There is no store setting: the tests use the store that serves `FRONTEND_BASE_URL`, and fail with a clear message

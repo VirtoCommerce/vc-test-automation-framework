@@ -1,6 +1,6 @@
 import type { Reporter } from "@playwright/test/reporter";
 
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
 import { maskSecrets } from "./secret.ts";
@@ -23,6 +23,7 @@ const TEXT_EXTENSIONS = new Set([".json", ".txt", ".log", ".md", ".html", ".xml"
  * - It masks the given directories and the output directory of each project, where Playwright keeps the error context
  *   of a failed test.
  * - Binary files, such as screenshots, videos and traces, are not masked: a trace keeps the values that a test types.
+ * - Symbolic links are not followed, so a link that points nowhere or back up the tree does not stop the masking.
  * - It knows the secrets registered in the main process of the run, such as those of the environment that the
  *   Playwright config parses, but not the secrets that a test creates in its worker.
  * - {@link defaultReporters} adds it after the Allure reporter. Playwright loads it by the path of this module, through
@@ -75,9 +76,10 @@ function maskDirectory(dir: string): void {
   }
   for (const name of names) {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) {
+    const entry = lstatSync(path);
+    if (entry.isDirectory()) {
       maskDirectory(path);
-    } else if (TEXT_EXTENSIONS.has(extname(name).toLowerCase())) {
+    } else if (entry.isFile() && TEXT_EXTENSIONS.has(extname(name).toLowerCase())) {
       maskFile(path);
     }
   }

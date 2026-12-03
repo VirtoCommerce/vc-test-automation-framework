@@ -2,7 +2,8 @@ import type { HttpClient } from "@/http";
 
 import { unmetVersionReason } from "./installed-modules.ts";
 
-const VERSION_TAG = /<meta\s+name=["']version["']\s+content=["']([^"']+)["']/i;
+const META_TAG = /<meta\b[^>]*>/gi;
+const ATTRIBUTE = /\s(name|content)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>/]+))/gi;
 const PRE_RELEASE = /[-+].*$/;
 
 /**
@@ -31,7 +32,20 @@ export interface FrontendRequirement {
  */
 export async function readFrontendVersion(frontend: HttpClient): Promise<string | undefined> {
   const page = (await frontend.get("/")).expectOk().text;
-  return VERSION_TAG.exec(page)?.[1]?.trim();
+  return [...page.matchAll(META_TAG)].map(([tag]) => versionOf(tag)).find((version) => version !== undefined);
+}
+
+function versionOf(tag: string): string | undefined {
+  const attributes = new Map(
+    [...tag.matchAll(ATTRIBUTE)].map(([, name, ...values]) => [
+      name?.toLowerCase(),
+      values.find((value) => value !== undefined),
+    ]),
+  );
+  const content = attributes.get("content")?.trim();
+  return attributes.get("name")?.toLowerCase() === "version" && content !== undefined && content !== ""
+    ? content
+    : undefined;
 }
 
 /**

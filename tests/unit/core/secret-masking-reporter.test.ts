@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -45,6 +45,19 @@ test.describe("SecretMaskingReporter", () => {
 
     expect(readFileSync(context, "utf8")).toBe(`typed ${MASKED}`);
     expect(readFileSync(screenshot, "utf8")).toBe(`png ${VALUE}`);
+  });
+
+  test("masks the other files past a link that points nowhere, and does not follow links", () => {
+    mkdirSync(join(dir, "gone"));
+    symlinkSync(join(dir, "gone"), join(dir, "a-dangling-link"), "junction");
+    rmSync(join(dir, "gone"), { recursive: true });
+    symlinkSync(dir, join(dir, "b-loop"), "junction");
+    const result = join(dir, "c-result.json");
+    writeFileSync(result, `"${VALUE}"`);
+
+    new SecretMaskingReporter({ dirs: [dir] }).onEnd();
+
+    expect(readFileSync(result, "utf8")).toBe(`"${MASKED}"`);
   });
 
   test("masks the output directories of the projects", () => {

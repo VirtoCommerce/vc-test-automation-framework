@@ -33,16 +33,33 @@ function configurationFileOf(projectDir: string, path: string | undefined): Reco
   if (path === undefined) {
     return {};
   }
-  const json: unknown = JSON.parse(readFileSync(join(projectDir, path), "utf8"));
+  const file = join(projectDir, path);
+  if (!existsSync(file)) {
+    throw new Error(`${path} does not exist`);
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    throw new Error(`${path} is not valid JSON`);
+  }
   if (typeof json !== "object" || json === null || Array.isArray(json)) {
     throw new Error(`${path} must hold one object of variables`);
   }
-  return Object.fromEntries(
-    Object.entries(json).map(([name, value]) => [
-      name,
-      typeof value === "object" && value !== null ? JSON.stringify(value) : String(value),
-    ]),
-  );
+  return Object.fromEntries(Object.entries(json).map(([name, value]) => [name, configurationValue(path, name, value)]));
+}
+
+function configurationValue(path: string, name: string, value: unknown): string {
+  if (name === "CONFIGURATION") {
+    throw new Error(`${path} must not set CONFIGURATION: the file's name is the configuration's name`);
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (typeof value === "object" && value !== null) {
+    return JSON.stringify(value);
+  }
+  throw new Error(`${path}: ${name} must not be null`);
 }
 
 function envFileVariables(projectDir: string, suiteDir: string, shell: Vars): Record<string, string | undefined> {

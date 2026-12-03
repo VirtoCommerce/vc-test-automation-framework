@@ -681,6 +681,10 @@ export function suiteVariableFiles(
   const configurationPath = suiteFile(suiteDir, `${CONFIGURATIONS_DIR}/${name}.json`);
   const ownPath = suiteFile(suiteDir, `${ENV_FILE}.${name}`);
   if (existsSync(join(projectDir, ownPath))) {
+    const ownNamed = nonEmpty(parseEnv(readFileSync(join(projectDir, ownPath), "utf8"))[CONFIGURATION]);
+    if (ownNamed !== undefined && ownNamed !== name) {
+      throw new Error(`${ownPath} names the configuration "${ownNamed}", not "${name}"`);
+    }
     return { configurationPath, secretsPath: ownPath };
   }
   return { configurationPath, secretsPath: named === name ? envPath : undefined };

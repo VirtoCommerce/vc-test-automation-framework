@@ -379,7 +379,7 @@ function firstTestOf(suiteCwd, facts) {
 export function secretValues(context) {
   const named = new Set(passwordForNames(context.projectDir));
   return Object.entries(context.vars)
-    .filter(([key]) => /PASSWORD|SECRET/.test(key) || named.has(key))
+    .filter(([key]) => SECRET_NAME.test(key) || named.has(key))
     .map(([, value]) => value)
     .filter((value) => typeof value === "string" && value !== "");
 }

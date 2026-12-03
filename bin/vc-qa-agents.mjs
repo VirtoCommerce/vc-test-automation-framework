@@ -37,6 +37,7 @@ const USAGE = [
   "  npx vc-qa-agents uninstall                remove the files of the QA agents that are unchanged since install",
 ].join("\n");
 const HOOK_SCRIPT = ".claude/hooks/readonly-shell.mts";
+const SECRET_READ_RULE = "Read(**/.env)";
 const GUARD_FILES = [HOOK_SCRIPT, ".claude/checks/readonly-shell.mts"];
 const MCP_FILE = ".mcp.json";
 const BROWSER_SERVER = "playwright";
@@ -51,6 +52,8 @@ const SUITE_DIR = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+)*$/;
 const NPM = "npm ";
 const NPX_PLAYWRIGHT = "npx playwright test";
 const CONFIGURATION = "CONFIGURATION";
+const CONFIGURATIONS_DIR = "configurations";
+const CONFIGURATION_NAME = /^[a-z][a-z0-9_]*$/;
 
 const GITIGNORE_LINES = [
   ".qa/contracts/",
@@ -283,6 +286,10 @@ function hasHook(settingsPath) {
   return readFileSync(settingsPath, "utf8").includes(HOOK_SCRIPT.split("/").pop());
 }
 
+function hasSecretRules(settingsPath) {
+  return readFileSync(settingsPath, "utf8").includes(SECRET_READ_RULE);
+}
+
 function addIgnores(target) {
   const path = join(target, ".gitignore");
   const text = existsSync(path) ? readFileSync(path, "utf8") : "";
@@ -301,12 +308,22 @@ function install(target, { written = [], forceOurs = false, wizard = false } = {
 
   const settings = join(target, ".claude", "settings.json");
   if (copyIfMissing(join(PACKAGE_ROOT, ".claude", "settings.json"), settings)) {
-    lines.push("Created .claude/settings.json with the read-only shell hook.");
-  } else if (!hasHook(settings)) {
     lines.push(
-      `Kept your .claude/settings.json. Add the PreToolUse hook of the package's .claude/settings.json to it: ` +
-        `without it the read-only agents are not restricted.`,
+      "Created .claude/settings.json with the read-only shell hook and the rules that keep .env files unread.",
     );
+  } else {
+    if (!hasHook(settings)) {
+      lines.push(
+        `Kept your .claude/settings.json. Add the PreToolUse hook of the package's .claude/settings.json to it: ` +
+          `without it the read-only agents are not restricted.`,
+      );
+    }
+    if (!hasSecretRules(settings)) {
+      lines.push(
+        `Add the permissions.deny rules of the package's .claude/settings.json to your .claude/settings.json: ` +
+          `without them every agent can read the .env files.`,
+      );
+    }
   }
 
   if (written.includes(FACTS_FILE) && wizard) {
@@ -566,23 +583,60 @@ function envFileOf(path) {
   return existsSync(path) ? parseEnv(readFileSync(path, "utf8")) : {};
 }
 
-function configurationFileOf(path) {
+function knownConfigurations(dir) {
+  const configurations = join(dir, CONFIGURATIONS_DIR);
+  return existsSync(configurations)
+    ? readdirSync(configurations)
+        .filter((file) => file.endsWith(".json"))
+        .map((file) => file.slice(0, -".json".length))
+        .sort()
+    : [];
+}
+
+function configurationValue(file, name, value) {
+  if (name === CONFIGURATION) {
+    throw new Error(`${file} must not set ${CONFIGURATION}: the file's name is the configuration's name`);
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (typeof value === "object" && value !== null) {
+    return JSON.stringify(value);
+  }
+  throw new Error(`${file}: ${name} must not be null`);
+}
+
+function configurationFileOf(dir, configuration) {
+  const file = `${CONFIGURATIONS_DIR}/${configuration}.json`;
+  const path = join(dir, file);
   if (!existsSync(path)) {
-    return {};
+    const known = knownConfigurations(dir);
+    throw new Error(
+      `${CONFIGURATION} is "${configuration}", but ${file} does not exist; the configurations are: ${known.join(", ") || "none"}`,
+    );
   }
+  let json;
   try {
-    const json = JSON.parse(readFileSync(path, "utf8"));
-    return typeof json === "object" && json !== null && !Array.isArray(json)
-      ? Object.fromEntries(
-          Object.entries(json).map(([name, value]) => [
-            name,
-            typeof value === "object" && value !== null ? JSON.stringify(value) : String(value),
-          ]),
-        )
-      : {};
+    json = JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    return {};
+    throw new Error(`${file} is not valid JSON`);
   }
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    throw new Error(`${file} must hold one object of variables`);
+  }
+  return Object.fromEntries(Object.entries(json).map(([name, value]) => [name, configurationValue(file, name, value)]));
+}
+
+function secretsOf(dir, configuration, dotEnv) {
+  const file = `.env.${configuration}`;
+  if (!existsSync(join(dir, file))) {
+    return dotEnv[CONFIGURATION] === configuration ? dotEnv : {};
+  }
+  const secrets = setIn(envFileOf(join(dir, file)));
+  if (secrets[CONFIGURATION] !== undefined && secrets[CONFIGURATION] !== configuration) {
+    throw new Error(`${file} names the configuration "${secrets[CONFIGURATION]}", not "${configuration}"`);
+  }
+  return secrets;
 }
 
 function runOf(target, suiteDir) {
@@ -591,16 +645,28 @@ function runOf(target, suiteDir) {
   const shell = setIn(process.env);
   const configuration = shell[CONFIGURATION] ?? dotEnv[CONFIGURATION];
   if (configuration === undefined) {
-    return { vars: { ...dotEnv, ...shell }, configuration: undefined };
+    const known = knownConfigurations(dir);
+    const problem =
+      known.length > 0
+        ? `name the configuration to run with ${CONFIGURATION}; the configurations are: ${known.join(", ")}`
+        : undefined;
+    return { vars: { ...dotEnv, ...shell }, configuration: undefined, problem };
   }
-  const ownSecrets = join(dir, `.env.${configuration}`);
-  const secrets = existsSync(ownSecrets)
-    ? setIn(envFileOf(ownSecrets))
-    : dotEnv[CONFIGURATION] === configuration
-      ? dotEnv
-      : {};
-  const configured = configurationFileOf(join(dir, "configurations", `${configuration}.json`));
-  return { vars: { ...configured, ...secrets, ...shell, [CONFIGURATION]: configuration }, configuration };
+  if (!CONFIGURATION_NAME.test(configuration)) {
+    const problem = `${CONFIGURATION} "${configuration}" must be lower-case letters, digits and _, starting with a letter`;
+    return { vars: shell, configuration: undefined, problem };
+  }
+  try {
+    const configured = configurationFileOf(dir, configuration);
+    const secrets = secretsOf(dir, configuration, dotEnv);
+    return {
+      vars: { ...configured, ...secrets, ...shell, [CONFIGURATION]: configuration },
+      configuration,
+      problem: undefined,
+    };
+  } catch (error) {
+    return { vars: shell, configuration, problem: error.message };
+  }
 }
 
 function installBrowserOfServer(target, suiteDir) {
@@ -629,7 +695,10 @@ function certificateConfirmer(switches) {
 }
 
 function readiness(target, suiteDir, switches, skipInstall, withheld = []) {
-  const { vars, configuration } = runOf(target, suiteDir);
+  const { vars, configuration, problem } = runOf(target, suiteDir);
+  if (problem !== undefined) {
+    return [{ check: "configuration", status: "fail", detail: `${problem}; fix it in ${suiteDir}.` }];
+  }
   return runReadiness({
     projectDir: target,
     suiteDir,

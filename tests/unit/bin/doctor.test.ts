@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,5 +73,20 @@ test.describe("vc-qa-agents doctor", () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toMatch(/^fail\s+project facts\s/m);
     expect(result.stdout).toMatch(/^Not ready:/m);
+  });
+
+  test("stops at the configuration when the suite has configurations and names none", () => {
+    expect(agents(dir, "init", "--skip-install", "--skip-verify", "--yes", ...FACT_FLAGS).status).toBe(0);
+    symlinkSync(NODE_MODULES, join(dir, "node_modules"), "junction");
+    mkdirSync(join(dir, "configurations"));
+    writeFileSync(join(dir, "configurations", "acme.json"), "{}");
+
+    const result = agents(dir, "doctor", "--skip-verify");
+
+    expect(result.status).toBe(1);
+    expect(result.stdout).toMatch(
+      /^fail\s+configuration\s+name the configuration to run with CONFIGURATION; the configurations are: acme; fix it in/m,
+    );
+    expect(result.stdout).not.toMatch(/BACKEND_BASE_URL is empty/);
   });
 });

@@ -1,6 +1,7 @@
 import type { Locator } from "@playwright/test";
 
 import { whenGraphql } from "../../../shared/responses.ts";
+import { escapeRegExp } from "../../../shared/selectors.ts";
 
 /**
  * Coupon section of the cart page: preset coupon cards of the store's public promotions (signed-in shoppers with
@@ -54,7 +55,9 @@ export class CartCouponSection {
 
   /** Clicks the preset card of `code`; waits for the `addCoupon` response. */
   async applyPreset(code: string): Promise<void> {
-    const button = this.root.getByRole("button", { name: new RegExp(`Apply coupon\\s+${code}\\b`, "i") }).first();
+    const button = this.root
+      .getByRole("button", { name: new RegExp(`Apply coupon\\s+${escapeRegExp(code)}\\b`, "i") })
+      .first();
     await whenGraphql(this.root.page(), "AddCoupon", () => button.click());
   }
 

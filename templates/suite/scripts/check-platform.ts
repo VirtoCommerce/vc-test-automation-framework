@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs, parseEnv } from "node:util";
 
@@ -10,39 +10,88 @@ const SELECTOR = "CONFIGURATION";
 
 type Variables = Record<string, string | undefined>;
 
+const CONFIGURATIONS_DIR = "configurations";
+const CONFIGURATION_NAME = /^[a-z][a-z0-9_]*$/;
+
+function stop(message: string): never {
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+}
+
 function readEnvFile(name: string): Variables {
   const file = new URL(name, SUITE_DIR);
   return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
 }
 
-function readConfigurationFile(name: string): Variables {
-  const file = new URL(`configurations/${name}.json`, SUITE_DIR);
-  if (!existsSync(file)) {
-    process.stderr.write(`${SELECTOR} is "${name}", but configurations/${name}.json does not exist.\n`);
-    process.exit(1);
+function setIn(variables: Variables): Variables {
+  return Object.fromEntries(Object.entries(variables).filter(([, value]) => value !== undefined && value !== ""));
+}
+
+function knownNames(): string[] {
+  const dir = new URL(`${CONFIGURATIONS_DIR}/`, SUITE_DIR);
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((file) => file.endsWith(".json"))
+        .map((file) => file.slice(0, -".json".length))
+        .sort()
+    : [];
+}
+
+function configurationValue(file: string, key: string, value: unknown): string {
+  if (key === SELECTOR) {
+    stop(`${file} must not set ${SELECTOR}: the file's name is the configuration's name.`);
   }
-  const json: unknown = JSON.parse(readFileSync(file, "utf8"));
-  return typeof json === "object" && json !== null
-    ? Object.fromEntries(
-        Object.entries(json).map(([key, value]) => [
-          key,
-          typeof value === "object" && value !== null ? JSON.stringify(value) : String(value),
-        ]),
-      )
-    : {};
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (typeof value === "object" && value !== null) {
+    return JSON.stringify(value);
+  }
+  return stop(`${file}: ${key} must not be null.`);
+}
+
+function readConfigurationFile(name: string): Variables {
+  const file = `${CONFIGURATIONS_DIR}/${name}.json`;
+  const url = new URL(file, SUITE_DIR);
+  if (!existsSync(url)) {
+    stop(
+      `${SELECTOR} is "${name}", but ${file} does not exist; the configurations are: ${knownNames().join(", ") || "none"}.`,
+    );
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(readFileSync(url, "utf8"));
+  } catch {
+    stop(`${file} is not valid JSON.`);
+  }
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    stop(`${file} must hold one object of variables.`);
+  }
+  return Object.fromEntries(Object.entries(json).map(([key, value]) => [key, configurationValue(file, key, value)]));
 }
 
 function secretsOf(name: string, dotEnv: Variables): Variables {
   const ownFile = `${ENV_FILE}.${name}`;
-  if (existsSync(new URL(ownFile, SUITE_DIR))) {
-    return readEnvFile(ownFile);
+  if (!existsSync(new URL(ownFile, SUITE_DIR))) {
+    return setIn(dotEnv)[SELECTOR] === name ? setIn(dotEnv) : {};
   }
-  return dotEnv[SELECTOR] === name ? dotEnv : {};
+  const secrets = setIn(readEnvFile(ownFile));
+  const named = secrets[SELECTOR];
+  if (named !== undefined && named !== name) {
+    stop(`${ownFile} names the configuration "${named}", not "${name}".`);
+  }
+  return secrets;
 }
 
 const dotEnv = readEnvFile(ENV_FILE);
-const configuration = process.env[SELECTOR] || dotEnv[SELECTOR] || undefined;
-const source = configuration === undefined ? ENV_FILE : `configurations/${configuration}.json`;
+const configuration = process.env[SELECTOR] || setIn(dotEnv)[SELECTOR] || undefined;
+if (configuration === undefined && knownNames().length > 0) {
+  stop(`Name the configuration to run with ${SELECTOR}; the configurations are: ${knownNames().join(", ")}.`);
+}
+if (configuration !== undefined && !CONFIGURATION_NAME.test(configuration)) {
+  stop(`${SELECTOR} "${configuration}" must be lower-case letters, digits and _, starting with a letter.`);
+}
+const source = configuration === undefined ? ENV_FILE : `${CONFIGURATIONS_DIR}/${configuration}.json`;
 const variables =
   configuration === undefined
     ? dotEnv

@@ -24,10 +24,10 @@ npx vc-qa-agents
 
 `vc-qa-agents` copies the agents, commands, skills, check scripts and hook into `.claude/`, next to the repository's
 own agents, commands and skills, and records each file it installed, with a hash of its content, in
-`.claude/.vc-qa-agents.json`. It creates `.claude/settings.json` with the read-only shell hook and `.qa/project.json`
-from an example, but never changes either one once it exists, and it appends the missing entries for the agents'
-working files to `.gitignore`. Commit `.claude/` with `.claude/.vc-qa-agents.json`, and `.qa/project.json`; the
-other files under `.qa/` are the agents' working files.
+`.claude/.vc-qa-agents.json`. It creates `.claude/settings.json` with the read-only shell hook and rules that deny
+reading `.env`, `.env.*` and `.qa/*.local.env`, and `.qa/project.json` from an example, but never changes either one
+once it exists, and it appends the missing entries for the agents' working files to `.gitignore`. Commit `.claude/`
+with `.claude/.vc-qa-agents.json`, and `.qa/project.json`; the other files under `.qa/` are the agents' working files.
 
 Every agent, command and skill of the package is named with the prefix `vc-`, such as the agent `vc-qa-planner`, the
 command `/vc-qa` and the skill `vc-framework-rules`, so that none has the name of one the repository already has in
@@ -295,11 +295,15 @@ their commands by the hook.
 When the suite points at an environment another team owns, such as a client's dev stand, add `STAND_MODE=shared` to
 `.env`, or `"STAND_MODE": "shared"` to the configuration file of that stand.
 `node .claude/checks/stand.mts` then prints `mode: shared`, and the hook refuses, for every caller including your own
-session, the seed (`commands.seed`, the `seed` project), a test run other than `--list` and `commands.test.unit`, and
-a web request with a writing method or a body. Reading stays open: the schema, `npm run codegen`, anonymous requests,
-the browser. Without the variable, or with `STAND_MODE=throwaway`, the stand is one the suite brings up and throws away,
-and nothing is refused. Any other value counts as `shared`. The hook is a net under the rules, not a sandbox: a
-command it does not recognise passes.
+session, the seed (`commands.seed`, the `seed` project), a test run other than `--list` and `commands.test.unit`,
+`prove-fails`, which runs the test it proves, and a web request with a writing method or a body. Reading stays open:
+the schema, `npm run codegen`, anonymous requests, the browser. Without the variable, or with `STAND_MODE=throwaway`,
+the stand is one the suite brings up and throws away, and nothing is refused. Any other value counts as `shared`.
+
+In a suite with configurations, the hook reads the stand mode of the configuration that a command names, such as
+`CONFIGURATION=client_dev npm test`, else of the one that the shell or `.env` names. When it cannot read the run's
+variables, such as when the suite has configurations and nothing names one, it counts the stand as shared. The hook is
+a net under the rules, not a sandbox: a command it does not recognise passes.
 
 A case that cannot be built yet, such as one that needs an endpoint that does not exist, a live integration the stand
 lacks or data the stand cannot hold, is decided by you: the planner asks, and on your yes lists it under

@@ -1,5 +1,7 @@
 import type { Locator } from "@playwright/test";
 
+import { exactText } from "../../shared/selectors.ts";
+
 /**
  * A side panel of the page designer that edits one thing: a section, the page settings or the page header. Its
  * fields react to key events, not to `input`, so the setters type or press a key after filling.
@@ -15,7 +17,7 @@ export class DesignerPanel {
 
   /** The field whose label is exactly `label`: the control element that holds the label. */
   field(label: string): Locator {
-    return this.root.locator("label.pb-label", { hasText: new RegExp(`^\\s*${label}\\s*$`) }).locator("..");
+    return this.root.locator("label.pb-label", { hasText: exactText(label) }).locator("..");
   }
 
   /** The text input of the field labelled `label`. */

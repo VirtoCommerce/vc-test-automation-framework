@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 
+import { runVariables } from "./browser-secrets.mts";
 import {
   findProjectDir,
   importSuiteDependency,
@@ -26,6 +27,7 @@ import {
   readProjectFactsIn,
   suitePackageDir,
 } from "./project-facts.mts";
+import { standMode } from "./stand.mts";
 
 export type ProveFailsResult = { failed: boolean; output: string; mutated: string };
 
@@ -911,6 +913,9 @@ export async function proveFails(
   checkedLine(line);
   const top = resolve((await git(["rev-parse", "--show-toplevel"], process.cwd())).trim());
   const root = findProjectDir();
+  if (standMode(runVariables(root)) === "shared") {
+    throw problem("the stand is shared (STAND_MODE=shared): prove-fails runs the test; prove it on a throwaway stack");
+  }
   const prefix = projectPrefix(top, root);
   const { suiteDir } = readProjectFactsIn(root);
   const packageDir = suitePackageDir(root, suiteDir);

@@ -84,6 +84,15 @@ test.describe("readFrontendVersion", () => {
     expect(await readFrontendVersion(client)).toBe("2.64.0-alpha.3");
   });
 
+  test("reads the version tag whatever the order and quotes of its attributes", async () => {
+    planned = {
+      status: 200,
+      page: '<head><meta data-name="version" content="1.0.0"><meta content=\'2.63.0\' name=version /></head>',
+    };
+
+    expect(await readFrontendVersion(client)).toBe("2.63.0");
+  });
+
   test("returns nothing for a page without a version tag", async () => {
     planned = { status: 200, page: '<html><head><meta name="robots" content="noindex" /></head></html>' };
 

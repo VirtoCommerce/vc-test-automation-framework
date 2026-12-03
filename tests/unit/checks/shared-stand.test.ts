@@ -123,4 +123,71 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
 
     expect(sharedStandBlockReason(bash("npm --prefix suite run seed"), project)).toBeUndefined();
   });
+
+  for (const command of [
+    "npx playwright test --config=suite --grep-invert --list",
+    "npx playwright test --config=suite -g --list",
+    'npx playwright test --config=suite --project "--list"',
+  ]) {
+    test(`blocks a run whose --list is an option's value: ${command}`, () => {
+      const project = projectWithSuiteDir(top, "shared");
+
+      expect(sharedStandBlockReason(bash(command), project)).toContain("only --list and the unit tests run here");
+    });
+  }
+
+  test("lets through --list after a flag that takes no value", () => {
+    const project = projectWithSuiteDir(top, "shared");
+
+    expect(
+      sharedStandBlockReason(bash("npx playwright test --config=suite --no-deps --list"), project),
+    ).toBeUndefined();
+  });
+
+  test("blocks prove-fails, which runs the test", () => {
+    const project = projectWithSuiteDir(top, "shared");
+
+    expect(
+      sharedStandBlockReason(bash('node .claude/checks/prove-fails.mts suite/tests/a.spec.ts "a" 12'), project),
+    ).toContain("prove-fails runs the test");
+  });
+});
+
+test.describe("sharedStandBlockReason with configurations", () => {
+  let top = "";
+
+  test.beforeEach(() => {
+    top = projectWithSuiteDir(realpathSync(mkdtempSync(join(tmpdir(), "vc-shared-stand-"))), "throwaway");
+    rmSync(join(top, SUITE_DIR, ".env"));
+    mkdirSync(join(top, SUITE_DIR, "configurations"));
+    writeFileSync(join(top, SUITE_DIR, "configurations", "local.json"), '{"STAND_MODE":"throwaway"}');
+    writeFileSync(join(top, SUITE_DIR, "configurations", "client_shared.json"), '{"STAND_MODE":"shared"}');
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  test("counts the stand as shared when no configuration is named", () => {
+    const reason = sharedStandBlockReason(bash("npm --prefix suite test"), top);
+
+    expect(reason).toContain("the stand may be shared");
+    expect(reason).toContain("only --list and the unit tests run here");
+  });
+
+  test("reads the stand mode of the configuration that the command names", () => {
+    expect(sharedStandBlockReason(bash("CONFIGURATION=local npm --prefix suite test"), top)).toBeUndefined();
+    expect(sharedStandBlockReason(bash("CONFIGURATION=client_shared npm --prefix suite test"), top)).toContain(
+      "STAND_MODE=shared",
+    );
+    expect(sharedStandBlockReason(bash("$env:CONFIGURATION='client_shared'; npm --prefix suite test"), top)).toContain(
+      "STAND_MODE=shared",
+    );
+  });
+
+  test("counts the stand as shared for a configuration that does not exist", () => {
+    expect(sharedStandBlockReason(bash("CONFIGURATION=missing npm --prefix suite test"), top)).toContain(
+      "the stand may be shared",
+    );
+  });
 });

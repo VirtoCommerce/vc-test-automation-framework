@@ -856,19 +856,84 @@ function onlyUnitProjects(text: string): boolean {
   return projects.length > 0 && projects.every((project) => project === "unit");
 }
 
-function sharedStandMode(projectDir: string): boolean {
+const SHARED = "the stand is shared (STAND_MODE=shared)";
+const UNKNOWN_MODE =
+  "the stand may be shared: the run's variables cannot be read, so STAND_MODE is unknown (node .claude/checks/stand.mts says why)";
+const CONFIGURATION_ON_COMMAND =
+  /(?:^|[\s;&|(])(?:\$env:)?CONFIGURATION\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s;&|)"']+))/gi;
+const LIST_FLAG = "--list";
+const VALUELESS_FLAGS = new Set([
+  "--debug",
+  "--fail-on-flaky-tests",
+  "--forbid-only",
+  "--fully-parallel",
+  "--headed",
+  "--ignore-snapshots",
+  "--last-failed",
+  "--list",
+  "--no-deps",
+  "--pass-with-no-tests",
+  "--quiet",
+  "--ui",
+  "-x",
+]);
+
+function standModeReason(projectDir: string, shell: Readonly<Record<string, string | undefined>>): string | undefined {
   try {
-    return standMode(runVariables(projectDir)) === "shared";
+    return standMode(runVariables(projectDir, shell)) === "shared" ? SHARED : undefined;
   } catch {
-    return false;
+    return UNKNOWN_MODE;
   }
 }
 
 /**
+ * Why the stand of a command counts as shared: `STAND_MODE=shared` in the run's variables of each configuration that
+ * the command names with `CONFIGURATION=` or `$env:CONFIGURATION=`, else of the configuration the shell names; or
+ * variables that cannot be read, such as a suite with configurations that names none, so the guard fails closed.
+ */
+function sharedStandReason(projectDir: string, command: string): string | undefined {
+  const named = [...command.matchAll(CONFIGURATION_ON_COMMAND)].map((match) => match[1] ?? match[2] ?? match[3] ?? "");
+  if (named.length === 0) {
+    return standModeReason(projectDir, process.env);
+  }
+  for (const name of named) {
+    const reason = standModeReason(projectDir, { ...process.env, CONFIGURATION: name });
+    if (reason !== undefined) {
+      return reason;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Whether a Playwright command lists the tests only: a `--list` that is no option's value, so
+ * `--grep-invert --list`, where Playwright reads `--list` as the pattern, runs the tests. Only the flags that
+ * take no value let the next word be an option.
+ */
+function listsOnly(text: string): boolean {
+  const words = text
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/^["']|["']$/g, ""));
+  return words.some((word, index) => {
+    if (word !== LIST_FLAG) {
+      return false;
+    }
+    const before = words[index - 1] ?? "";
+    return !before.startsWith("-") || before.includes("=") || VALUELESS_FLAGS.has(before);
+  });
+}
+
+/**
  * On a shared stand (`STAND_MODE=shared`, `stand.mts`), the reason to block a shell command that would change it: the
- * seed (`commands.seed`, the `seed` project), a test run other than `--list` and the facts' `commands.test.unit`, and a
- * web request that sends a body or a writing method. It holds for every caller, the main session included. A
- * best-effort net under the read-only rules, not an allowlist: the restricted agents keep their own.
+ * seed (`commands.seed`, the `seed` project), a test run other than `--list` and the facts' `commands.test.unit`,
+ * `prove-fails`, which runs a test, and a web request that sends a body or a writing method. It holds for every caller,
+ * the main session included. A best-effort net under the read-only rules, not an allowlist: the restricted agents keep
+ * their own.
+ *
+ * The stand mode is read for each configuration that the command names (`CONFIGURATION=<name>` or
+ * `$env:CONFIGURATION=`), else for the one that the shell or the suite's `.env` names. When the run's variables cannot
+ * be read, such as in a suite with configurations that names none, the stand counts as shared.
  *
  * npm is read with the options it takes before its subcommand, as `npm --prefix <suite>` from a suite with a
  * `suiteDir` runs it, its aliases (`tst`, `run-script`, `rum`, `urn`) and any letter case. `--prefix`, `--workspace`,
@@ -882,7 +947,11 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
   }
   const toolInput = input["tool_input"];
   const command = isRecord(toolInput) ? toolInput["command"] : undefined;
-  if (typeof command !== "string" || !sharedStandMode(projectDir)) {
+  if (typeof command !== "string") {
+    return undefined;
+  }
+  const why = sharedStandReason(projectDir, command);
+  if (why === undefined) {
     return undefined;
   }
   const commands = factsCommands(projectDir);
@@ -891,14 +960,17 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
   for (const text of command.split(/\s*(?:;|&&|\|\||\||\r?\n|`|\$\()\s*/).filter((part) => part.trim() !== "")) {
     const seeds = SEED_RUN.test(text) || (commands?.seed !== undefined && text.includes(commands.seed));
     if (seeds) {
-      return `the stand is shared (STAND_MODE=shared): never seed it; seed a throwaway stack instead; blocked: ${shown}`;
+      return `${why}: never seed it; seed a throwaway stack instead; blocked: ${shown}`;
     }
     const unit = commands?.unit.includes(text.trim()) === true || onlyUnitProjects(text);
-    if (TEST_RUN.test(text) && !/\s--list(\s|$)/.test(text) && !unit) {
-      return `the stand is shared (STAND_MODE=shared): only --list and the unit tests run here; run specs on a throwaway stack; blocked: ${shown}`;
+    if (text.includes(PROVE_FAILS_PATH)) {
+      return `${why}: prove-fails runs the test; prove it on a throwaway stack; blocked: ${shown}`;
+    }
+    if (TEST_RUN.test(text) && !listsOnly(text) && !unit) {
+      return `${why}: only --list and the unit tests run here; run specs on a throwaway stack; blocked: ${shown}`;
     }
     if (WRITING_REQUEST.test(text)) {
-      return `the stand is shared (STAND_MODE=shared): no request that writes; blocked: ${shown}`;
+      return `${why}: no request that writes; blocked: ${shown}`;
     }
   }
   return undefined;

@@ -2,9 +2,10 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -45,10 +46,10 @@ function close(server: Server): Promise<void> {
   });
 }
 
-function run(env: Record<string, string>): Promise<Run> {
+function run(env: Record<string, string>, script = SCRIPT): Promise<Run> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [SCRIPT, "--attempts", "3", "--delay-ms", "10"], {
-      env: { ...process.env, BACKEND_BASE_URL: "", ...env },
+    const child = spawn(process.execPath, [script, "--attempts", "3", "--delay-ms", "10"], {
+      env: { ...process.env, BACKEND_BASE_URL: "", CONFIGURATION: "", ...env },
     });
     let stderr = "";
     child.stderr.setEncoding("utf8");
@@ -135,5 +136,62 @@ test.describe("check-platform", () => {
       expect(result.stderr).toContain("http or https");
       expect(result.stderr).not.toContain("TypeError");
     }
+  });
+});
+
+test.describe("check-platform in a suite with configurations", () => {
+  let suite = "";
+  let script = "";
+
+  test.beforeEach(() => {
+    suite = mkdtempSync(join(tmpdir(), "check-platform-"));
+    mkdirSync(join(suite, "scripts"));
+    mkdirSync(join(suite, "configurations"));
+    script = join(suite, "scripts", "check-platform.ts");
+    copyFileSync(SCRIPT, script);
+  });
+
+  test.afterEach(() => {
+    rmSync(suite, { recursive: true, force: true });
+  });
+
+  test("keeps the configuration file's value under a blank line of the secrets file", async () => {
+    const { server, origin } = await listen([200]);
+    try {
+      writeFileSync(join(suite, "configurations", "acme.json"), JSON.stringify({ BACKEND_BASE_URL: origin }));
+      writeFileSync(join(suite, ".env.acme"), "BACKEND_BASE_URL=\nADMIN_PASSWORD=secret\n");
+
+      const result = await run({ CONFIGURATION: "acme" }, script);
+
+      expect(result.status, result.stderr).toBe(0);
+    } finally {
+      await close(server);
+    }
+  });
+
+  test("asks for a configuration when the suite has configurations and names none", async () => {
+    writeFileSync(join(suite, "configurations", "acme.json"), "{}");
+
+    const result = await run({}, script);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Name the configuration to run with CONFIGURATION; the configurations are: acme");
+  });
+
+  test("names the file of a configuration that is not valid JSON, without a stack trace", async () => {
+    writeFileSync(join(suite, "configurations", "acme.json"), "{");
+
+    const result = await run({ CONFIGURATION: "acme" }, script);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("configurations/acme.json is not valid JSON");
+    expect(result.stderr).not.toContain("SyntaxError");
+  });
+
+  test("refuses a configuration name that would leave the suite", async () => {
+    const result = await run({ CONFIGURATION: "../acme" }, script);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("must be lower-case letters, digits and _");
   });
 });

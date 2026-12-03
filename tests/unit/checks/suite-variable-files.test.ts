@@ -74,6 +74,14 @@ test.describe("suiteVariableFiles", () => {
       'CONFIGURATION "hnk-panama" must be lower-case letters, digits and _',
     );
   });
+
+  test("refuses a secrets file that names another configuration", () => {
+    const dir = project({ "configurations/acme.json": "{}", ".env.acme": "CONFIGURATION=other\n" });
+
+    expect(() => suiteVariableFiles(dir, SUITE_DIR, { CONFIGURATION: "acme" })).toThrow(
+      'suite/.env.acme names the configuration "other", not "acme"',
+    );
+  });
 });
 
 test.describe("tolerantRunVariables", () => {
@@ -89,6 +97,18 @@ test.describe("tolerantRunVariables", () => {
     expect(vars["VERIFY_SSL"]).toBe("false");
     expect(vars["STAND_MODE"]).toBe("throwaway");
     expect(vars["CUSTOMER_PASSWORD"]).toBe("from-secrets");
+  });
+
+  test("warns about a configuration file with a null value, as the suite refuses it, without its values", () => {
+    const dir = project({ "configurations/acme.json": '{"BACKEND_BASE_URL":"https://json.test","STAND_MODE":null}' });
+    mkdirSync(join(dir, ".qa"), { recursive: true });
+    writeFileSync(join(dir, ".qa", "project.json"), JSON.stringify({ suiteDir: SUITE_DIR }));
+
+    const { vars, warnings } = tolerantRunVariables(dir, { CONFIGURATION: "acme" });
+
+    expect(vars["STAND_MODE"]).toBeUndefined();
+    expect(warnings.join("\n")).toContain("STAND_MODE must not be null");
+    expect(warnings.join("\n")).not.toContain("json.test");
   });
 
   test("reads a list of the configuration file as its JSON text, as the suite does", () => {

@@ -15,7 +15,14 @@ import {
   probeBrowserServer,
   serverPackage,
 } from "../../../bin/lib/mcp-probe.mjs";
-import { checkAdminToken, checkReachable, formatTable, request, runReadiness } from "../../../bin/lib/readiness.mjs";
+import {
+  checkAdminToken,
+  checkReachable,
+  formatTable,
+  request,
+  runReadiness,
+  secretValues,
+} from "../../../bin/lib/readiness.mjs";
 import { maskSecrets } from "../../../bin/lib/redact.mjs";
 
 const FIRST_TEST_DIR = "tests/restapi/security";
@@ -1600,5 +1607,13 @@ test.describe("probeBrowserServer", () => {
     expect(result.ok).toBe(false);
     expect(result.detail).toContain("node .claude/checks/browser-mcp.mts");
     expect(alive(pidIn("server.pid"))).toBe(false);
+  });
+});
+
+test.describe("secretValues", () => {
+  test("masks the keys as the secrets that they are, and leaves the other values", () => {
+    const vars = { GOOGLE_MAPS_API_KEY: "maps-key", ADMIN_PASSWORD: "admin-pass", BACKEND_BASE_URL: "http://x" };
+
+    expect(secretValues({ projectDir: tmpdir(), vars })).toEqual(["maps-key", "admin-pass"]);
   });
 });

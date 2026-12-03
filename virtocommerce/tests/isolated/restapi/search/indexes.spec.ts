@@ -26,7 +26,9 @@ type IndexedDocument = Readonly<Record<string, unknown>>;
 test.describe("search indexes (store administrator, whole index)", { tag: DESTRUCTIVE_TAG }, () => {
   test.use({ user: STORE_ADMINISTRATOR });
 
-  test("cancel a running indexation", async ({ api }) => {
+  test("cancel a running indexation", {
+    annotation: { type: "issue", description: "https://virtocommerce.atlassian.net/browse/VCST-7187" },
+  }, async ({ api }) => {
     test.setTimeout(FULL_REBUILD_TIMEOUT_MS + 30_000);
     const documentTypes = await test.step("arrange: the document types of the index", () => documentTypesOf(api));
     const started = await test.step("arrange: a full reindex of every document type, one document per batch", () =>

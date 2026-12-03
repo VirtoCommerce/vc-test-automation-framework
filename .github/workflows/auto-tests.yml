@@ -37,9 +37,12 @@ on:
         type: string
         default: ""
 
+permissions:
+  contents: read
+
 jobs:
   auto-tests:
-    uses: VirtoCommerce/.github/.github/workflows/playwright-tests.yml@vcst-6748-suite-dir
+    uses: VirtoCommerce/.github/.github/workflows/playwright-tests.yml@8a19659a48a84126b7f695276be502399c48f4b8
     with:
       installModules: "false"
       installCustomModule: "false"

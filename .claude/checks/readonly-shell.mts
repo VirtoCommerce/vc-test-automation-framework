@@ -581,7 +581,7 @@ function plannerBlockReason(agent: string, tool: unknown, toolInput: unknown, pr
     return `${agent} may not use ${tool}; blocked`;
   }
   if (typeof tool === "string" && tool.startsWith("mcp__")) {
-    return browserBlockReason(agent, tool, toolInput, projectDir);
+    return isTrackerRead(tool, projectDir) ? undefined : browserBlockReason(agent, tool, toolInput, projectDir);
   }
   if (tool !== undefined && tool !== "Bash") {
     return undefined;
@@ -722,6 +722,42 @@ function healerWriteBlockReason(agent: string, toolInput: unknown, projectDir: s
   return `${agent} may write only under its healer paths, ${EXPLORER_WRITE_DIR}/heal-<slug>.md, ${EXPLORER_WRITE_DIR}/flaky.md and ${HEALER_RUN_DIR}/heal-<slug>/; blocked: ${shown}`;
 }
 
+const READ_VERBS = new Set([
+  "get",
+  "search",
+  "list",
+  "read",
+  "fetch",
+  "view",
+  "query",
+  "find",
+  "lookup",
+  "show",
+  "describe",
+]);
+const TRACKER_ROUTE_MCP = "mcp";
+
+/**
+ * Whether the planner may call an MCP tool to read a ticket: a tool of a server other than the browser's, whose name
+ * starts with a reading verb (`get_issue`, `searchJiraIssuesUsingJql`), when the facts' `tracker.routes` has `mcp`.
+ * Every other MCP tool, such as one that comments on or moves a ticket, stays blocked.
+ */
+function isTrackerRead(tool: string, projectDir: string): boolean {
+  if (tool.startsWith(BROWSER_TOOL_PREFIX)) {
+    return false;
+  }
+  const action = tool.split("__").at(-1) ?? "";
+  const verb = (action.split(/[_-]|(?=[A-Z])/)[0] ?? "").toLowerCase();
+  if (!READ_VERBS.has(verb)) {
+    return false;
+  }
+  try {
+    return readProjectFactsIn(projectDir).tracker?.routes.includes(TRACKER_ROUTE_MCP) === true;
+  } catch {
+    return false;
+  }
+}
+
 function healerBlockReason(agent: string, tool: unknown, toolInput: unknown, projectDir: string): string | undefined {
   if (tool !== undefined && typeof tool !== "string") {
     return `${agent} is restricted and its tool could not be identified; blocked`;
@@ -739,6 +775,11 @@ function healerBlockReason(agent: string, tool: unknown, toolInput: unknown, pro
     return undefined;
   }
   const command = isRecord(toolInput) ? toolInput["command"] : undefined;
+  const sharedRun =
+    typeof command === "string" && /playwright/i.test(command) ? sharedStandReason(projectDir, command) : undefined;
+  if (sharedRun !== undefined) {
+    return `${sharedRun}: ${agent} runs no Playwright command here, not even --list, which loads the files it edits; heal on a throwaway stack; blocked`;
+  }
   const config = suiteConfigOf(projectDir);
   if (typeof command === "string" && (isReadOnlyCommand(command, agent, config) || isHealerCommand(command, config))) {
     return undefined;
@@ -830,14 +871,24 @@ const NPM_FLAG = String.raw`--?(?!(?:prefix|workspace|C|w)(?:[\s=]|$))[A-Za-z][\
 const NPM_OPTIONS = String.raw`(?:\s+(?:${NPM_VALUE_OPTION}|${NPM_FLAG}))*`;
 const NPM_RUN = String.raw`\bnpm${NPM_OPTIONS}\s+`;
 const NPM_SCRIPT = String.raw`(?:run-script|run|rum|urn)\s+`;
+const OTHER_RUNNER = String.raw`\b(?:pnpm|yarn|bun)\b(?:\s+\S+)*?\s+(?:run\s+)?(?:test|seed)[\w:-]*|\bnode\s+--run[= ](?:test|seed)[\w:-]*`;
 const TEST_RUN = new RegExp(
-  String.raw`\bplaywright(\s+\S+)*?\s+test\b|${NPM_RUN}(?:test|tst|t)\b|${NPM_RUN}${NPM_SCRIPT}(?:test|seed)[\w:-]*`,
+  String.raw`\bplaywright\S*(\s+\S+)*?\s+test\b|${NPM_RUN}(?:test|tst|t)\b|${NPM_RUN}${NPM_SCRIPT}(?:test|seed)[\w:-]*|${OTHER_RUNNER}`,
   "i",
 );
-const SEED_RUN = new RegExp(String.raw`--project[= ]seed\b|\bseed\.setup\b|${NPM_RUN}${NPM_SCRIPT}seed`, "i");
+const SEED_RUN = new RegExp(
+  String.raw`--project[= ]seed\b|\bseed\.setup\b|${NPM_RUN}${NPM_SCRIPT}seed|\b(?:pnpm|yarn|bun)\b(?:\s+\S+)*?\s+(?:run\s+)?seed|\bnode\s+--run[= ]\S*seed`,
+  "i",
+);
 const PROJECT_OPTION = /\s--project[= ](?:"([^"]*)"|'([^']*)'|(\S+))/g;
-const WRITING_REQUEST =
-  /\b(curl|wget|http|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b.*(\s-X\s*(POST|PUT|PATCH|DELETE)\b|\s--request\s+(POST|PUT|PATCH|DELETE)\b|\s-Method\s+(Post|Put|Patch|Delete)\b|\s(-d|--data[\w-]*|--json|-F|--form|-Body)\b)/i;
+const WRITING_METHOD = String.raw`["']?(?:POST|PUT|PATCH|DELETE)\b`;
+const WRITING_REQUESTS = [
+  new RegExp(
+    String.raw`\b(curl|wget|http|Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b.*(\s-[A-Za-z]*X\s*${WRITING_METHOD}|\s--request[=\s]\s*${WRITING_METHOD}|\s--method[=\s]\s*${WRITING_METHOD}|\s-Me\w*[:\s]\s*${WRITING_METHOD}|\s(-d|--data[\w-]*|--json|-F|--form|-T|--upload-file|--post-data|--post-file|--body-data|--body-file|-Body|-InFile)\b)`,
+    "i",
+  ),
+  /\b(node|deno|bun|python3?|py)\b.*\s(-e|--eval|-p|--print|-c)\b.*(method\s*[:=]\s*["']?(POST|PUT|PATCH|DELETE)\b|\b(requests|axios|httpx)\.(post|put|patch|delete)\b)/i,
+];
 
 function factsCommands(projectDir: string): { seed?: string; unit: string[] } | undefined {
   try {
@@ -969,7 +1020,7 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
     if (TEST_RUN.test(text) && !listsOnly(text) && !unit) {
       return `${why}: only --list and the unit tests run here; run specs on a throwaway stack; blocked: ${shown}`;
     }
-    if (WRITING_REQUEST.test(text)) {
+    if (WRITING_REQUESTS.some((pattern) => pattern.test(text))) {
       return `${why}: no request that writes; blocked: ${shown}`;
     }
   }

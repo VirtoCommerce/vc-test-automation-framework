@@ -9,12 +9,10 @@ import { SECTION_ID, SectionRow } from "./section-row.ts";
 export class SectionList {
   readonly root: Locator;
   readonly rows: Locator;
-  readonly insertAtBeginningButton: Locator;
 
   constructor(root: Locator) {
     this.root = root;
     this.rows = root.locator(":scope > app-collapsible-list-item");
-    this.insertAtBeginningButton = root.getByRole("button", { name: "Insert section at the beginning" });
   }
 
   row(index: number): SectionRow {

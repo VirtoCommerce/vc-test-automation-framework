@@ -7,15 +7,6 @@ export const JUDGE_ROLES = ["planner", "expert", "explorer", "healer", "coverage
 
 export type JudgeRole = (typeof JUDGE_ROLES)[number];
 
-export type JudgeVerdict = {
-  role: JudgeRole;
-  subject: string;
-  criteria: { name: string; pass: boolean; evidence: string }[];
-  verdict: "pass" | "fail";
-  /** The expert's only: the case ids judged approved-unbuildable, counted apart and never as a failure. */
-  approvedUnbuildable?: string[];
-};
-
 const CLI_FILE_NAME = "judge-verdict.mts";
 const DEFAULT_CRITERIA_DIR = ".claude/skills/vc-judge-criteria";
 const CRITERION_LINE = /^- `([a-z][a-z0-9-]*)`/;

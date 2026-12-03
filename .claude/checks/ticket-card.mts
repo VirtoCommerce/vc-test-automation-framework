@@ -1,7 +1,7 @@
 import type { ProjectFacts, Route } from "./project-facts.mts";
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 
 import { DEFAULT_CLIENT_ROUTES, readProjectFacts } from "./project-facts.mts";
 
@@ -151,22 +151,6 @@ export function parseTicketCard(json: unknown, facts: ProjectFacts): TicketCard 
     route: parseRoute(present(root, "route", "route"), facts),
     capturedAt: parseCapturedAt(present(root, "capturedAt", "capturedAt")),
   };
-}
-
-/**
- * Writes a validated card to `<dir>/tickets/<key>.json`, creating the directory. Overwrites an earlier card of
- * the same ticket.
- *
- * @returns the path written.
- * @throws Error `"ticket card: key is not a safe file name"` before anything is written.
- */
-export function writeTicketCard(card: TicketCard, dir: string): string {
-  checkSafeKey(card.key);
-  const directory = join(dir, "tickets");
-  mkdirSync(directory, { recursive: true });
-  const path = join(directory, `${card.key}.json`);
-  writeFileSync(path, `${JSON.stringify(card, null, 2)}\n`, "utf8");
-  return path;
 }
 
 function checkFile(file: string): TicketCard {

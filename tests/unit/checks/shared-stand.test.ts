@@ -69,6 +69,12 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
     "NPM --prefix suite test",
     "npm --prefix suite test -- --project=unit --project=api",
     "npx playwright test --config=suite --project=unit --project=api",
+    "pnpm --dir suite test",
+    "yarn test:api",
+    "bun run test",
+    "node --run test:vc",
+    "npx playwright@1.58.0 test --config=suite",
+    "node node_modules/@playwright/test/cli.js test --config=suite",
   ]) {
     test(`blocks a test run: ${command}`, () => {
       const project = projectWithSuiteDir(top, "shared");
@@ -85,6 +91,9 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
     "npm --userconfig .npmrc --prefix suite run seed",
     "npm --prefix suite run-script seed",
     "npm --prefix suite rum seed",
+    "pnpm seed",
+    "yarn run seed:vc",
+    "node --run seed:vc",
   ]) {
     test(`blocks a seed: ${command}`, () => {
       const project = projectWithSuiteDir(top, "shared");
@@ -143,6 +152,39 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
       sharedStandBlockReason(bash("npx playwright test --config=suite --no-deps --list"), project),
     ).toBeUndefined();
   });
+
+  for (const command of [
+    "curl -X 'DELETE' http://localhost:8090/api/x",
+    "curl -sXPOST http://localhost:8090/api/x",
+    "curl --request=PUT http://localhost:8090/api/x",
+    "curl -T body.json http://localhost:8090/api/x",
+    "wget --post-data=a=1 http://localhost:8090/api/x",
+    "wget --method=PUT http://localhost:8090/api/x",
+    "Invoke-RestMethod -Method:Post http://localhost:8090/api/x",
+    "irm -Meth 'Delete' http://localhost:8090/api/x",
+    `node -e "fetch(u, { method: 'POST' })"`,
+    'python -c "requests.delete(u)"',
+  ]) {
+    test(`blocks a request that writes: ${command}`, () => {
+      const project = projectWithSuiteDir(top, "shared");
+
+      expect(sharedStandBlockReason(bash(command), project)).toContain("no request that writes");
+    });
+  }
+
+  for (const command of [
+    "curl -sS http://localhost:8090/api/platform/modules",
+    "irm http://localhost:8090/health",
+    'node -e "console.log(process.version)"',
+    "pnpm --dir suite typecheck",
+    "yarn install",
+  ]) {
+    test(`lets through a command that only reads: ${command}`, () => {
+      const project = projectWithSuiteDir(top, "shared");
+
+      expect(sharedStandBlockReason(bash(command), project)).toBeUndefined();
+    });
+  }
 
   test("blocks prove-fails, which runs the test", () => {
     const project = projectWithSuiteDir(top, "shared");

@@ -23,7 +23,6 @@ export class SectionRow {
   readonly root: Locator;
   /** Opens the section editor; its title is "<type> (<section id>)". */
   readonly editButton: Locator;
-  readonly selectCheckbox: Locator;
   readonly actionsButton: Locator;
   readonly moveHandle: Locator;
   /** The open actions menu; there is one at a time. Item text includes icon names, so match items by name. */
@@ -33,7 +32,6 @@ export class SectionRow {
   constructor(root: Locator) {
     this.root = root;
     this.editButton = root.getByTitle(SECTION_ID).first();
-    this.selectCheckbox = root.getByRole("checkbox", { name: /^Select / }).first();
     this.actionsButton = root.getByRole("button", { name: /^Actions for / }).first();
     this.moveHandle = root.getByRole("button", { name: /^Move section \d+$/ }).first();
     this.menu = root.page().getByRole("menu");

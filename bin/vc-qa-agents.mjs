@@ -38,6 +38,7 @@ const USAGE = [
 ].join("\n");
 const HOOK_SCRIPT = ".claude/hooks/readonly-shell.mts";
 const SECRET_READ_RULE = "Read(**/.env)";
+const MCP_MATCHER = "mcp__.*";
 const GUARD_FILES = [HOOK_SCRIPT, ".claude/checks/readonly-shell.mts"];
 const MCP_FILE = ".mcp.json";
 const BROWSER_SERVER = "playwright";
@@ -286,6 +287,10 @@ function hasHook(settingsPath) {
   return readFileSync(settingsPath, "utf8").includes(HOOK_SCRIPT.split("/").pop());
 }
 
+function hasMcpMatcher(settingsPath) {
+  return readFileSync(settingsPath, "utf8").includes(MCP_MATCHER);
+}
+
 function hasSecretRules(settingsPath) {
   return readFileSync(settingsPath, "utf8").includes(SECRET_READ_RULE);
 }
@@ -316,6 +321,11 @@ function install(target, { written = [], forceOurs = false, wizard = false } = {
       lines.push(
         `Kept your .claude/settings.json. Add the PreToolUse hook of the package's .claude/settings.json to it: ` +
           `without it the read-only agents are not restricted.`,
+      );
+    } else if (!hasMcpMatcher(settings)) {
+      lines.push(
+        `Change the matcher of the read-only shell hook in your .claude/settings.json to the package's, which ends ` +
+          `with ${MCP_MATCHER}: without it the planner can use every MCP tool of the tracker, those that write included.`,
       );
     }
     if (!hasSecretRules(settings)) {

@@ -3,7 +3,6 @@ import { expect, test } from "@fixtures";
 import { MODULES, PAGE_BUILDER_REPLACED } from "@modules";
 import { pageContentOf } from "@support/page-builder.ts";
 
-const _PAGES_PATH = "/api/page-builder-pages";
 const [ALPHA, BETA] = ["Alpha section", "Beta section"];
 const TEXTS = [ALPHA, BETA];
 const ADDED_TEXT = " edited live";

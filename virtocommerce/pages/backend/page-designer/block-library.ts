@@ -6,7 +6,6 @@ const ADD_PREFIX = "Add ";
 export class BlockLibrary {
   readonly root: Locator;
   readonly searchBox: Locator;
-  readonly cancelButton: Locator;
   /** One "Add <block>" button per listed block type. */
   readonly addButtons: Locator;
   readonly noBlocksMessage: Locator;
@@ -14,7 +13,6 @@ export class BlockLibrary {
   constructor(root: Locator) {
     this.root = root;
     this.searchBox = root.getByRole("searchbox", { name: "Search in library" });
-    this.cancelButton = root.getByRole("button", { name: "Cancel" });
     this.addButtons = root.getByRole("button", { name: new RegExp(`^${ADD_PREFIX}`) });
     this.noBlocksMessage = root.getByText("No sections found");
   }

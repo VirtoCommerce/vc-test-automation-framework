@@ -288,17 +288,20 @@ runs each role as its own agent:
 
 `/vc-qa-plan`, `/vc-qa-implement`, `/vc-qa-review`, `/vc-qa-heal`, `/vc-qa-explore` and `/vc-qa-coverage` run one role.
 The rules every test follows are in the `vc-framework-rules` skill; the read-only agents and the planner are held to
-their commands by the hook.
+their commands by the hook. The hook sees every MCP tool: the planner may use only those of the tracker that read,
+such as `getJiraIssue` or `search_issues`, and only when `tracker.routes` in `.qa/project.json` holds `mcp`. On a
+shared stand the healer runs no Playwright command, not even `--list`, which loads the files it edits.
 
 ### A shared stand
 
 When the suite points at an environment another team owns, such as a client's dev stand, add `STAND_MODE=shared` to
 `.env`, or `"STAND_MODE": "shared"` to the configuration file of that stand.
 `node .claude/checks/stand.mts` then prints `mode: shared`, and the hook refuses, for every caller including your own
-session, the seed (`commands.seed`, the `seed` project), a test run other than `--list` and `commands.test.unit`,
-`prove-fails`, which runs the test it proves, and a web request with a writing method or a body. Reading stays open:
-the schema, `npm run codegen`, anonymous requests, the browser. Without the variable, or with `STAND_MODE=throwaway`,
-the stand is one the suite brings up and throws away, and nothing is refused. Any other value counts as `shared`.
+session, the seed (`commands.seed`, the `seed` project), a test run other than `--list` and `commands.test.unit`
+(through npm, npx, pnpm, yarn, bun or `node --run`), `prove-fails`, which runs the test it proves, and a web request
+with a writing method or a body, from curl, wget, PowerShell or a one-line script. Reading stays open: the schema,
+`npm run codegen`, anonymous requests, the browser. Without the variable, or with `STAND_MODE=throwaway`, the stand is
+one the suite brings up and throws away, and nothing is refused. Any other value counts as `shared`.
 
 In a suite with configurations, the hook reads the stand mode of the configuration that a command names, such as
 `CONFIGURATION=client_dev npm test`, else of the one that the shell or `.env` names. When it cannot read the run's

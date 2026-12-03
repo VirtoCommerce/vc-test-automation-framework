@@ -162,7 +162,10 @@ to `.env` or when the platform was down during `init`. It is not read-only: it r
 `VERIFY_SSL=false` in `.env` after asking, and its `browser server` row starts the launcher, which rewrites
 `.qa/browser-secrets.local.env` from the variables of the run. It exits with 1 when a row fails, so CI can use it, and
 `--skip-verify` makes it offline. It needs the agents' check scripts, so run `npx vc-qa-agents` first in a suite that
-does not have them.
+does not have them. In a suite with [configurations](concepts/environment.md#configurations), it checks the one that
+`CONFIGURATION` names (`CONFIGURATION=hnk_panama npx vc-qa-agents doctor`), names `configurations/<name>.json` or
+`.env.<name>` in each fix, and writes neither: it does not ask about `VERIFY_SSL` and does not write the test-id
+attribute, but says where to set them.
 
 ### Run the tests
 
@@ -236,8 +239,11 @@ ADMIN_USERNAME=admin
 ADMIN_PASSWORD=...
 ```
 
-Load the file before the tests run, for example with `process.loadEnvFile()` in the Playwright configuration. See
-[Environment](concepts/environment.md) for every variable and for adding your own.
+Read it with `parseConfiguration(schema, new URL(".", import.meta.url))`, as the template's `env.ts` does, or load
+it yourself with `process.loadEnvFile()` and parse it with `parseEnv`. A suite that tests several configurations, such
+as one per country, keeps each one in a committed `configurations/<name>.json` and its secrets in `.env.<name>`. See
+[Environment](concepts/environment.md) for every variable, for adding your own and for
+[configurations](concepts/environment.md#configurations).
 
 ## Write the first test
 

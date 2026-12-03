@@ -41,6 +41,11 @@ npx vc-qa-agents init
 Then run `claude` in the directory. `npm test` and `npm run report` run the tests and build the Allure report. See
 [Getting started](docs/getting-started.md#start-from-the-template).
 
+The suite reads its stand from `.env`. A solution with several configurations, such as one per country or client
+stand, keeps each one in a committed `configurations/<name>.json` with its secrets in `.env.<name>`, and runs one with
+`CONFIGURATION=<name> npm test`; CI runs them as a matrix. See
+[Configurations](docs/concepts/environment.md#configurations).
+
 ## Documentation
 
 The documentation ships with the package, in `node_modules/@virtocommerce/test-automation-framework/docs`, so it

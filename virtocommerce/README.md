@@ -8,33 +8,62 @@ test suite does, by its package name, and runs from the repository root with the
 
 1. Install the dependencies and Chromium from the repository root: `npm ci`, then `npx playwright install chromium`.
 2. Create `virtocommerce/.env` with the variables below. A variable set in the shell wins over `.env`, such as
-   `VERIFY_SSL=false npm run test:vc` for a frontend with a self-signed certificate.
+   `VERIFY_SSL=false npm run test:vc` for a frontend with a self-signed certificate. The suite has one configuration,
+   so `.env` holds everything; see [Configurations](#configurations) for running several.
 3. Seed the dataset into the platform: `npm run seed:vc`. Seeding is safe to repeat.
 4. Rebuild the search index in the admin UI after seeding. The seed turns off the platform's scheduled indexing, so
    that it cannot collide with tests that index, and nothing indexes the seeded data on its own.
 
-| Variable                | Required | Meaning                                                                          |
-| ----------------------- | -------- | -------------------------------------------------------------------------------- |
-| `BACKEND_BASE_URL`      | yes      | The origin of the platform                                                       |
-| `FRONTEND_BASE_URL`     | yes      | The origin of the frontend; the tests find the store under test by its host name |
-| `ADMIN_USERNAME`        | yes      | The platform administrator                                                       |
-| `ADMIN_PASSWORD`        | yes      | The administrator's password                                                     |
-| `USERS_PASSWORD`        | yes      | The password of every dataset user                                               |
-| `VERIFY_SSL`            | no       | `false` accepts self-signed certificates; `true` by default                      |
-| `REQUEST_TIMEOUT_MS`    | no       | The timeout of one API request; 30000 by default                                 |
-| `API_WORKERS`           | no       | The workers of the API projects; 4 by default                                    |
-| `E2E_WORKERS`           | no       | The workers of the browser projects; 3 by default                                |
-| `SKIP_PLATFORM_DEFECTS` | no       | `true` leaves out the tests tagged `@platform-defect`; `false` by default        |
-| `RUN_DESTRUCTIVE_TESTS` | no       | `true` lets the isolated tests run; `false` by default                           |
-| `GOOGLE_MAPS_API_KEY`   | no       | Written into the settings of the seeded store; maps stay off without it          |
-| `SEED_ONLY`             | no       | Comma-separated dataset collections to seed instead of all of them               |
-| `PAGE_BUILDER_PATH`     | no       | The path of the page builder app; `/apps/page-builder-shell/` by default         |
-| `QUANTITY_CONTROL`      | no       | The frontend's quantity control: `stepper` (default) or `button`                 |
-| `RANGE_FILTER_TYPE`     | no       | The frontend's range filters: `slider` (default) or `default`                    |
-| `CHECKOUT_MODE`         | no       | The frontend's checkout: `single-page` (default) or `multi-step`                 |
+| Variable                     | Required | Meaning                                                                          |
+| ---------------------------- | -------- | -------------------------------------------------------------------------------- |
+| `BACKEND_BASE_URL`           | yes      | The origin of the platform                                                       |
+| `FRONTEND_BASE_URL`          | yes      | The origin of the frontend; the tests find the store under test by its host name |
+| `ADMIN_USERNAME`             | yes      | The platform administrator                                                       |
+| `ADMIN_PASSWORD`             | yes      | The administrator's password                                                     |
+| `USERS_PASSWORD`             | yes      | The password of every dataset user                                               |
+| `VERIFY_SSL`                 | no       | `false` accepts self-signed certificates; `true` by default                      |
+| `REQUEST_TIMEOUT_MS`         | no       | The timeout of one API request; 30000 by default                                 |
+| `API_WORKERS`                | no       | The workers of the API projects; 4 by default                                    |
+| `E2E_WORKERS`                | no       | The workers of the browser projects; 3 by default                                |
+| `SKIP_PLATFORM_DEFECTS`      | no       | `true` leaves out the tests tagged `@platform-defect`; `false` by default        |
+| `RUN_DESTRUCTIVE_TESTS`      | no       | `true` lets the isolated tests run; `false` by default                           |
+| `GOOGLE_MAPS_API_KEY`        | no       | Written into the settings of the seeded store; maps stay off without it          |
+| `SEED_ONLY`                  | no       | Comma-separated dataset collections to seed instead of all of them               |
+| `PAGE_BUILDER_PATH`          | no       | The path of the page builder app; `/apps/page-builder-shell/` by default         |
+| `QUANTITY_CONTROL`           | no       | The frontend's quantity control: `stepper` (default) or `button`                 |
+| `RANGE_FILTER_TYPE`          | no       | The frontend's range filters: `slider` (default) or `default`                    |
+| `CHECKOUT_MODE`              | no       | The frontend's checkout: `single-page` (default) or `multi-step`                 |
+| `FRONTEND_TEST_ID_ATTRIBUTE` | no       | The attribute that `getByTestId` reads; `data-test-id` by default                |
+| `CONFIGURATION`              | no       | The configuration to run, see [Configurations](#configurations)                  |
 
 There is no store setting: the tests use the store that serves `FRONTEND_BASE_URL`, and fail with a clear message
 when no store does.
+
+### Configurations
+
+The suite reads its variables with `parseConfiguration`, so it can also test several configurations, such as the
+frontend's other checkout flow on the same stand. Each configuration is a committed
+`virtocommerce/configurations/<name>.json` with the variables that are not secrets, and an ignored
+`virtocommerce/.env.<name>` with `CONFIGURATION=<name>` and the secrets (`ADMIN_PASSWORD`, `USERS_PASSWORD`,
+`GOOGLE_MAPS_API_KEY`):
+
+```json
+{
+  "BACKEND_BASE_URL": "http://localhost:8090",
+  "FRONTEND_BASE_URL": "http://localhost:3000",
+  "ADMIN_USERNAME": "admin",
+  "CHECKOUT_MODE": "multi-step"
+}
+```
+
+```shell
+CONFIGURATION=virtocommerce_multistep npm run test:vc -- --project=e2e-frontend
+```
+
+Once `configurations/` holds a file, every run must name a configuration, in the shell or with a
+`CONFIGURATION=<name>` line in `.env`. In CI, each configuration is a secret `TEST_ENV_<NAME>` that the workflow
+writes to `.env`. The secrets file wins over the configuration file, and the shell wins over both. See
+[Configurations](../docs/concepts/environment.md#configurations).
 
 ## Commands
 

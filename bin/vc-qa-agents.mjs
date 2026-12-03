@@ -50,6 +50,8 @@ const QA_DIR = ".qa/";
 const SUITE_DIR = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+)*$/;
 const NPM = "npm ";
 const NPX_PLAYWRIGHT = "npx playwright test";
+const CONFIGURATION = "CONFIGURATION";
+
 const GITIGNORE_LINES = [
   ".qa/contracts/",
   ".qa/runs/",
@@ -61,6 +63,8 @@ const GITIGNORE_LINES = [
   ".qa/client-terms.local.txt",
   ".claude/settings.local.json",
   ".playwright-mcp/",
+  ".env.*",
+  "!.env.example",
 ];
 
 function filesUnder(dir) {
@@ -554,19 +558,53 @@ function installDependencies(target, own) {
   run("npx playwright install chromium", target);
 }
 
-function runVariables(target, suiteDir) {
-  const envPath = join(target, suiteDir, ".env");
-  const vars = existsSync(envPath) ? parseEnv(readFileSync(envPath, "utf8")) : {};
-  for (const [name, value] of Object.entries(process.env)) {
-    if (value !== undefined && value !== "") {
-      vars[name] = value;
-    }
+function setIn(vars) {
+  return Object.fromEntries(Object.entries(vars).filter(([, value]) => value !== undefined && value !== ""));
+}
+
+function envFileOf(path) {
+  return existsSync(path) ? parseEnv(readFileSync(path, "utf8")) : {};
+}
+
+function configurationFileOf(path) {
+  if (!existsSync(path)) {
+    return {};
   }
-  return vars;
+  try {
+    const json = JSON.parse(readFileSync(path, "utf8"));
+    return typeof json === "object" && json !== null && !Array.isArray(json)
+      ? Object.fromEntries(
+          Object.entries(json).map(([name, value]) => [
+            name,
+            typeof value === "object" && value !== null ? JSON.stringify(value) : String(value),
+          ]),
+        )
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function runOf(target, suiteDir) {
+  const dir = join(target, suiteDir);
+  const dotEnv = setIn(envFileOf(join(dir, ".env")));
+  const shell = setIn(process.env);
+  const configuration = shell[CONFIGURATION] ?? dotEnv[CONFIGURATION];
+  if (configuration === undefined) {
+    return { vars: { ...dotEnv, ...shell }, configuration: undefined };
+  }
+  const ownSecrets = join(dir, `.env.${configuration}`);
+  const secrets = existsSync(ownSecrets)
+    ? setIn(envFileOf(ownSecrets))
+    : dotEnv[CONFIGURATION] === configuration
+      ? dotEnv
+      : {};
+  const configured = configurationFileOf(join(dir, "configurations", `${configuration}.json`));
+  return { vars: { ...configured, ...secrets, ...shell, [CONFIGURATION]: configuration }, configuration };
 }
 
 function installBrowserOfServer(target, suiteDir) {
-  const secrets = secretValues({ projectDir: target, vars: runVariables(target, suiteDir) });
+  const secrets = secretValues({ projectDir: target, vars: runOf(target, suiteDir).vars });
   printLines([installServerBrowser(target, join(target, suiteDir), { secrets, progress: printProgress })]);
 }
 
@@ -591,10 +629,12 @@ function certificateConfirmer(switches) {
 }
 
 function readiness(target, suiteDir, switches, skipInstall, withheld = []) {
+  const { vars, configuration } = runOf(target, suiteDir);
   return runReadiness({
     projectDir: target,
     suiteDir,
-    vars: runVariables(target, suiteDir),
+    vars,
+    configuration,
     skipInstall,
     skipVerify: switches.has("--skip-verify"),
     prompter: certificateConfirmer(switches),

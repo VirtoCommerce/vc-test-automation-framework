@@ -9,7 +9,7 @@ import {
   parseSuiteDir,
   ROOT_SUITE_DIR,
   readProjectFactsIn,
-  suiteEnvPath,
+  suiteVariableFiles,
 } from "./project-facts.mts";
 
 export const BROWSER_SECRETS_PATH = ".qa/browser-secrets.local.env";
@@ -21,9 +21,36 @@ export type Vars = Readonly<Record<string, string | undefined>>;
 
 type Run = (command: string, args: string[]) => unknown;
 
-function envFileVariables(projectDir: string, suiteDir: string): Record<string, string | undefined> {
-  const envPath = join(projectDir, suiteEnvPath(suiteDir));
-  return existsSync(envPath) ? parseEnv(readFileSync(envPath, "utf8")) : {};
+function envFileOf(projectDir: string, path: string | undefined): Record<string, string | undefined> {
+  if (path === undefined) {
+    return {};
+  }
+  const file = join(projectDir, path);
+  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
+}
+
+function configurationFileOf(projectDir: string, path: string | undefined): Record<string, string | undefined> {
+  if (path === undefined) {
+    return {};
+  }
+  const json: unknown = JSON.parse(readFileSync(join(projectDir, path), "utf8"));
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    throw new Error(`${path} must hold one object of variables`);
+  }
+  return Object.fromEntries(
+    Object.entries(json).map(([name, value]) => [
+      name,
+      typeof value === "object" && value !== null ? JSON.stringify(value) : String(value),
+    ]),
+  );
+}
+
+function envFileVariables(projectDir: string, suiteDir: string, shell: Vars): Record<string, string | undefined> {
+  const { configurationPath, secretsPath } = suiteVariableFiles(projectDir, suiteDir, shell);
+  const secrets = Object.fromEntries(
+    Object.entries(envFileOf(projectDir, secretsPath)).filter(([, value]) => value !== undefined && value !== ""),
+  );
+  return { ...configurationFileOf(projectDir, configurationPath), ...secrets };
 }
 
 function underShell(
@@ -40,13 +67,15 @@ function underShell(
 }
 
 /**
- * The variables of the run, as the tests see them: the suite's `.env` (`<suiteDir>/.env` of the project facts), and
- * one set in the shell wins over the same one there.
+ * The variables of the run, as the tests see them, in `<suiteDir>` of the project facts: `.env`, or, for the
+ * configuration that the shell's `CONFIGURATION` or `.env` names, `configurations/<name>.json` under its secrets file
+ * (`.env.<name>`, else a `.env` that names it); one set in the shell wins over both.
  *
- * @throws Error when the project facts cannot be read.
+ * @throws Error when the project facts or the configuration file cannot be read, or the suite has configurations and
+ * none is named or the name is not a configuration name.
  */
 export function runVariables(projectDir: string, shell: Vars = process.env): Record<string, string | undefined> {
-  return underShell(envFileVariables(projectDir, readProjectFactsIn(projectDir).suiteDir), shell);
+  return underShell(envFileVariables(projectDir, readProjectFactsIn(projectDir).suiteDir, shell), shell);
 }
 
 function tolerantSuiteVariables(
@@ -56,9 +85,12 @@ function tolerantSuiteVariables(
   warnings: string[],
 ): Record<string, string | undefined> {
   try {
-    return underShell(envFileVariables(projectDir, suiteDir), shell);
-  } catch {
-    warnings.push(`${suiteEnvPath(suiteDir)} cannot be read, so only the shell's variables are used`);
+    return underShell(envFileVariables(projectDir, suiteDir, shell), shell);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    warnings.push(
+      `the suite's .env or configuration file cannot be read (${reason}), so only the shell's variables are used`,
+    );
     return underShell({}, shell);
   }
 }
@@ -116,7 +148,7 @@ export function passwordNames(passwordFor: Readonly<Record<string, string>> | un
 export function secretProblem(name: string, vars: Vars): string | undefined {
   const value = vars[name];
   if (value === undefined || value === "") {
-    return `${name} is not set in the suite's .env or the shell`;
+    return `${name} is not set in the suite's env files or the shell`;
   }
   if (UNSAFE_VALUE.test(value)) {
     return `${name} holds a quote or a line break, which the secrets file cannot hold`;

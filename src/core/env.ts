@@ -2,7 +2,14 @@ import type { output } from "zod";
 
 import { object } from "zod";
 
-import { booleanString, nonBlankString, originUrl, positiveInt, secretString } from "./string-schemas.ts";
+import {
+  booleanString,
+  configurationName,
+  nonBlankString,
+  originUrl,
+  positiveInt,
+  secretString,
+} from "./string-schemas.ts";
 
 /**
  * The environment variables that every Virto Commerce-based solution needs.
@@ -15,6 +22,16 @@ import { booleanString, nonBlankString, originUrl, positiveInt, secretString } f
  * const env = parseEnv(suiteEnvSchema);
  */
 export const envSchema = object({
+  /**
+   * The name of the configuration that the run tests, such as `hnk_panama`. Unset in a suite that keeps everything
+   * in `.env`.
+   */
+  CONFIGURATION: configurationName.optional(),
+  /**
+   * Whether the QA agents may write to the stand: `throwaway` (the default) or `shared`, where they only read. The
+   * agents' checks read it, the tests do not; any other value counts as `shared`.
+   */
+  STAND_MODE: nonBlankString.optional(),
   /** The origin of the Virto Commerce platform, such as `https://platform.example.com`. */
   BACKEND_BASE_URL: originUrl,
   /** The user name of the platform administrator account that the tests sign in with. */

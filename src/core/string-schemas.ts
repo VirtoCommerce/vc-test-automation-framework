@@ -1,4 +1,6 @@
-import { number, string, url } from "zod";
+import type { ZodPipe, ZodString, ZodTransform, ZodType } from "zod";
+
+import { NEVER, number, string, url } from "zod";
 
 import { SECRET_MIN_LENGTH, Secret } from "./secret.ts";
 
@@ -60,3 +62,42 @@ export const booleanString = string()
 export const secretString = string()
   .min(SECRET_MIN_LENGTH, `must have at least ${SECRET_MIN_LENGTH} characters`)
   .transform((value: string) => Secret.of(value));
+
+/**
+ * The name of a configuration: lower-case letters, digits and `_`, starting with a letter, such as `hnk_panama`. It
+ * names the configuration file `configurations/<name>.json`, the secrets file `.env.<name>` and the CI secret
+ * `TEST_ENV_<NAME>`.
+ */
+export const configurationName = string().regex(
+  /^[a-z][a-z0-9_]*$/,
+  "must be lower-case letters, digits and _, starting with a letter",
+);
+
+/**
+ * A string of JSON text, parsed and then checked with a schema. It is meant for a variable that holds a list or an
+ * object, such as the feature flags of a configuration file, which the configuration loader passes on as JSON text.
+ *
+ * @remarks
+ * Text that is not JSON is rejected with a message that does not contain the value.
+ *
+ * @example
+ * const featureFlags = jsonString(array(object({ name: nonBlankString, isActive: boolean() })));
+ * featureFlags.parse('[{"name":"quotes","isActive":true}]'); // [{ name: "quotes", isActive: true }]
+ *
+ * @param schema - The schema of the parsed value.
+ * @returns A schema that parses the text as JSON and the result with `schema`.
+ */
+export function jsonString<T extends ZodType>(
+  schema: T,
+): ZodPipe<ZodPipe<ZodString, ZodTransform<unknown, string>>, T> {
+  return string()
+    .transform((value: string, context): unknown => {
+      try {
+        return JSON.parse(value);
+      } catch {
+        context.addIssue({ code: "custom", message: "must be JSON" });
+        return NEVER;
+      }
+    })
+    .pipe(schema);
+}

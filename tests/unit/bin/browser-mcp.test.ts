@@ -141,7 +141,7 @@ test.describe("browser MCP launcher", () => {
     const unreadable = prepareLaunch(dir, { CUSTOMER_PASSWORD: "c1" });
 
     expect(unreadable.secrets).toEqual({ CUSTOMER_PASSWORD: "c1" });
-    expect(unreadable.warnings.join("\n")).toContain(".env cannot be read");
+    expect(unreadable.warnings.join("\n")).toContain(".env or configuration file cannot be read");
   });
 
   test("--prepare-only removes the secrets file of an earlier start when no password is set", () => {

@@ -1,10 +1,12 @@
 import type { ZodType } from "zod";
 
 import { expect, test } from "@playwright/test";
+import { array, boolean, object } from "zod";
 
 import {
   absoluteUrl,
   booleanString,
+  jsonString,
   maskSecrets,
   nonBlankString,
   originUrl,
@@ -123,5 +125,28 @@ test.describe("secretString", () => {
     secretString.safeParse("z9&");
 
     expect(maskSecrets("pin z9&")).toBe("pin z9&");
+  });
+});
+
+test.describe("jsonString", () => {
+  const featureFlags = jsonString(array(object({ name: nonBlankString, isActive: boolean() })));
+
+  test("parses JSON text and checks it with the schema", () => {
+    expect(featureFlags.parse('[{"name":"quotes","isActive":true}]')).toEqual([{ name: "quotes", isActive: true }]);
+  });
+
+  test("rejects text that is not JSON without printing it", () => {
+    const result = featureFlags.safeParse("[{quotes-s3cret");
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map(({ message }) => message)).toEqual(["must be JSON"]);
+    expect(String(result.error)).not.toContain("quotes-s3cret");
+  });
+
+  test("rejects JSON that the schema refuses", () => {
+    const result = featureFlags.safeParse('[{"name":"quotes","isActive":"yes"}]');
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual([0, "isActive"]);
   });
 });

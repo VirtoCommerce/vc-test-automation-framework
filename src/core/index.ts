@@ -1,3 +1,4 @@
+export type { ConfigurationVariables } from "./configuration.ts";
 export type { DefaultReporterOptions } from "./default-reporters.ts";
 export type { DefaultUse, DefaultUseOptions } from "./default-use.ts";
 export type { Env } from "./env.ts";
@@ -6,6 +7,7 @@ export type { SecretsAllowed } from "./secret.ts";
 export type { SecretMaskingReporterOptions } from "./secret-masking-reporter.ts";
 export type { UrlPath } from "./url-path.ts";
 
+export { configurationVariables, parseConfiguration } from "./configuration.ts";
 export { defaultReporters } from "./default-reporters.ts";
 export { defaultUse } from "./default-use.ts";
 export { envSchema } from "./env.ts";
@@ -19,6 +21,8 @@ export { default as SecretMaskingReporter } from "./secret-masking-reporter.ts";
 export {
   absoluteUrl,
   booleanString,
+  configurationName,
+  jsonString,
   nonBlankString,
   originUrl,
   positiveInt,

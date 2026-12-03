@@ -1,14 +1,11 @@
 import type { output } from "zod";
 
-import { existsSync } from "node:fs";
-
-import { envSchema, nonBlankString, originUrl, parseEnv } from "@virtocommerce/test-automation-framework/core";
-
-const ENV_FILE = new URL(".env", import.meta.url);
-
-if (existsSync(ENV_FILE)) {
-  process.loadEnvFile(ENV_FILE);
-}
+import {
+  envSchema,
+  nonBlankString,
+  originUrl,
+  parseConfiguration,
+} from "@virtocommerce/test-automation-framework/core";
 
 /** The environment variables of the test suite. */
 export const suiteEnvSchema = envSchema.extend({
@@ -23,5 +20,8 @@ export const suiteEnvSchema = envSchema.extend({
 /** The parsed environment variables of the test suite. */
 export type SuiteEnv = output<typeof suiteEnvSchema>;
 
-/** The parsed environment variables of the test suite. */
-export const env = parseEnv(suiteEnvSchema);
+/**
+ * The parsed environment variables of the test suite: `.env`, or `configurations/<name>.json` and `.env.<name>` of
+ * the configuration that `CONFIGURATION` names.
+ */
+export const env = parseConfiguration(suiteEnvSchema, new URL(".", import.meta.url));

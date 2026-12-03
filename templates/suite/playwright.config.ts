@@ -18,6 +18,7 @@ export default defineConfig<Pick<SuiteFixtures, "app">>({
   reporter: defaultReporters({
     outputDir: fileURLToPath(new URL("reports", import.meta.url)),
     environment: {
+      configuration: env.CONFIGURATION ?? ".env",
       backend: env.BACKEND_BASE_URL,
       frontend: env.FRONTEND_BASE_URL,
     },

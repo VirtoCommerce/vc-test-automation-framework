@@ -221,17 +221,19 @@ Commit the file. Claude Code asks once to approve the server: that is one click,
 `.claude/settings.json` to do it for you. `init` ends by telling you to approve the `playwright` server when it asks.
 
 The server types the passwords of the roles into the sign-in form, so the agent never holds one. The names of the
-variables are the values of `passwordFor`, and the variables are in the suite's `.env` (the template's `.env.example`
-lists them). The launcher writes them for the server, so there is no step for you: each time Claude Code starts the
-server, the launcher reads the variables of the run, writes `.qa/browser-secrets.local.env` (git-ignored) with the
-passwords that are set, restricts the file to the current user (mode `0600` on Linux and macOS, `icacls` on Windows),
-and starts the pinned `@playwright/mcp` with `--browser chromium --isolated`, adding `--secrets` only when the file
-holds a password, and `--ignore-https-errors` only when the run's variables have `VERIFY_SSL=false`. A password that
-changed in `.env` is therefore picked up when Claude Code restarts the server, and no stale file is left behind. A
-password that is not set is a warning on stderr, and the agents cannot sign in with that role. The launcher writes
-nothing else to stdout, which is the channel of the protocol, and it does not stop when `.qa/project.json` is unreadable
-or still the template's: it falls back to the suite's `.env` and warns. `node .claude/checks/stand.mts` prints
-`sign-in: ready` when every variable of `passwordFor` is set in the run's variables, and names the ones that are not.
+variables are the values of `passwordFor`, and the variables are in the suite's secrets file: `.env`, or
+`.env.<name>` of the [configuration](../concepts/environment.md#configurations) that the run names (the template's
+`.env.example` lists them). The launcher writes them for the server, so there is no step for you: each time Claude Code
+starts the server, the launcher reads the variables of the run, writes `.qa/browser-secrets.local.env` (git-ignored)
+with the passwords that are set, restricts the file to the current user (mode `0600` on Linux and macOS, `icacls` on
+Windows), and starts the pinned `@playwright/mcp` with `--browser chromium --isolated`, adding `--secrets` only when
+the file holds a password, and `--ignore-https-errors` only when the run's variables have `VERIFY_SSL=false`. A
+password that changed in the secrets file is therefore picked up when Claude Code restarts the server, and no stale
+file is left behind. A password that is not set is a warning on stderr, and the agents cannot sign in with that role.
+The launcher writes nothing else to stdout, which is the channel of the protocol, and it does not stop when
+`.qa/project.json` is unreadable or still the template's: it falls back to the suite's `.env` and warns.
+`node .claude/checks/stand.mts` prints `sign-in: ready` when every variable of `passwordFor` is set in the run's
+variables, and names the ones that are not.
 The `browser server` row of `init` and `doctor` starts the launcher, asks the server to open the frontend, and stops it.
 
 The server brings its own Playwright, and needs the `chrome-for-testing` build, which is not the Chromium that
@@ -258,7 +260,8 @@ Delete the `cmd /c` wrapper if the entry had one: `node` needs none on Windows. 
 package, so `npx vc-qa-agents` installs and updates it with the other checks. The secrets file is then written at each
 start and the manual step is gone.
 
-The test-id attribute of the suite's frontend is `FRONTEND_TEST_ID_ATTRIBUTE` in `.env` (`data-test-id` when unset).
+The test-id attribute of the suite's frontend is `FRONTEND_TEST_ID_ATTRIBUTE` in `.env` or in the configuration file
+(`data-test-id` when unset).
 The skills `vc-create-ui-layer` and `vc-explore-frontend` point to that value instead of assuming one.
 
 An API area that no page uses needs no browser. `vc-qa-explorer` reads its schema with
@@ -289,7 +292,8 @@ their commands by the hook.
 
 ### A shared stand
 
-When `.env` points at an environment another team owns, such as a client's dev stand, add `STAND_MODE=shared` to it.
+When the suite points at an environment another team owns, such as a client's dev stand, add `STAND_MODE=shared` to
+`.env`, or `"STAND_MODE": "shared"` to the configuration file of that stand.
 `node .claude/checks/stand.mts` then prints `mode: shared`, and the hook refuses, for every caller including your own
 session, the seed (`commands.seed`, the `seed` project), a test run other than `--list` and `commands.test.unit`, and
 a web request with a writing method or a body. Reading stays open: the schema, `npm run codegen`, anonymous requests,

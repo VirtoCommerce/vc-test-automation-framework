@@ -469,6 +469,48 @@ test.describe("runReadiness", () => {
     expect(calls).toHaveLength(1);
   });
 
+  test("names the configuration's files for what a configured suite is missing", async () => {
+    const { exec } = fakeExec();
+    const rows = await runReadiness({
+      projectDir: dir,
+      suiteDir: "suite",
+      configuration: "acme",
+      vars: vars({ FRONTEND_BASE_URL: "", ADMIN_PASSWORD: "" }),
+      skipInstall: false,
+      skipVerify: false,
+      exec,
+      request: () => Promise.resolve({ status: 200, body: "" }),
+      probe: () => Promise.resolve({ ok: true, detail: "" }),
+      attempts: 1,
+      delayMs: 0,
+    });
+
+    expect(statusOf(rows, "frontend")).toBe(
+      "fail: FRONTEND_BASE_URL is empty; set it in suite/configurations/acme.json.",
+    );
+    expect(statusOf(rows, "administrator")).toBe("skipped: ADMIN_PASSWORD is empty; set it in suite/.env.acme");
+  });
+
+  test("names both files when a configured suite's administrator is refused", async () => {
+    const rows = await runReadiness({
+      projectDir: dir,
+      suiteDir: ".",
+      configuration: "acme",
+      vars: vars(),
+      skipInstall: false,
+      skipVerify: false,
+      exec: fakeExec().exec,
+      request: (url: string) => Promise.resolve({ status: url.endsWith("/connect/token") ? 400 : 200, body: "" }),
+      probe: () => Promise.resolve({ ok: true, detail: "" }),
+      attempts: 1,
+      delayMs: 0,
+    });
+
+    expect(statusOf(rows, "administrator")).toContain(
+      "check ADMIN_USERNAME in configurations/acme.json and ADMIN_PASSWORD in .env.acme.",
+    );
+  });
+
   test("runs codegen and the first test in the suite when everything before them passes", async () => {
     const { exec, calls } = fakeExec();
     const rows = await runReadiness({
@@ -1126,6 +1168,17 @@ test.describe("runReadiness test-id attribute", () => {
     expect(readFileSync(join(dir, ".env"), "utf8")).toBe(
       "STORE_ID=Store\r\nFRONTEND_TEST_ID_ATTRIBUTE=data-testid\r\nVERIFY_SSL=true\r\n",
     );
+  });
+
+  test("writes the detected attribute to no file of a configured suite and says where to set it", async () => {
+    writeFileSync(join(dir, ".env"), "STORE_ID=Store\n");
+
+    const status = await browserRow("data-testid", { FRONTEND_TEST_ID_ATTRIBUTE: "" }, { configuration: "acme" });
+
+    expect(status).toBe(
+      "ok: opened http://frontend.test through the browser server; test ids: data-testid (not written; set FRONTEND_TEST_ID_ATTRIBUTE to data-testid in configurations/acme.json)",
+    );
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe("STORE_ID=Store\n");
   });
 
   test("adds the attribute to a .env that has no line for it", async () => {

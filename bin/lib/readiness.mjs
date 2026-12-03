@@ -33,6 +33,7 @@ const SIGN_IN_REFUSED = new Set([400, 401]);
 const DETAIL_LIMIT = 200;
 const MASK = "***";
 const PASSWORD_LOOKING = /\b(\w*(?:password|passwd|secret)\w*\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/gi;
+const SECRET_NAME = /PASSWORD|SECRET|_KEY$/;
 const STACK_LINE = /^at\s/;
 const TELLING_LINE = /error|cannot|failed|missing|not /i;
 const BABEL_MISSING =
@@ -90,6 +91,7 @@ export function request(url, options) {
 }
 
 export async function checkReachable(url, options) {
+  const where = options.fileOf?.("BACKEND_BASE_URL") ?? ".env";
   const send = options.request ?? request;
   const started = Date.now();
   const waitMs = options.waitMs ?? DEFAULT_WAIT_MS;
@@ -109,21 +111,21 @@ export async function checkReachable(url, options) {
       if (code === HOST_MISMATCH) {
         return {
           ok: false,
-          detail: `the certificate of ${url} does not match its host (${code}); use in .env the host name the certificate is issued for.`,
+          detail: `the certificate of ${url} does not match its host (${code}); use in ${where} the host name the certificate is issued for.`,
           certificate: false,
         };
       }
       if (CERTIFICATE_CODES.has(code)) {
         return {
           ok: false,
-          detail: `the certificate of ${url} is not trusted (${code}); set VERIFY_SSL=false in .env if the stand uses a self-signed certificate.`,
+          detail: `the certificate of ${url} is not trusted (${code}); set VERIFY_SSL=false in ${where} if the stand uses a self-signed certificate.`,
           certificate: true,
         };
       }
       if (code === UNKNOWN_HOST) {
         return {
           ok: false,
-          detail: `the host of ${url} is not known (${code}); fix the URL in .env.`,
+          detail: `the host of ${url} is not known (${code}); fix the URL in ${where}.`,
           certificate: false,
         };
       }
@@ -140,7 +142,7 @@ export async function checkReachable(url, options) {
   const seconds = Math.round((Date.now() - started) / 1000);
   return {
     ok: false,
-    detail: `${url} ${last} after ${attempts} attempts in ${seconds} s; start the stand or fix the URL in .env.`,
+    detail: `${url} ${last} after ${attempts} attempts in ${seconds} s; start the stand or fix the URL in ${where}.`,
     certificate: false,
   };
 }
@@ -158,7 +160,15 @@ function accessToken(body) {
   }
 }
 
-function tokenOutcome(answer, username) {
+function credentialsHint(fileOf) {
+  const usernameFile = fileOf("ADMIN_USERNAME");
+  const passwordFile = fileOf("ADMIN_PASSWORD");
+  return usernameFile === passwordFile
+    ? `ADMIN_USERNAME and ADMIN_PASSWORD in ${usernameFile}`
+    : `ADMIN_USERNAME in ${usernameFile} and ADMIN_PASSWORD in ${passwordFile}`;
+}
+
+function tokenOutcome(answer, username, fileOf) {
   if (answer.status >= 200 && answer.status < 300) {
     return accessToken(answer.body)
       ? { ok: true, detail: `${username} gets a token` }
@@ -171,16 +181,17 @@ function tokenOutcome(answer, username) {
   if (SIGN_IN_REFUSED.has(answer.status)) {
     return {
       ok: false,
-      detail: `the token request as ${username} answered ${answer.status}; check ADMIN_USERNAME and ADMIN_PASSWORD in .env.`,
+      detail: `the token request as ${username} answered ${answer.status}; check ${credentialsHint(fileOf)}.`,
     };
   }
   return {
     ok: false,
-    detail: `the platform has no /connect/token at BACKEND_BASE_URL (it answered ${answer.status}); check BACKEND_BASE_URL in .env.`,
+    detail: `the platform has no /connect/token at BACKEND_BASE_URL (it answered ${answer.status}); check BACKEND_BASE_URL in ${fileOf("BACKEND_BASE_URL")}.`,
   };
 }
 
 export async function checkAdminToken(backend, credentials, options) {
+  const fileOf = options.fileOf ?? (() => ".env");
   const send = options.request ?? request;
   const url = `${backend.replace(/\/+$/, "")}/connect/token`;
   const body = new URLSearchParams({
@@ -197,11 +208,11 @@ export async function checkAdminToken(backend, credentials, options) {
       verifySsl: options.verifySsl,
       timeoutMs: TOKEN_TIMEOUT_MS,
     });
-    outcome = tokenOutcome(answer, credentials.username);
+    outcome = tokenOutcome(answer, credentials.username, fileOf);
   } catch (error) {
     outcome = {
       ok: false,
-      detail: `the token request did not answer (${error?.code ?? "no answer"}); check BACKEND_BASE_URL in .env.`,
+      detail: `the token request did not answer (${error?.code ?? "no answer"}); check BACKEND_BASE_URL in ${fileOf("BACKEND_BASE_URL")}.`,
     };
   }
   return outcome;
@@ -373,8 +384,14 @@ export function secretValues(context) {
     .filter((value) => typeof value === "string" && value !== "");
 }
 
-function envFileName(suiteDir) {
-  return suiteDir === "." ? ".env" : `${suiteDir}/.env`;
+function variableFile(context, key) {
+  const prefix = context.suiteDir === "." ? "" : `${context.suiteDir}/`;
+  if (context.configuration === undefined) {
+    return `${prefix}.env`;
+  }
+  return SECRET_NAME.test(key)
+    ? `${prefix}.env.${context.configuration}`
+    : `${prefix}configurations/${context.configuration}.json`;
 }
 
 function row(check, status, detail) {
@@ -396,12 +413,15 @@ function testIdNote(context, detected) {
   if (held !== "") {
     return `test ids: the frontend uses ${detected}; ${TEST_ID_NAME} is ${held}`;
   }
+  if (context.configuration !== undefined) {
+    return `test ids: ${detected} (not written; set ${TEST_ID_NAME} to ${detected} in ${variableFile(context, TEST_ID_NAME)})`;
+  }
   const envPath = join(context.projectDir, context.suiteDir, ".env");
   try {
     const text = existsSync(envPath) ? readFileSync(envPath, "utf8") : "";
     writeFileSync(envPath, fillEnvText(text, { [TEST_ID_NAME]: detected }));
   } catch {
-    return `test ids: ${detected} (not written; set ${TEST_ID_NAME}=${detected} in ${envFileName(context.suiteDir)})`;
+    return `test ids: ${detected} (not written; set ${TEST_ID_NAME}=${detected} in ${variableFile(context, TEST_ID_NAME)})`;
   }
   return `test ids: ${detected} (written to .env)`;
 }
@@ -435,12 +455,13 @@ function originOf(url) {
 async function reachRow(check, key, context, verdict) {
   const url = context.vars[key];
   if (blank(url)) {
-    return row(check, "fail", `${key} is empty; set it in ${envFileName(context.suiteDir)}.`);
+    return row(check, "fail", `${key} is empty; set it in ${variableFile(context, key)}.`);
   }
   progressOf(context)(`checking the ${check} (${url})...`);
   const reach = () =>
     checkReachable(url, {
       verifySsl: verdict.verifySsl,
+      fileOf: (name) => variableFile(context, name),
       attempts: context.attempts ?? DEFAULT_ATTEMPTS,
       delayMs: context.delayMs ?? DEFAULT_DELAY_MS,
       onWait: () => progressOf(context)(`waiting for ${originOf(url)} to answer...`),
@@ -452,13 +473,18 @@ async function reachRow(check, key, context, verdict) {
     result.certificate &&
     check === "backend" &&
     context.vars["VERIFY_SSL"] !== "false" &&
+    context.configuration === undefined &&
     context.prompter !== undefined &&
     (await confirmed(context.prompter, CERTIFICATE_QUESTION))
   ) {
     try {
       trustBackend(context, verdict);
     } catch {
-      return row(check, "fail", `VERIFY_SSL=false could not be written; set it in ${envFileName(context.suiteDir)}.`);
+      return row(
+        check,
+        "fail",
+        `VERIFY_SSL=false could not be written; set it in ${variableFile(context, "VERIFY_SSL")}.`,
+      );
     }
     result = await reach();
   }
@@ -504,7 +530,7 @@ function suiteReason(context, rows) {
   }
   for (const name of ["ADMIN_USERNAME", "ADMIN_PASSWORD"]) {
     if (blank(context.vars[name])) {
-      return `${name} is empty; set it in ${envFileName(context.suiteDir)}`;
+      return `${name} is empty; set it in ${variableFile(context, name)}`;
     }
   }
   return undefined;
@@ -529,20 +555,24 @@ export async function runReadiness(context) {
     rows.administrator = row(
       "administrator",
       "skipped",
-      `ADMIN_USERNAME is empty; set it in ${envFileName(context.suiteDir)}`,
+      `ADMIN_USERNAME is empty; set it in ${variableFile(context, "ADMIN_USERNAME")}`,
     );
   } else if (blank(context.vars["ADMIN_PASSWORD"])) {
     rows.administrator = row(
       "administrator",
       "skipped",
-      `ADMIN_PASSWORD is empty; set it in ${envFileName(context.suiteDir)}`,
+      `ADMIN_PASSWORD is empty; set it in ${variableFile(context, "ADMIN_PASSWORD")}`,
     );
   } else {
     progressOf(context)(`checking the administrator (${context.vars["ADMIN_USERNAME"]} signs in)...`);
     const token = await checkAdminToken(
       context.vars["BACKEND_BASE_URL"] ?? "",
       { username: context.vars["ADMIN_USERNAME"] ?? "", password: context.vars["ADMIN_PASSWORD"] ?? "" },
-      { verifySsl: verdict.verifySsl, ...(context.request === undefined ? {} : { request: context.request }) },
+      {
+        verifySsl: verdict.verifySsl,
+        fileOf: (name) => variableFile(context, name),
+        ...(context.request === undefined ? {} : { request: context.request }),
+      },
     );
     rows.administrator = row("administrator", token.ok ? "ok" : "fail", token.detail);
   }

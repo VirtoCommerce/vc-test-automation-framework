@@ -1,21 +1,13 @@
 import type { output } from "zod";
 
-import { existsSync } from "node:fs";
-
 import {
   envSchema,
   nonBlankString,
   originUrl,
-  parseEnv,
+  parseConfiguration,
   secretString,
 } from "@virtocommerce/test-automation-framework/core";
 import { enum as oneOf } from "zod";
-
-const ENV_FILE = new URL(".env", import.meta.url);
-
-if (existsSync(ENV_FILE)) {
-  process.loadEnvFile(ENV_FILE);
-}
 
 /** The environment variables of the Virto Commerce test suite. */
 export const suiteEnvSchema = envSchema.extend({
@@ -29,6 +21,8 @@ export const suiteEnvSchema = envSchema.extend({
   SEED_ONLY: nonBlankString.optional(),
   /** The path of the page builder app on the platform. */
   PAGE_BUILDER_PATH: nonBlankString.regex(/^\/.*\/$/, "must start and end with /").default("/apps/page-builder-shell/"),
+  /** The attribute that `getByTestId` reads in the frontend. The default is `data-test-id`. */
+  FRONTEND_TEST_ID_ATTRIBUTE: nonBlankString.default("data-test-id"),
   /** The quantity control that the frontend is configured with. */
   QUANTITY_CONTROL: oneOf(["stepper", "button"]).default("stepper"),
   /** The style of the range filters that the frontend is configured with. */
@@ -40,5 +34,8 @@ export const suiteEnvSchema = envSchema.extend({
 /** The parsed environment variables of the Virto Commerce test suite. */
 export type SuiteEnv = output<typeof suiteEnvSchema>;
 
-/** The parsed environment variables of the Virto Commerce test suite. */
-export const env = parseEnv(suiteEnvSchema);
+/**
+ * The parsed environment variables of the Virto Commerce test suite: `.env`, or `configurations/<name>.json` and
+ * `.env.<name>` of the configuration that `CONFIGURATION` names.
+ */
+export const env = parseConfiguration(suiteEnvSchema, new URL(".", import.meta.url));

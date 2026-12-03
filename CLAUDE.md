@@ -28,8 +28,10 @@ npm run report:vc                    # Allure report of the last run
 Every suite project depends on `seed`, so a run seeds first. The seed turns the scheduled platform indexing off:
 start indexing by hand after seeding (CI has a step for it).
 
-The suite's settings come from `virtocommerce/.env`, validated by `virtocommerce/env.ts` on top of the framework's
-schema in `src/core/env.ts`. A shell variable wins over `.env`, e.g. `VERIFY_SSL=false npm run test:vc --
+The suite's settings come from `virtocommerce/.env`, read by `parseConfiguration` in `virtocommerce/env.ts` and
+validated on top of the framework's schema in `src/core/env.ts`. A suite with several configurations keeps each in
+`configurations/<name>.json` with its secrets in `.env.<name>`, picked with `CONFIGURATION=<name>`
+(`docs/concepts/environment.md`). A shell variable wins over `.env`, e.g. `VERIFY_SSL=false npm run test:vc --
 --project=e2e-frontend` for a self-signed local frontend. Never read, edit or print `.env`; the one exception is
 `node .claude/checks/stand.mts`, which prints only the stand's origins.
 

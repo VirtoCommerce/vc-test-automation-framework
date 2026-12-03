@@ -1,14 +1,57 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { parseArgs } from "node:util";
+import { parseArgs, parseEnv } from "node:util";
 
 const SWAGGER_PATH = "/docs/PlatformUI/swagger.json";
 const REQUEST_TIMEOUT_MS = 10_000;
+const SUITE_DIR = new URL("../", import.meta.url);
+const ENV_FILE = ".env";
+const SELECTOR = "CONFIGURATION";
 
-const ENV_FILE = new URL("../.env", import.meta.url);
+type Variables = Record<string, string | undefined>;
 
-if (existsSync(ENV_FILE)) {
-  process.loadEnvFile(ENV_FILE);
+function readEnvFile(name: string): Variables {
+  const file = new URL(name, SUITE_DIR);
+  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
+}
+
+function readConfigurationFile(name: string): Variables {
+  const file = new URL(`configurations/${name}.json`, SUITE_DIR);
+  if (!existsSync(file)) {
+    process.stderr.write(`${SELECTOR} is "${name}", but configurations/${name}.json does not exist.\n`);
+    process.exit(1);
+  }
+  const json: unknown = JSON.parse(readFileSync(file, "utf8"));
+  return typeof json === "object" && json !== null
+    ? Object.fromEntries(
+        Object.entries(json).map(([key, value]) => [
+          key,
+          typeof value === "object" && value !== null ? JSON.stringify(value) : String(value),
+        ]),
+      )
+    : {};
+}
+
+function secretsOf(name: string, dotEnv: Variables): Variables {
+  const ownFile = `${ENV_FILE}.${name}`;
+  if (existsSync(new URL(ownFile, SUITE_DIR))) {
+    return readEnvFile(ownFile);
+  }
+  return dotEnv[SELECTOR] === name ? dotEnv : {};
+}
+
+const dotEnv = readEnvFile(ENV_FILE);
+const configuration = process.env[SELECTOR] || dotEnv[SELECTOR] || undefined;
+const source = configuration === undefined ? ENV_FILE : `configurations/${configuration}.json`;
+const variables =
+  configuration === undefined
+    ? dotEnv
+    : { ...readConfigurationFile(configuration), ...secretsOf(configuration, dotEnv) };
+
+for (const [name, value] of Object.entries(variables)) {
+  if (value !== undefined && !process.env[name]) {
+    process.env[name] = value;
+  }
 }
 
 if (process.env["VERIFY_SSL"] === "false") {
@@ -53,7 +96,7 @@ const delayMs = nonNegativeInteger(values["delay-ms"], "delay-ms");
 const base = process.env["BACKEND_BASE_URL"];
 
 if (!base) {
-  process.stderr.write("BACKEND_BASE_URL is not set. Set it in .env, then run npm run codegen again.\n");
+  process.stderr.write(`BACKEND_BASE_URL is not set. Set it in ${source}, then run npm run codegen again.\n`);
   process.exit(1);
 }
 
@@ -61,7 +104,7 @@ const parsed = URL.parse(base);
 
 if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) {
   process.stderr.write(
-    `BACKEND_BASE_URL "${base}" is not a valid http or https URL. Fix it in .env, then run npm run codegen again.
+    `BACKEND_BASE_URL "${base}" is not a valid http or https URL. Fix it in ${source}, then run npm run codegen again.
 `,
   );
   process.exit(1);

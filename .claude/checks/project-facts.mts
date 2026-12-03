@@ -1,9 +1,10 @@
 import type { BabelParser } from "./facts-consistency.mts";
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseEnv } from "node:util";
 
 import { crossCheck, placeholderProblems, readSuiteWorld } from "./facts-consistency.mts";
 
@@ -621,9 +622,68 @@ export async function importSuiteDependency<T>(specifier: string, projectDir: st
   }
 }
 
+const CONFIGURATION_NAME = /^[a-z][a-z0-9_]*$/;
+const CONFIGURATION = "CONFIGURATION";
+const CONFIGURATIONS_DIR = "configurations";
+
+function suiteFile(suiteDir: string, file: string): string {
+  return suiteDir === ROOT_SUITE_DIR ? file : `${suiteDir}/${file}`;
+}
+
+function nonEmpty(value: string | undefined): string | undefined {
+  return value === undefined || value === "" ? undefined : value;
+}
+
+function hasConfigurations(projectDir: string, suiteDir: string): boolean {
+  const dir = join(projectDir, suiteFile(suiteDir, CONFIGURATIONS_DIR));
+  return existsSync(dir) && readdirSync(dir).some((file) => file.endsWith(".json"));
+}
+
 /** The suite's `.env` file, relative to the repository root: `<suiteDir>/.env`, or `.env` for a suite at the root. */
 export function suiteEnvPath(suiteDir: string): string {
-  return suiteDir === ROOT_SUITE_DIR ? ENV_FILE : `${suiteDir}/${ENV_FILE}`;
+  return suiteFile(suiteDir, ENV_FILE);
+}
+
+/** The files that hold the variables of a run, relative to the repository root. */
+export type SuiteVariableFiles = {
+  /** `<suiteDir>/configurations/<name>.json`, or `undefined` in a suite that keeps everything in `.env`. */
+  configurationPath: string | undefined;
+  /** The `.env` file that holds the secrets, or `undefined` when the configuration has none. */
+  secretsPath: string | undefined;
+};
+
+/**
+ * The files of a run, found as the suite's `parseConfiguration` finds them: the configuration is the shell's
+ * `CONFIGURATION`, else the one the suite's `.env` names. Without one, `.env` alone. With one, its configuration file
+ * and its secrets file, `.env.<name>` when that exists, else `.env` when that names it.
+ *
+ * @throws Error when the suite has configurations and none is named, or the name is not lower-case letters, digits
+ * and `_`, starting with a letter.
+ */
+export function suiteVariableFiles(
+  projectDir: string,
+  suiteDir: string,
+  shell: Readonly<Record<string, string | undefined>>,
+): SuiteVariableFiles {
+  const envPath = suiteEnvPath(suiteDir);
+  const envFile = join(projectDir, envPath);
+  const named = existsSync(envFile) ? nonEmpty(parseEnv(readFileSync(envFile, "utf8"))[CONFIGURATION]) : undefined;
+  const name = nonEmpty(shell[CONFIGURATION]) ?? named;
+  if (name === undefined) {
+    if (hasConfigurations(projectDir, suiteDir)) {
+      throw new Error("the suite has configurations: name one with CONFIGURATION");
+    }
+    return { configurationPath: undefined, secretsPath: envPath };
+  }
+  if (!CONFIGURATION_NAME.test(name)) {
+    throw new Error(`CONFIGURATION "${name}" must be lower-case letters, digits and _, starting with a letter`);
+  }
+  const configurationPath = suiteFile(suiteDir, `${CONFIGURATIONS_DIR}/${name}.json`);
+  const ownPath = suiteFile(suiteDir, `${ENV_FILE}.${name}`);
+  if (existsSync(join(projectDir, ownPath))) {
+    return { configurationPath, secretsPath: ownPath };
+  }
+  return { configurationPath, secretsPath: named === name ? envPath : undefined };
 }
 
 /**

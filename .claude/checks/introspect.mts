@@ -48,8 +48,19 @@ function fieldCount(type: GraphQLObjectType | null | undefined): number {
  */
 export async function schemaText(answer: unknown): Promise<{ text: string; summary: string }> {
   const data = isRecord(answer) ? answer["data"] : undefined;
-  if (!isRecord(data) || !isRecord(data["__schema"])) {
+  const introspected = isRecord(data) ? data["__schema"] : undefined;
+  if (!isRecord(introspected)) {
     throw problem(`${GRAPHQL_PATH} answered no schema (introspection may be switched off or need a sign-in)`);
+  }
+  const types = Array.isArray(introspected["types"]) ? introspected["types"] : [];
+  if (types.length === 0) {
+    const queryType = isRecord(introspected["queryType"]) ? String(introspected["queryType"]["name"]) : undefined;
+    const named = queryType === undefined ? "" : `, though it names the query type ${queryType}`;
+    throw problem(
+      `${GRAPHQL_PATH} answered an empty schema (no types${named}): the platform serves no xAPI operations. Look at the ` +
+        "platform's installed modules (GET /api/platform/modules as the admin) for VirtoCommerce.Xapi and the modules " +
+        "that add operations to it; without them the stand has no GraphQL API, and the REST schema is the one to read",
+    );
   }
   let graphql: typeof import("graphql");
   try {
@@ -57,11 +68,17 @@ export async function schemaText(answer: unknown): Promise<{ text: string; summa
   } catch {
     throw problem("the graphql package is not installed: install it, or generate the schema with the suite's codegen");
   }
-  const schema = graphql.buildClientSchema(data as unknown as IntrospectionQuery);
-  const types = Object.keys(schema.getTypeMap()).filter((name) => !name.startsWith("__")).length;
+  let schema: import("graphql").GraphQLSchema;
+  try {
+    schema = graphql.buildClientSchema(data as unknown as IntrospectionQuery);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw problem(`${GRAPHQL_PATH} answered a schema with ${types.length} types that cannot be built: ${reason}`);
+  }
+  const typeCount = Object.keys(schema.getTypeMap()).filter((name) => !name.startsWith("__")).length;
   return {
     text: graphql.printSchema(schema),
-    summary: `${types} types, ${fieldCount(schema.getQueryType())} queries, ${fieldCount(schema.getMutationType())} mutations`,
+    summary: `${typeCount} types, ${fieldCount(schema.getQueryType())} queries, ${fieldCount(schema.getMutationType())} mutations`,
   };
 }
 

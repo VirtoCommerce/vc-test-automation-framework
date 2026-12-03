@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { operationLines, typeLines } from "../../../.claude/checks/introspect.mts";
+import { operationLines, schemaText, typeLines } from "../../../.claude/checks/introspect.mts";
 
 const DOCUMENT = {
   paths: {
@@ -63,5 +63,25 @@ test.describe("introspect REST lines", () => {
 
   test("a document without schemas has no type lines", () => {
     expect(typeLines({ paths: {} })).toEqual([]);
+  });
+});
+
+test.describe("introspect GraphQL schema", () => {
+  test("says the schema is empty, and where to look, when the endpoint answers no types", async () => {
+    const empty = {
+      data: {
+        __schema: {
+          queryType: { name: "Query" },
+          mutationType: null,
+          subscriptionType: null,
+          types: [],
+          directives: [],
+        },
+      },
+    };
+
+    await expect(schemaText(empty)).rejects.toThrow(
+      "introspect: /graphql answered an empty schema (no types, though it names the query type Query)",
+    );
   });
 });

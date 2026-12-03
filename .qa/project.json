@@ -36,6 +36,11 @@
       "kind": "requirement",
       "requires": "the platform modules, and their versions, the test needs; the test is skipped, naming the module, where one is missing or outside its versions",
       "set": "test.use({ modules: { pickup: MODULES.pickup } })"
+    },
+    "frontendVersion": {
+      "kind": "requirement",
+      "requires": "the frontend feature, and its versions, the test needs; the test is skipped, naming the feature, where the frontend is outside its versions or serves no version",
+      "set": "test.use({ frontendVersion: FRONTEND.organizationSwitcher })"
     }
   },
   "tracker": {

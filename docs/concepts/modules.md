@@ -53,6 +53,34 @@ export function readFromSetup(saved: string): InstalledModules {
 }
 ```
 
+## Frontend versions
+
+A `FrontendRequirement` names a frontend feature, as the skip reason shows it, and the range of frontend versions that
+have it, with `minVersion` and `beforeVersion` as for a module. Versions are compared by major, minor and patch only,
+so an edge build such as `2.64.0-alpha.3` counts as the release `2.64.0` that it leads to. The `frontendVersion`
+option of the [fixtures](fixtures.md#required-frontend-version) applies it to tests.
+
+- `readFrontendVersion` reads the version from the `<meta name="version">` tag of a frontend's page, or returns
+  `undefined` when the page has none.
+- `unmetFrontendReason` returns why a version does not meet a requirement; a missing version counts as older than
+  any `minVersion`.
+- `unmetVersionReason` is the comparison that both kinds of requirement share, for a test suite's own versioned
+  things.
+
+<!-- example: ../examples/frontend-version.ts -->
+```ts
+import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
+import type { FrontendRequirement } from "@virtocommerce/test-automation-framework/modules";
+
+import { readFrontendVersion, unmetFrontendReason } from "@virtocommerce/test-automation-framework/modules";
+
+const ORGANIZATION_SWITCHER: FrontendRequirement = { feature: "organization switcher", minVersion: "2.63.0" };
+
+export async function switcherSkipReason(frontend: HttpClient): Promise<string | undefined> {
+  return unmetFrontendReason(await readFrontendVersion(frontend), ORGANIZATION_SWITCHER);
+}
+```
+
 ## Versions
 
 `compareModuleVersions` compares versions such as `3.1034.0`. The parts are compared as numbers, so `3.1034.0` is newer

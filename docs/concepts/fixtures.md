@@ -61,14 +61,15 @@ argument, `defaultFixtures(env, { frontendSignIn })`, and `frontendSessions` use
 
 A worker creates these once and shares them between its tests:
 
-| Fixture            | Is                                                                               |
-| ------------------ | -------------------------------------------------------------------------------- |
-| `env`              | The environment variables of the test suite                                      |
-| `workerHttp`       | A client of the platform without authentication, for the work of the worker      |
-| `tokens`           | The `TokenManager` of the worker. It signs users out when the worker ends        |
-| `workerAdmin`      | A client signed in as the administrator, for data that the tests of a file share |
-| `frontendSessions` | The `BrowserSessions` of the frontends, with the `frontendSignIn` strategy       |
-| `platformSessions` | The `BrowserSessions` of the platform's admin UI, with `platformAdminSignIn`     |
+| Fixture             | Is                                                                               |
+| ------------------- | -------------------------------------------------------------------------------- |
+| `env`               | The environment variables of the test suite                                      |
+| `workerHttp`        | A client of the platform without authentication, for the work of the worker      |
+| `tokens`            | The `TokenManager` of the worker. It signs users out when the worker ends        |
+| `workerAdmin`       | A client signed in as the administrator, for data that the tests of a file share |
+| `frontendSessions`  | The `BrowserSessions` of the frontends, with the `frontendSignIn` strategy       |
+| `platformSessions`  | The `BrowserSessions` of the platform's admin UI, with `platformAdminSignIn`     |
+| `frontendVersionOf` | Returns the version of the frontend under test, read once for the worker         |
 
 Both sessions are signed out when the worker ends.
 
@@ -77,14 +78,16 @@ points them all elsewhere.
 
 ## Test fixtures
 
-| Fixture        | Is                                                                                      |
-| -------------- | --------------------------------------------------------------------------------------- |
-| `apiContext`   | The request context of the test, disposed of after it                                   |
-| `http`         | A client of the platform without authentication                                         |
-| `signIn`       | Returns a client signed in as a user. The token is kept for the worker                  |
-| `graphql`      | A GraphQL client of the platform without authentication                                 |
-| `modules`      | The modules that the tests need, an option set with `test.use`                          |
-| `checkModules` | Runs for every test and skips it when its `modules` do not qualify; tests do not use it |
+| Fixture                | Is                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| `apiContext`           | The request context of the test, disposed of after it                                   |
+| `http`                 | A client of the platform without authentication                                         |
+| `signIn`               | Returns a client signed in as a user. The token is kept for the worker                  |
+| `graphql`              | A GraphQL client of the platform without authentication                                 |
+| `modules`              | The modules that the tests need, an option set with `test.use`                          |
+| `checkModules`         | Runs for every test and skips it when its `modules` do not qualify; tests do not use it |
+| `frontendVersion`      | The frontend feature that the tests need, an option set with `test.use`                 |
+| `checkFrontendVersion` | Runs for every test and skips it when the frontend does not meet its `frontendVersion`  |
 
 Users sign in once for each worker. Each test has its own request context, so cookies of one test never reach another.
 
@@ -100,6 +103,18 @@ constants that the dataset manifest uses, so a collection that the seed skips an
 the same reason.
 
 An inner `test.use` replaces the requirements of the outer one. To keep them, spread them: `{ ...OUTER, QUOTES }`.
+
+## Required frontend version
+
+A test of a frontend feature that only newer frontends have sets `frontendVersion` to a `FrontendRequirement`, such as
+`test.use({ frontendVersion: FRONTEND.organizationSwitcher })`. The test is skipped where the frontend is outside the
+feature's range of versions, and the reason names the feature, such as
+`frontend 2.62.0 is older than 2.63.0 (organization switcher)`.
+
+The version is `FRONTEND_VERSION` when it is set, else the one that the page of `FRONTEND_BASE_URL` serves in its
+`<meta name="version">` tag, read once for each worker and only for a test that names a requirement. A frontend that
+serves no version, as before vc-frontend 2.63.0, counts as older than any `minVersion`. The worker fixture
+`frontendVersionOf` returns the same version to a test suite's own code. See [Modules](modules.md#frontend-versions).
 
 ## Browser sessions
 

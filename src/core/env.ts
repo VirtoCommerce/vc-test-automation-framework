@@ -34,6 +34,16 @@ export const envSchema = object({
   STAND_MODE: nonBlankString.optional(),
   /** The origin of the Virto Commerce platform, such as `https://platform.example.com`. */
   BACKEND_BASE_URL: originUrl,
+  /**
+   * The origin of the frontend under test, such as `https://frontend.example.com`. Optional here, because a suite
+   * that tests only the platform has none; a suite with a frontend redefines it as required.
+   */
+  FRONTEND_BASE_URL: originUrl.optional(),
+  /**
+   * The version that the `frontendVersion` requirements compare instead of the one that the page of the frontend
+   * serves, such as for a frontend built without the version tag.
+   */
+  FRONTEND_VERSION: nonBlankString.optional(),
   /** The user name of the platform administrator account that the tests sign in with. */
   ADMIN_USERNAME: nonBlankString,
   /** The password of the platform administrator account. */

@@ -10,6 +10,8 @@ Commerce-based solution needs, and each test suite extends them with its own.
 | Variable                | Required | Default | Meaning                                                                                                                |
 | ----------------------- | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `BACKEND_BASE_URL`      | Yes      |         | The origin of the platform, such as `https://platform.example.com`                                                     |
+| `FRONTEND_BASE_URL`     | No       |         | The origin of the frontend under test; a suite with a frontend redefines it as required                                |
+| `FRONTEND_VERSION`      | No       |         | The version that [`frontendVersion`](fixtures.md#required-frontend-version) compares instead of the served one         |
 | `ADMIN_USERNAME`        | Yes      |         | The user name of the platform administrator account                                                                    |
 | `ADMIN_PASSWORD`        | Yes      |         | The password of the administrator account, parsed as a `Secret`                                                        |
 | `VERIFY_SSL`            | No       | `true`  | Whether to verify the TLS certificates of the platform and the frontends                                               |

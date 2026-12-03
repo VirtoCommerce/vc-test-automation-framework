@@ -4,7 +4,7 @@ import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 import { customerOf } from "@arrange";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
-import { MODULES } from "@modules";
+import { FRONTEND, MODULES } from "@modules";
 import { requireFields } from "@support/require-fields.ts";
 import { uniqueId } from "@support/unique-id.ts";
 
@@ -13,7 +13,7 @@ const SEARCH_THRESHOLD = 10;
 const DASHBOARD_PATH = /\/account\/dashboard/;
 
 test.describe("organizations menu (customer of their own)", () => {
-  test.use({ user: STORE_ADMINISTRATOR, shopperAs: "customer" });
+  test.use({ user: STORE_ADMINISTRATOR, shopperAs: "customer", frontendVersion: FRONTEND.organizationSwitcher });
 
   test("switch the active organization", async ({ api, frontend, shopper, arrange }) => {
     const account = customerOf(shopper);
@@ -42,7 +42,11 @@ test.describe("organizations menu (customer of their own)", () => {
 });
 
 test.describe("organizations menu search (customer of their own)", () => {
-  test.use({ shopperAs: "customer", modules: { xProfile: MODULES.xProfile } });
+  test.use({
+    shopperAs: "customer",
+    modules: { xProfile: MODULES.xProfile },
+    frontendVersion: FRONTEND.organizationSwitcher,
+  });
 
   test("search organizations by part of their name", async ({ frontend, shopper, arrange }) => {
     const account = customerOf(shopper);
@@ -95,7 +99,11 @@ test.describe("organizations menu search (customer of their own)", () => {
 });
 
 test.describe("organizations menu with locked memberships (anonymous, then signing in)", () => {
-  test.use({ user: STORE_ADMINISTRATOR, modules: { xProfile: MODULES.xProfile } });
+  test.use({
+    user: STORE_ADMINISTRATOR,
+    modules: { xProfile: MODULES.xProfile },
+    frontendVersion: FRONTEND.organizationSwitcher,
+  });
 
   test("a locked organization stays listed but cannot be selected", async ({ api, frontend, page, arrange }) => {
     const customer = await test.step("arrange: a customer of their own", () => arrange.customers.customer());

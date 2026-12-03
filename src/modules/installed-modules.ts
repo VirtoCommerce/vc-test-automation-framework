@@ -93,16 +93,10 @@ export class InstalledModules {
       return `${id} is not installed`;
     }
     try {
-      if (minVersion !== undefined && compareModuleVersions(version, minVersion) < 0) {
-        return `${id} ${version} is older than ${minVersion}`;
-      }
-      if (beforeVersion !== undefined && compareModuleVersions(version, beforeVersion) >= 0) {
-        return `${id} ${version} is not older than ${beforeVersion}`;
-      }
+      return unmetVersionReason(id, version, { minVersion, beforeVersion });
     } catch (error) {
       throw new Error(`${id}: ${errorMessage(error)}`, { cause: error });
     }
-    return undefined;
   }
 
   /**
@@ -156,6 +150,30 @@ export function compareModuleVersions(left: string, right: string): number {
     return leftSuffix === undefined ? 1 : -1;
   }
   return leftSuffix.localeCompare(rightSuffix, "en", { numeric: true });
+}
+
+/**
+ * Returns why a version is outside a range of versions, compared with {@link compareModuleVersions}.
+ *
+ * @param subject - What has the version, as the reason names it, such as `VirtoCommerce.Quote` or `frontend`.
+ * @param version - The version to check.
+ * @param range - The oldest version that is in the range, inclusive, and the first that is not, exclusive.
+ * @returns The reason, such as `frontend 2.62.0 is older than 2.63.0`, or `undefined` when the version is in the
+ * range.
+ * @throws {Error} A version is not in the form `major[.minor[.patch]][-suffix][+metadata]`.
+ */
+export function unmetVersionReason(
+  subject: string,
+  version: string,
+  range: Pick<ModuleRequirement, "minVersion" | "beforeVersion">,
+): string | undefined {
+  if (range.minVersion !== undefined && compareModuleVersions(version, range.minVersion) < 0) {
+    return `${subject} ${version} is older than ${range.minVersion}`;
+  }
+  if (range.beforeVersion !== undefined && compareModuleVersions(version, range.beforeVersion) >= 0) {
+    return `${subject} ${version} is not older than ${range.beforeVersion}`;
+  }
+  return undefined;
 }
 
 function parseVersion(version: string): readonly [readonly number[], string | undefined] {

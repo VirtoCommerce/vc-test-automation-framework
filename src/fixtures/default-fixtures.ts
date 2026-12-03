@@ -9,12 +9,12 @@ import type {
 } from "@playwright/test";
 import type { Credentials, SignInStrategy } from "@/auth";
 import type { Env } from "@/core";
-import type { ModuleRequirement } from "@/modules";
+import type { FrontendRequirement, ModuleRequirement } from "@/modules";
 
 import { BrowserSessions, oauthLocalStorage, platformAdminSignIn, TokenClient, TokenManager } from "@/auth";
 import { GraphqlClient } from "@/graphql";
 import { HttpClient } from "@/http";
-import { InstalledModules } from "@/modules";
+import { InstalledModules, readFrontendVersion, unmetFrontendReason } from "@/modules";
 
 /** The fixtures that one worker shares between its tests. */
 export interface DefaultWorkerFixtures<TEnv extends Env> {
@@ -45,6 +45,11 @@ export interface DefaultWorkerFixtures<TEnv extends Env> {
   readonly frontendSessions: BrowserSessions;
   /** Builds the storage states that start a browser signed in to the admin UI of the platform. */
   readonly platformSessions: BrowserSessions;
+  /**
+   * Returns the version of the frontend under test: `FRONTEND_VERSION`, else the one that its page serves, read once
+   * for the worker. `undefined` when the page serves none.
+   */
+  readonly frontendVersionOf: () => Promise<string | undefined>;
 }
 
 /** The fixtures of one test. */
@@ -67,6 +72,16 @@ export interface DefaultFixtures {
    * test names requirements; tests do not use it.
    */
   readonly checkModules: undefined;
+  /**
+   * The frontend feature that the tests need, set with `test.use`, such as `FRONTEND.organizationSwitcher`. A test
+   * whose frontend is outside the feature's range of versions, or serves no version, is skipped, with the reason.
+   */
+  readonly frontendVersion: FrontendRequirement | undefined;
+  /**
+   * Skips a test whose frontend does not have the feature that it needs. It runs for every test, but reads the
+   * version of the frontend only when the test names a requirement; tests do not use it.
+   */
+  readonly checkFrontendVersion: undefined;
 }
 
 /** The options of {@link defaultFixtures}. */
@@ -98,6 +113,8 @@ export type DefaultFixtureDefinitions<TEnv extends Env> = Fixtures<
  *   test that first needs them.
  * - A test whose `modules` do not qualify is skipped, with the reason. A module version that cannot be
  *   compared fails the test. The modules are read, as the administrator, only for a test that names requirements.
+ * - A test whose `frontendVersion` the frontend does not meet is skipped, with the reason. The version is read from
+ *   the page of `FRONTEND_BASE_URL` once for each worker, and only for a test that names a requirement.
  * - Browser tests start signed in: the test suite applies a storage state of `frontendSessions` or `platformSessions`
  *   to `context`, so no sign-in page is needed.
  * - TypeScript cannot infer the fixture types from the definitions, so pass them to `extend`, as in the example.
@@ -167,6 +184,25 @@ export function defaultFixtures<TEnv extends Env>(
       { scope: "worker", box: true },
     ],
 
+    frontendVersionOf: [
+      async ({ playwright, env }, use) => {
+        const context = await playwright.request.newContext(contextOptions(env));
+        let read: Promise<string | undefined> | undefined;
+        await use(() => {
+          if (env.FRONTEND_VERSION !== undefined) {
+            return Promise.resolve(env.FRONTEND_VERSION);
+          }
+          if (env.FRONTEND_BASE_URL === undefined) {
+            return Promise.reject(new Error("A test needs a frontend version, but FRONTEND_BASE_URL is not set"));
+          }
+          read ??= readFrontendVersion(new HttpClient(context, env.FRONTEND_BASE_URL));
+          return read;
+        });
+        await context.dispose();
+      },
+      { scope: "worker", box: true },
+    ],
+
     apiContext: [
       async ({ playwright, env }, use) => {
         const context = await playwright.request.newContext(contextOptions(env));
@@ -191,6 +227,19 @@ export function defaultFixtures<TEnv extends Env>(
           const installed = await InstalledModules.read(await tokens.signIn(workerHttp, administratorOf(env)));
           const reasons = installed.unmetReasons(requirements);
           testInfo.skip(reasons.length > 0, reasons.join("; "));
+        }
+        await use(undefined);
+      },
+      { auto: true, box: true },
+    ],
+
+    frontendVersion: [undefined, { option: true }],
+
+    checkFrontendVersion: [
+      async ({ frontendVersion, frontendVersionOf }, use, testInfo) => {
+        if (frontendVersion !== undefined) {
+          const reason = unmetFrontendReason(await frontendVersionOf(), frontendVersion);
+          testInfo.skip(reason !== undefined, reason);
         }
         await use(undefined);
       },

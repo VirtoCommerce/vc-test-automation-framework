@@ -1,4 +1,4 @@
-import type { ModuleRequirement } from "@virtocommerce/test-automation-framework/modules";
+import type { FrontendRequirement, ModuleRequirement } from "@virtocommerce/test-automation-framework/modules";
 
 /**
  * The platform modules that the dataset and the tests of the Virto Commerce test suite depend on. The seed manifest and
@@ -45,6 +45,16 @@ export const MODULES = {
    */
   xProfile: { id: "VirtoCommerce.ProfileExperienceApiModule", minVersion: "3.1025.0" },
 } as const satisfies Readonly<Record<string, ModuleRequirement>>;
+
+/**
+ * The frontend features that tests of the Virto Commerce test suite depend on, with the vc-frontend version that
+ * released each. CI deploys the released frontend while the tests target edge, so a test of a feature that is still
+ * only on edge skips there instead of failing.
+ */
+export const FRONTEND = {
+  /** The organizations menu in the header: switching, searching and locked memberships (2.63.0, #2667, VCST-6237). */
+  organizationSwitcher: { feature: "organization switcher", minVersion: "2.63.0" },
+} as const satisfies Readonly<Record<string, FrontendRequirement>>;
 
 /**
  * Why the page builder tests are skipped: the page builder module is being replaced by the site builder module. Remove

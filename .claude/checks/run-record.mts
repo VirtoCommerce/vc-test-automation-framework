@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import { effectiveContract } from "./contract-sections.mts";
+
 /** What `reconcile-run` reads from the disk to decide whether a report is stale; replaceable for a test. */
 export type SourceIo = {
   read: (path: string) => string | undefined;
@@ -11,7 +13,6 @@ type Series = { projects: string[]; flags: Map<string, string>; specs: string[] 
 
 const SERIES_FLAGS = ["workers", "repeat-each", "retries", "grep"] as const;
 const SPEC_TOKEN = /\.(?:spec|test)\.[cm]?[jt]sx?(?::\d+)?$/;
-const COMMENT = /<!--[\s\S]*?-->/g;
 const EXTENSIONS = ["", ".ts", ".mts", ".tsx", ".js", ".mjs", "/index.ts", "/index.js"];
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g;
 const MAX_FILES = 2000;
@@ -23,9 +24,9 @@ const SHORT_FLAGS: Readonly<Record<string, string>> = { g: "grep", j: "workers" 
 const SHELL_WORD = /(?:[^\s"']+|"[^"]*"|'[^']*')+/g;
 const QUOTED = /"([^"]*)"|'([^']*)'/g;
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
-
 const LAUNCHER = /(?:^|[\\/])(?:npx|npm|pnpm|yarn|bun|node|playwright)(?:\.cmd|\.exe)?$/i;
 const NEGATION = /\b(?:no|not|without|never)\b/i;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -90,9 +91,9 @@ function shellWords(text: string): string[] {
   );
 }
 
-/** The text of `## Verification` of a contract, without comments. */
+/** The text of `## Verification` of the effective contract (the base with its approved amendments), without comments. */
 function verificationOf(markdown: string): string[] {
-  const lines = markdown.replace(COMMENT, "").split(/\r?\n/);
+  const lines = effectiveContract(markdown).split(/\r?\n/);
   const start = lines.findIndex((line) => /^## Verification\s*$/.test(line));
   if (start < 0) {
     return [];
@@ -108,7 +109,6 @@ function isCommand(words: readonly string[]): boolean {
   return first !== undefined && !first.startsWith("-");
 }
 
-/**
 /** Whether a line without code spans is a command: the first word after its variables starts a test runner. */
 function isPlainCommand(words: readonly string[]): boolean {
   const first = words.find((word) => !ASSIGNMENT.test(word));
@@ -144,6 +144,7 @@ function lineCommands(text: string): string[][] {
   return commands;
 }
 
+/**
  * The test commands the contract's Verification writes: a command with a series flag, a project or a spec file. A
  * fragment that starts with an option names a flag in the prose and is no command of its own: it joins the command
  * before it on the same line, unless the prose negates it (`No \`--workers=1\`: …` is no flag the series must pass).

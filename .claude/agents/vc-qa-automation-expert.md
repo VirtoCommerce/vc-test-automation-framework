@@ -55,7 +55,9 @@ When the contract is wrong or cannot be met (a case needs data, a module or a la
 contradict; an oracle is false; a case cannot be built yet), stop the cases concerned. Append a `### A-n <what
 changes>` entry to `## Amendments` as `vc-plan-implementation` Step 5 shows: `Cases:`, `Changes:` (from and to),
 `Drops: <case ids>` when no test will cover a case, `Not buildable: <case id>: <reason>` for one that cannot be built
-yet, then why. Write no `Approved:` line: a person writes it, or the
+yet, then why. When it changes the text of a section (the Verification command, the platform defects, the stand
+needs, a case row), restate that whole section after the reason under `#### <section>`: the checks read the base with
+the approved restatements, never your prose. Write no `Approved:` line: a person writes it, or the
 dispatching `/vc-qa` or `/vc-qa-implement` session quoting them; an unapproved amendment fails the contract check. Report
 it. While it is pending, implement and run what the cases it does not name allow, report the named ones as blocked by
 it, and the run as partial, never done.

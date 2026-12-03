@@ -77,7 +77,13 @@ Fix the contract until it passes; never edit the facts to make it pass.
 When implementation shows the contract is wrong, the implementer stops the cases concerned and adds an `## Amendments`
 entry: a `Cases:` line with the case ids it touches, a `Changes:` line with the assertion, oracle or building block
 that changes (from and to), a `Drops:` line with the cases no test will cover when it drops one, a
-`Not buildable: <case id>: <reason>` line for a case that cannot be built yet, and the reason. It
+`Not buildable: <case id>: <reason>` line for a case that cannot be built yet, and the reason. An amendment that
+changes the text of a section (`## Verification`, `## Platform defects`, `## Stand needs`, `## Cases`,
+`## Building blocks`, `## Preconditions`, `## Not buildable yet`, `## Observed only`, the scope sections) restates the
+whole section after the reason, under a `#### <section>` subheading, up to the next subheading or the approval line;
+`## Source`, `## Approval` and the amendments themselves are never restated. Every check, the judge and the reviewer
+read the effective contract: the base with each approved amendment's restatements applied in the order written, the
+later of two winning. It
 counts only with an `Approved: <who>, <date>` line; an unapproved amendment, or one without `Cases:` and `Changes:`,
 fails the check. The base contract's approval is
 one such line under `## Approval`. Either line may end `(relayed: "<the person's words>")`. Only a person writes it,

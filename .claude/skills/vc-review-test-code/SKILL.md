@@ -153,7 +153,8 @@ item below is a finding only where the repository has such a rule; where it has 
 
 ## Definition of Done
 
-Used by `vc-qa-reviewer` with a contract. Do not take the author's word for the run. The author left Playwright's
+Used by `vc-qa-reviewer` with a contract, read as the effective contract: the base with each approved amendment's
+`#### <section>` restatements applied in order. Do not take the author's word for the run. The author left Playwright's
 JSON report per project under `.qa/runs/<contract-name>/` (names: `vc-project-facts`, "Hand-off Paths"). For each
 Playwright project in the contract's case rows, with `<specs>` the changed spec files (repo-relative) and
 `<playwright>` the facts' `playwright`:

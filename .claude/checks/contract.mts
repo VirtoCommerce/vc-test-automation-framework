@@ -1,7 +1,22 @@
+import type { Section } from "./contract-sections.mts";
+
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import {
+  AMENDABLE_SECTIONS,
+  AMENDMENTS_HEADING,
+  APPROVAL,
+  APPROVAL_LINE,
+  amendmentEntries,
+  approvedAmendments,
+  effectiveContract,
+  effectiveSections,
+  parseSections,
+  restatedSections,
+  withoutComments,
+} from "./contract-sections.mts";
 import {
   findProjectDir,
   PLAYWRIGHT_CLI,
@@ -34,10 +49,8 @@ const REQUIRED_SECTIONS = [
   "Verification",
 ] as const;
 const CASE_COLUMNS = ["Case", "Technique", "Project", "Data role", "Critical flow", "Parameters", "Oracle"] as const;
-const AMENDMENTS_HEADING = /^amendment/i;
 const NO_ROLE = "none";
 const NOT_CRITICAL = "no";
-const COMMENT = /<!--[\s\S]*?-->/g;
 const LOCAL_STATE = /\.qa\/(?:reports|kb)\/[^\s`'"()<>,;]*/g;
 const PATH_END_PUNCTUATION = /[.:!?\]]+$/;
 const FILE_NAME = /[^/]\.[A-Za-z0-9]+$/;
@@ -48,8 +61,6 @@ const DROPS_LINE = /^Drops:\s*(.+)$/im;
 const TITLE_SEPARATOR = " › ";
 const LIST_BUFFER = 256 * 1024 * 1024;
 const MAX_REASON = 300;
-const APPROVAL_LINE = /^Approved:\s*([^,\s][^,]*),\s*\d{4}-\d{2}-\d{2}(?:\s+\(relayed: "[^\n]+"\))?\s*$/;
-const APPROVAL = new RegExp(APPROVAL_LINE.source, "m");
 const APPROVAL_SECTION = "Approval";
 const CONFIRMATION = /^(characterization|confirmed by \S.*)$/;
 const OBSERVED = "observed:";
@@ -89,21 +100,6 @@ type CaseRow = { name: string; dataRole: string; oracle: string };
 
 function problem(text: string): string {
   return `contract: ${text}`;
-}
-
-type Section = { heading: string; lines: string[] };
-
-function parseSections(markdown: string): Section[] {
-  const sections: Section[] = [];
-  for (const line of markdown.split(/\r?\n/)) {
-    const heading = /^## (\S.*?)\s*$/.exec(line);
-    if (heading?.[1] !== undefined) {
-      sections.push({ heading: heading[1], lines: [] });
-    } else {
-      sections.at(-1)?.lines.push(line);
-    }
-  }
-  return sections;
 }
 
 function hasText(lines: string[]): boolean {
@@ -200,11 +196,6 @@ function oracleSources(oracle: string): string[] {
 function isObservedOnly(oracle: string): boolean {
   const sources = oracleSources(oracle);
   return sources.length > 0 && sources.every((source) => source === "observed");
-}
-
-/** The text without `<!-- -->` comments, which hold the template's instructions and its commented-out sections. */
-function withoutComments(markdown: string): string {
-  return markdown.replace(COMMENT, "");
 }
 
 function checkCases(
@@ -416,38 +407,16 @@ function checkApproval(lines: string[]): string[] {
       ];
 }
 
-type AmendmentEntry = { title: string; body: string[] };
-
-function amendmentEntries(lines: string[]): { entries: AmendmentEntry[]; outside: string[] } {
-  const entries: AmendmentEntry[] = [];
-  const outside: string[] = [];
-  for (const line of lines) {
-    const heading = /^### (\S.*?)\s*$/.exec(line);
-    if (heading?.[1] !== undefined) {
-      entries.push({ title: heading[1], body: [] });
-    } else {
-      (entries.at(-1)?.body ?? outside).push(line);
-    }
-  }
-  return { entries, outside };
-}
-
 /** The title and text of every amendment entry that carries its approval line, for the first-run values it names. */
 function approvedAmendmentText(sections: Section[]): string {
-  return sections
-    .filter(({ heading }) => AMENDMENTS_HEADING.test(heading))
-    .flatMap(({ lines }) => amendmentEntries(lines).entries)
-    .filter((entry) => APPROVAL.test(entry.body.join("\n")))
+  return approvedAmendments(sections)
     .map((entry) => [entry.title, ...entry.body].join("\n"))
     .join("\n");
 }
 
 /** The case ids an approved amendment drops (`Drops: C-04, C-05`): they need no test. */
 function droppedCases(sections: Section[]): string[] {
-  return sections
-    .filter(({ heading }) => AMENDMENTS_HEADING.test(heading))
-    .flatMap(({ lines }) => amendmentEntries(lines).entries)
-    .filter((entry) => APPROVAL.test(entry.body.join("\n")))
+  return approvedAmendments(sections)
     .flatMap((entry) => (DROPS_LINE.exec(entry.body.join("\n"))?.[1] ?? "").split(/[\s,]+/))
     .filter((id) => id !== "");
 }
@@ -467,17 +436,13 @@ function notBuildableCases(sections: Section[]): NotBuildable[] {
       const entry = NOT_BUILDABLE_ENTRY.exec(line);
       return { caseId: entry?.[1] ?? "", reason: entry?.[2]?.trim() ?? line, where: `## ${NOT_BUILDABLE_SECTION}` };
     });
-  const amended = sections
-    .filter(({ heading }) => AMENDMENTS_HEADING.test(heading))
-    .flatMap(({ lines }) => amendmentEntries(lines).entries)
-    .filter((entry) => APPROVAL.test(entry.body.join("\n")))
-    .flatMap((entry) =>
-      [...entry.body.join("\n").matchAll(NOT_BUILDABLE_AMENDMENT)].map((match) => ({
-        caseId: match[1] ?? "",
-        reason: match[2]?.trim() ?? "",
-        where: `amendment "${entry.title}"`,
-      })),
-    );
+  const amended = approvedAmendments(sections).flatMap((entry) =>
+    [...entry.body.join("\n").matchAll(NOT_BUILDABLE_AMENDMENT)].map((match) => ({
+      caseId: match[1] ?? "",
+      reason: match[2]?.trim() ?? "",
+      where: `amendment "${entry.title}"`,
+    })),
+  );
   return [...listed, ...amended];
 }
 
@@ -612,6 +577,15 @@ function checkAmendments(heading: string, lines: string[]): string[] {
         problems.push(problem(`## ${heading} entry "${entry.title}" has no ${field}: line naming what it changes`));
       }
     }
+    for (const restated of restatedSections(entry)) {
+      if (!(AMENDABLE_SECTIONS as readonly string[]).includes(restated.heading)) {
+        problems.push(
+          problem(
+            `## ${heading} entry "${entry.title}" restates ## ${restated.heading}, which an amendment cannot change: it restates one of ${AMENDABLE_SECTIONS.join(", ")}`,
+          ),
+        );
+      }
+    }
   }
   return problems;
 }
@@ -715,14 +689,18 @@ export type ContractChecks = {
 export function checkContract(markdown: string, checks: ContractChecks = {}): string[] {
   const { roles, critical, readReport, modifiedOn, requireApproval = false, requireImplemented = false } = checks;
   const parsed = parseSections(withoutComments(markdown));
+  const effective = effectiveSections(parsed);
   const sections = new Map<string, string[]>();
   const problems: string[] = [];
-  for (const { heading, lines } of parsed) {
-    if (sections.has(heading)) {
-      if (!problems.includes(problem(`## ${heading} appears more than once`))) {
-        problems.push(problem(`## ${heading} appears more than once`));
-      }
-    } else {
+  const written = new Set<string>();
+  for (const { heading } of parsed) {
+    if (written.has(heading) && !problems.includes(problem(`## ${heading} appears more than once`))) {
+      problems.push(problem(`## ${heading} appears more than once`));
+    }
+    written.add(heading);
+  }
+  for (const { heading, lines } of effective) {
+    if (!sections.has(heading)) {
       sections.set(heading, lines);
     }
   }
@@ -750,11 +728,17 @@ export function checkContract(markdown: string, checks: ContractChecks = {}): st
       implemented: requireImplemented,
     }),
     ...checkObservedOnly(sections.get("Observed only"), checked.rows),
-    ...checkNotBuildable(parsed, checked.rows),
+    ...checkNotBuildable(effective, checked.rows),
     ...checkPreconditions(sections.get(PRECONDITIONS_SECTION), checked.rows),
     ...checkVerification(sections.get(VERIFICATION_SECTION)),
     ...(requireImplemented && checks.listedTests !== undefined
-      ? checkTestsExist(checked.rows, checks.listedTests, markdown, droppedCases(parsed), checks.cases)
+      ? checkTestsExist(
+          checked.rows,
+          checks.listedTests,
+          effectiveContract(markdown),
+          droppedCases(parsed),
+          checks.cases,
+        )
       : []),
   );
   const approval = sections.get(APPROVAL_SECTION);
@@ -799,7 +783,8 @@ function sectionLines(parsed: Section[], heading: string): string[] {
 
 export function contractReferences(markdown: string): ContractReferences {
   const parsed = parseSections(withoutComments(markdown));
-  const cases = sectionLines(parsed, "Cases");
+  const effective = effectiveSections(parsed);
+  const cases = sectionLines(effective, "Cases");
   const rows = hasText(cases) ? checkCases(cases, undefined, undefined).rows : [];
   const observedReports = rows
     .flatMap((row) => sourceParts(row.oracle))
@@ -812,7 +797,7 @@ export function contractReferences(markdown: string): ContractReferences {
     observedReports: [...new Set(observedReports)],
     sourceFiles: [...new Set(sectionLines(parsed, "Source").flatMap(localStateFiles))],
     approved: parsed.some((section) => section.heading === APPROVAL_SECTION),
-    notBuildable: [...new Set(notBuildableCases(parsed).map(({ caseId }) => caseId))].filter((id) => id !== ""),
+    notBuildable: [...new Set(notBuildableCases(effective).map(({ caseId }) => caseId))].filter((id) => id !== ""),
   };
 }
 

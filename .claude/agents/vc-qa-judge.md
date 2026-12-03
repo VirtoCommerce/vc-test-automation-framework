@@ -27,7 +27,9 @@ print a secret.
    are the lines that start with a name in backticks; you answer exactly those, by those names.
 2. For the expert's tests, run `node .claude/checks/contract.mts check --approved --implemented <contract>`; when it
    does not print `ok`, report its lines and stop. Read the whole contract: the case rows (case, technique, project,
-   data role, oracle), `## Building blocks`, `## Platform defects`, any `## Amendments`.
+   data role, oracle), `## Building blocks`, `## Platform defects`, any `## Amendments`. Judge against the effective
+   contract: the base with each approved amendment applied in the order written, a `#### <section>` restatement
+   replacing that section; an amendment without its `Approved:` line changes nothing.
 3. Read the skill `vc-framework-rules` for what counts as a reason for a skip, then the changed spec files completely and
    what they call.
 

@@ -1,6 +1,8 @@
 # Criteria: the expert's tests
 
-Judged from the contract, the diff and the files it touches, never from the expert's reasoning or summary. The
+Judged from the effective contract (the base with each approved amendment applied in the order written, a
+`#### <section>` restatement replacing that section), the diff and the files it touches, never from the expert's
+reasoning or summary. The
 judge proves a test fails with `node .claude/checks/prove-fails.mts`; the model does not run the test on a broken
 copy itself.
 

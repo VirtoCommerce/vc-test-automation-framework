@@ -49,3 +49,12 @@ helper alike, a change that fails the test inside an `arrange:` step is refused,
 helper's change must fail the test inside an `assert:` or `act and assert:` step, not in a hook or a fixture. The
 hook lets the judge pass one `--in` with a repository path that is no `.env` file and not under `.qa/`, and the judge
 follows the case's `assert:` step into its helper instead of reasoning.
+
+The checks read the effective contract: the base with each approved amendment applied in the order written. An
+amendment that changes a section's text restates the whole section under a `#### <section>` subheading (the Verification
+command, the platform defects, the stand needs, the case rows, the building blocks and the other sections an amendment
+may change), and the later of two wins; an amendment without its `Approved:` line changes nothing. `contract.mts`
+checks the restated sections, `--implemented` finds the tests through the restated Verification, `reconcile-run`
+compares the series with it, and `prune` and `judge-verdict` read the restated cases. An amendment that restates
+`## Source`, `## Approval` or a section a contract does not have is a problem. The template, the planning skill, the
+expert, the judge, the reviewer and their criteria describe the restatement.

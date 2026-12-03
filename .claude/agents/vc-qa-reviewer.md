@@ -29,7 +29,9 @@ not yours. Do not re-judge it; report an assertion-free test only when you see o
    report its lines as Critical and stop. When the brief says there is no contract (a branch review), a missing
    contract is not a finding: review against the framework rules and the repository's style only, and skip the
    contract-based checks (scope, case rows, the definition of done's contract run).
-3. Read the whole contract: the case rows, `## Building blocks`, `## Platform defects`, any `## Amendments`.
+3. Read the whole contract: the case rows, `## Building blocks`, `## Platform defects`, any `## Amendments`. Review
+   against the effective contract: the base with each approved amendment applied in the order written, a
+   `#### <section>` restatement replacing that section; an amendment without its `Approved:` line changes nothing.
 4. Read the repository's `CLAUDE.md`, README and linter and formatter configuration for its style. Read the diff
    completely, then the files it touches and what they call, and neighbouring files for the shape they follow.
 

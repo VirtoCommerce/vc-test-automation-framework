@@ -1,3 +1,5 @@
+import type { AstNode } from "./spec-syntax.mts";
+
 import { execFile } from "node:child_process";
 import {
   copyFileSync,
@@ -19,7 +21,6 @@ import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } fr
 import { runVariables } from "./browser-secrets.mts";
 import {
   findProjectDir,
-  importSuiteDependency,
   NODE_MODULES,
   PLAYWRIGHT_CLI,
   playwrightConfigArgs,
@@ -27,6 +28,20 @@ import {
   readProjectFactsIn,
   suitePackageDir,
 } from "./project-facts.mts";
+import {
+  argumentsOf,
+  CALLS,
+  collect,
+  isExpectCall,
+  isMember,
+  isNode,
+  isRecord,
+  lineOf,
+  MEMBERS,
+  nameOf,
+  parseProgram,
+  unwrapped,
+} from "./spec-syntax.mts";
 import { standMode } from "./stand.mts";
 
 export type ProveFailsResult = { failed: boolean; output: string; mutated: string };
@@ -34,8 +49,6 @@ export type ProveFailsResult = { failed: boolean; output: string; mutated: strin
 type TestRef = { project: string; title: string; line: number; expectedStatus: string };
 
 type Outcome = { status: string; expectedStatus: string; messages: string[] };
-
-type AstNode = Record<string, unknown> & { type: string; start: number; end: number };
 
 type Edit = { start: number; end: number; text: string };
 
@@ -68,8 +81,6 @@ const MATCHERS = [
   "toHaveTitle",
 ];
 const NUMERIC_MATCHERS = ["toHaveLength", "toHaveCount"];
-
-const { parse } = await importSuiteDependency<typeof import("@babel/parser")>("@babel/parser");
 const TEXT_MATCHERS = [
   "toMatch",
   "toContain",
@@ -93,37 +104,11 @@ const MATCHER_CHAIN = ["resolves", "rejects"];
 const NEGATION = "not";
 const LINE_BREAK = new RegExp(`\\r\\n|[\\n\\r${String.fromCharCode(0x2028)}${String.fromCharCode(0x2029)}]`);
 const QA_DIR = ".qa";
-const EXPECT_VARIANTS = ["soft", "poll"];
 const TEST_FUNCTIONS = ["ArrowFunctionExpression", "FunctionExpression"];
-const CALLS = ["CallExpression", "OptionalCallExpression"];
-const MEMBERS = ["MemberExpression", "OptionalMemberExpression"];
-const TYPE_WRAPPERS = ["TSNonNullExpression", "TSAsExpression", "TSSatisfiesExpression", "TSTypeAssertion"];
-const SKIPPED_KEYS = new Set([
-  "loc",
-  "extra",
-  "leadingComments",
-  "trailingComments",
-  "innerComments",
-  "comments",
-  "tokens",
-]);
 const INHERITED_PLAYWRIGHT = /^(PW_|TEST_WORKER_INDEX$|TEST_PARALLEL_INDEX$|FORCE_COLOR$)/;
 
 function problem(text: string): Error {
   return new Error(`prove-fails: ${text}`);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isNode(value: unknown): value is AstNode {
-  return (
-    isRecord(value) &&
-    typeof value["type"] === "string" &&
-    typeof value["start"] === "number" &&
-    typeof value["end"] === "number"
-  );
 }
 
 function firstLine(text: string): string {
@@ -185,64 +170,6 @@ async function git(args: readonly string[], cwd: string): Promise<string> {
   return result.stdout;
 }
 
-function childrenOf(node: AstNode): AstNode[] {
-  const children: AstNode[] = [];
-  for (const [key, value] of Object.entries(node)) {
-    if (!SKIPPED_KEYS.has(key)) {
-      children.push(...(Array.isArray(value) ? value : [value]).filter(isNode));
-    }
-  }
-  return children;
-}
-
-function collect(node: AstNode, wanted: (node: AstNode) => boolean, found: AstNode[] = []): AstNode[] {
-  if (wanted(node)) {
-    found.push(node);
-  }
-  for (const child of childrenOf(node)) {
-    collect(child, wanted, found);
-  }
-  return found;
-}
-
-function lineOf(node: unknown, which: "start" | "end" = "start"): number {
-  const loc = isRecord(node) ? node["loc"] : undefined;
-  const position = isRecord(loc) ? loc[which] : undefined;
-  const line = isRecord(position) ? position["line"] : undefined;
-  return typeof line === "number" ? line : 0;
-}
-
-function nameOf(node: unknown): string | undefined {
-  return isNode(node) && node.type === "Identifier" && typeof node["name"] === "string" ? node["name"] : undefined;
-}
-
-function isMember(node: unknown): node is AstNode {
-  return isNode(node) && node.type === "MemberExpression" && node["computed"] !== true;
-}
-
-function unwrapped(node: unknown): unknown {
-  let current = node;
-  while (isNode(current) && TYPE_WRAPPERS.includes(current.type)) {
-    current = current["expression"];
-  }
-  return current;
-}
-
-function isExpectCall(node: unknown): boolean {
-  if (!isNode(node) || !CALLS.includes(node.type)) {
-    return false;
-  }
-  const callee = unwrapped(node["callee"]);
-  if (nameOf(callee) === "expect") {
-    return true;
-  }
-  return (
-    isMember(callee) &&
-    nameOf(callee["object"]) === "expect" &&
-    EXPECT_VARIANTS.includes(nameOf(callee["property"]) ?? "")
-  );
-}
-
 function isAssertionCall(node: AstNode): boolean {
   const callee = unwrapped(node["callee"]);
   if (!CALLS.includes(node.type) || !isNode(callee) || !MEMBERS.includes(callee.type)) {
@@ -253,10 +180,6 @@ function isAssertionCall(node: AstNode): boolean {
     current = unwrapped(current["object"]);
   }
   return isExpectCall(current);
-}
-
-function argumentsOf(call: AstNode): unknown[] {
-  return Array.isArray(call["arguments"]) ? call["arguments"] : [];
 }
 
 type MatcherCall = { name: string; property: AstNode; not: AstNode | undefined };
@@ -310,14 +233,10 @@ function mutationOf(argument: AstNode): string | undefined {
 
 function parseSource(source: string): AstNode {
   try {
-    const file: unknown = parse(source, { sourceType: "module", plugins: ["typescript"] });
-    if (isRecord(file) && isNode(file["program"])) {
-      return file["program"];
-    }
+    return parseProgram(source);
   } catch (error) {
     throw problem(`the spec cannot be parsed: ${firstLine(error instanceof Error ? error.message : String(error))}`);
   }
-  throw problem("the spec cannot be parsed");
 }
 
 function isTestCall(callee: unknown): boolean {

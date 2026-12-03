@@ -1,15 +1,25 @@
 import type { ProjectFacts } from "./project-facts.mts";
+import type { AstNode } from "./spec-syntax.mts";
 
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 
-import { importSuiteDependency, readProjectFacts } from "./project-facts.mts";
+import { readProjectFacts } from "./project-facts.mts";
+import {
+  argumentsOf,
+  CALLS,
+  childrenOf,
+  isExpectCall,
+  isMember,
+  isNode,
+  lineOf,
+  nameOf,
+  parseProgram,
+} from "./spec-syntax.mts";
 
 export type QualityFinding = { test: string; finding: string };
 
 type Limits = ProjectFacts["quality"];
-
-type AstNode = Record<string, unknown> & { type: string; start: number; end: number };
 
 type Shape = { steps: number; expects: number; conditionals: number; nesting: number; helpers: string[] };
 
@@ -22,11 +32,7 @@ const CLI_FILE_NAME = "test-shape.mts";
 const TEST_NAME = "test";
 const TEST_VARIANTS = ["only", "skip", "fixme", "fail"];
 const STEP_NAME = "step";
-const EXPECT_NAME = "expect";
-const EXPECT_VARIANTS = ["soft", "poll"];
 const TEST_FUNCTIONS = ["ArrowFunctionExpression", "FunctionExpression"];
-const CALLS = ["CallExpression", "OptionalCallExpression"];
-const MEMBERS = ["MemberExpression", "OptionalMemberExpression"];
 const CONDITIONALS = [
   "IfStatement",
   "ConditionalExpression",
@@ -38,55 +44,8 @@ const CONDITIONALS = [
 const SCOPES = ["Program", "BlockStatement"];
 const MIN_TEST_ARGUMENTS = 2;
 const MAX_TITLE = 80;
-const SKIPPED_KEYS = new Set(["loc", "extra", "leadingComments", "trailingComments", "innerComments", "comments"]);
-
-const { parse } = await importSuiteDependency<typeof import("@babel/parser")>("@babel/parser");
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isNode(value: unknown): value is AstNode {
-  return (
-    isRecord(value) &&
-    typeof value["type"] === "string" &&
-    typeof value["start"] === "number" &&
-    typeof value["end"] === "number"
-  );
-}
-
-function childrenOf(node: AstNode): AstNode[] {
-  const children: AstNode[] = [];
-  for (const [key, value] of Object.entries(node)) {
-    if (!SKIPPED_KEYS.has(key)) {
-      children.push(...(Array.isArray(value) ? value : [value]).filter(isNode));
-    }
-  }
-  return children;
-}
-
-function lineOf(node: AstNode, which: "start" | "end"): number {
-  const loc = node["loc"];
-  const position = isRecord(loc) ? loc[which] : undefined;
-  const line = isRecord(position) ? position["line"] : undefined;
-  return typeof line === "number" ? line : 0;
-}
-
-function nameOf(node: unknown): string | undefined {
-  return isNode(node) && node.type === "Identifier" && typeof node["name"] === "string" ? node["name"] : undefined;
-}
-
-function isMember(node: unknown): node is AstNode {
-  return isNode(node) && MEMBERS.includes(node.type) && node["computed"] !== true;
-}
-
 function isCall(node: AstNode): boolean {
   return CALLS.includes(node.type);
-}
-
-function argumentsOf(call: AstNode): unknown[] {
-  const args = call["arguments"];
-  return Array.isArray(args) ? args : [];
 }
 
 function isMemberOf(callee: unknown, object: string, properties: readonly string[]): boolean {
@@ -110,11 +69,6 @@ function isTestCall(call: AstNode): boolean {
 
 function isStepCall(node: AstNode): boolean {
   return isCall(node) && isMemberOf(node["callee"], TEST_NAME, [STEP_NAME]);
-}
-
-function isExpectCall(node: AstNode): boolean {
-  const callee = node["callee"];
-  return isCall(node) && (nameOf(callee) === EXPECT_NAME || isMemberOf(callee, EXPECT_NAME, EXPECT_VARIANTS));
 }
 
 function collectHelpers(node: AstNode, scope: AstNode, helpers: Map<string, Helper[]>): void {
@@ -208,15 +162,10 @@ function collectTests(node: AstNode, found: AstNode[] = []): AstNode[] {
 
 function parseSource(source: string, file: string): AstNode {
   try {
-    const parsed: unknown = parse(source, { sourceType: "module", plugins: ["typescript"] });
-    if (isRecord(parsed) && isNode(parsed["program"])) {
-      return parsed["program"];
-    }
+    return parseProgram(source);
   } catch (error) {
-    const reason = error instanceof Error ? (error.message.split("\n")[0] ?? "") : "";
-    throw new Error(`test-shape: ${file} cannot be parsed: ${reason}`);
+    throw new Error(`test-shape: ${file} cannot be parsed: ${error instanceof Error ? error.message : ""}`);
   }
-  throw new Error(`test-shape: ${file} cannot be parsed`);
 }
 
 function overLimit(count: number, limit: number, what: string, setting: string): string[] {

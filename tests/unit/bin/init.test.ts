@@ -123,6 +123,15 @@ test.describe("vc-qa-agents init", () => {
     });
   });
 
+  test("writes the REST types before the GraphQL step, which a platform without xAPI can leave out", () => {
+    initIn(dir);
+
+    const scripts = readJson(join(dir, "package.json"))["scripts"] as Record<string, string>;
+    expect(scripts["codegen"]).toBe("npm run codegen:rest && npm run codegen:graphql");
+    expect(scripts["codegen:rest"]).toBe("node scripts/check-platform.ts && node scripts/generate-rest-types.ts");
+    expect(scripts["codegen:graphql"]).toBe("graphql-codegen --config codegen.ts");
+  });
+
   test("gives the suite the package's glob and minimatch overrides, keeping the ones it has", () => {
     const own = readJson(join(PACKAGE_ROOT, "package.json"))["overrides"] as Record<string, string>;
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "suite", overrides: { glob: "9.0.0" } }));

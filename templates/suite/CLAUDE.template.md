@@ -8,7 +8,8 @@ Playwright Test with `@virtocommerce/test-automation-framework`, Allure reports,
 ```shell
 npm run typecheck                      # TypeScript
 npm run check                          # Biome lint + format + import order, with fixes
-npm run codegen                        # GraphQL and REST types from the running platform
+npm run codegen                        # REST, then GraphQL types from the running platform
+npm run codegen:rest                   # REST types alone, for a platform without xAPI (no GraphQL schema)
 npm test                               # every project; append -- --project=restapi (graphql, e2e-frontend)
 npm test -- tests/restapi/security/sign-in.spec.ts   # one file
 npm run report && npm run report:open  # Allure report of the last run

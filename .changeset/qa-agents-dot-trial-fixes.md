@@ -16,3 +16,8 @@ series must pass. A flag the contract requires is written inside its command, as
 `introspect.mts graphql` says when the stand answers an empty schema, as a platform without xAPI does, and points at
 the platform's installed modules, instead of failing with "unknown type: Query"; a schema it cannot build names the
 reason.
+
+The suite that `vc-qa-agents init` writes splits `npm run codegen` into `codegen:rest` (the platform check and the REST
+types) and `codegen:graphql`, and runs REST first: on a platform without xAPI the REST types are written before the
+GraphQL step fails, and `npm run codegen:rest` leaves that step out. A suite written before keeps its own `codegen`
+script and gets the two new ones on the next `init`.

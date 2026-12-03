@@ -47,8 +47,8 @@ export const env = parseEnv(suiteEnvSchema);
 ```
 
 Use the schemas from `@virtocommerce/test-automation-framework/core` for the values: `nonBlankString`, `absoluteUrl`,
-`originUrl`, `positiveInt`, `booleanString`, `secretString`, `configurationName` and `jsonString`, which parses
-JSON text, such as a list, and checks it with a schema of your own.
+`originUrl`, `positiveInt`, `booleanString`, `secretString` and `jsonString`, which parses JSON text, such as a
+list, and checks it with a schema of your own.
 
 Stores are not environment variables, because a solution can have several stores. A test suite describes its stores
 in its own configuration.
@@ -70,8 +70,7 @@ A test suite keeps its variables in one of two ways, and `parseConfiguration` re
 - **One configuration**: every variable in `.env`, which is not committed. Most suites need no more.
 - **Several configurations**, such as one per country or per client stand: each one is a committed
   `configurations/<name>.json` with every variable that is not a secret, as one object, and a `.env.<name>`
-  with its secrets, which is not committed. A name is lower-case letters, digits and `_`, such as `hnk_panama`
-  (`configurationName`).
+  with its secrets, which is not committed. A name is lower-case letters, digits and `_`, such as `hnk_panama`.
 
 <!-- example: ../examples/configuration.ts -->
 ```ts

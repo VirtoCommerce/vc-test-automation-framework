@@ -2,8 +2,10 @@ import { inspect } from "node:util";
 
 import { expect, test } from "@playwright/test";
 
-import { MASKED, Secret } from "@/core";
+import { Secret } from "@/core";
 import { HttpError } from "@/http";
+
+const MASKED = "[SECRET]";
 
 test.describe("HttpError", () => {
   test("is an Error with the name HttpError", () => {

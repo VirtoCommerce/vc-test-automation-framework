@@ -3,8 +3,10 @@ import type { HttpResponseInit } from "@/http";
 import { expect, test } from "@playwright/test";
 import { number, object, string } from "zod";
 
-import { MASKED, Secret } from "@/core";
+import { Secret } from "@/core";
 import { HttpError, HttpResponse } from "@/http";
+
+const MASKED = "[SECRET]";
 
 const BASE: HttpResponseInit = {
   method: "GET",

@@ -4,7 +4,9 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { MASKED, Secret, SecretMaskingReporter } from "@/core";
+import { Secret, SecretMaskingReporter } from "@/core";
+
+const MASKED = "[SECRET]";
 
 const VALUE = 'masking-Pa"ssword-42';
 

@@ -9,8 +9,10 @@ import { createServer } from "node:http";
 import { expect, request, test } from "@playwright/test";
 
 import { authHeader, TokenClient } from "@/auth";
-import { MASKED, Secret } from "@/core";
+import { Secret } from "@/core";
 import { HttpClient } from "@/http";
+
+const MASKED = "[SECRET]";
 
 type Received = {
   readonly path: string;

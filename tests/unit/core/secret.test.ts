@@ -2,7 +2,10 @@ import { format, inspect } from "node:util";
 
 import { expect, test } from "@playwright/test";
 
-import { MASKED, maskSecrets, revealedFields, revealedJson, SECRET_MIN_LENGTH, Secret } from "@/core";
+import { maskSecrets, revealedFields, revealedJson, Secret } from "@/core";
+
+const MASKED = "[SECRET]";
+const SECRET_MIN_LENGTH = 4;
 
 test.describe("Secret.of", () => {
   const OUTPUTS = [

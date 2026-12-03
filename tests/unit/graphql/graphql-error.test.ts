@@ -4,9 +4,11 @@ import { inspect } from "node:util";
 
 import { expect, test } from "@playwright/test";
 
-import { MASKED, Secret } from "@/core";
+import { Secret } from "@/core";
 import { GraphqlError } from "@/graphql";
 import { HttpError } from "@/http";
+
+const MASKED = "[SECRET]";
 
 const QUANTITY: GraphqlErrorEntry = {
   message: "Quantity must be positive",

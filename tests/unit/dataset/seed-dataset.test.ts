@@ -7,10 +7,12 @@ import { createServer } from "node:http";
 
 import { expect, request, test } from "@playwright/test";
 
-import { MASKED, Secret } from "@/core";
+import { Secret } from "@/core";
 import { Collection, envPlaceholder, recordPlaceholder, seedDataset } from "@/dataset";
 import { HttpClient, HttpError } from "@/http";
 import { InstalledModules } from "@/modules";
+
+const MASKED = "[SECRET]";
 
 type Received = { readonly request: string; readonly ifMatch?: string; readonly body?: unknown };
 type Reply = { readonly status: number; readonly body?: string; readonly headers?: Record<string, string> };

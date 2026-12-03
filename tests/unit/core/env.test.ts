@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-import { absoluteUrl, envSchema, MASKED, parseEnv, positiveInt, Secret } from "@/core";
+import { absoluteUrl, envSchema, parseEnv, positiveInt, Secret } from "@/core";
+
+const MASKED = "[SECRET]";
 
 const REQUIRED = {
   BACKEND_BASE_URL: "https://Platform.example:443/",

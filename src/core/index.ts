@@ -16,12 +16,11 @@ export { isCi } from "./is-ci.ts";
 export { parseEnv } from "./parse-env.ts";
 export { apiProject, e2eProject } from "./projects.ts";
 export { DESTRUCTIVE_TAG, defaultRunOptions, PLATFORM_DEFECT_TAG } from "./run-options.ts";
-export { MASKED, maskSecrets, revealedFields, revealedJson, SECRET_MIN_LENGTH, Secret } from "./secret.ts";
+export { maskSecrets, revealedFields, revealedJson, Secret } from "./secret.ts";
 export { default as SecretMaskingReporter } from "./secret-masking-reporter.ts";
 export {
   absoluteUrl,
   booleanString,
-  configurationName,
   jsonString,
   nonBlankString,
   originUrl,

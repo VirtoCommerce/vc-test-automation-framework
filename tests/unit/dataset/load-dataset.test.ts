@@ -4,8 +4,10 @@ import { dirname, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { MASKED, Secret } from "@/core";
+import { Secret } from "@/core";
 import { envPlaceholder, loadDataset, recordPlaceholder } from "@/dataset";
+
+const MASKED = "[SECRET]";
 
 const MODULE = { id: "VirtoCommerce.Catalog" };
 const MANIFEST = {

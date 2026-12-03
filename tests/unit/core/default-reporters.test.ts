@@ -3,7 +3,9 @@ import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { defaultReporters, MASKED, Secret } from "@/core";
+import { defaultReporters, Secret } from "@/core";
+
+const MASKED = "[SECRET]";
 
 test.describe("defaultReporters", () => {
   test("returns the list reporter, the Allure results in the output directory and the masking of the results", () => {

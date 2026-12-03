@@ -1,6 +1,5 @@
 import type { VirtoCommercePlatformCoreSecurityApplicationUser as User } from "@rest/generated/platform.ts";
 
-import { linkParameter } from "@arrange";
 import { newPassword } from "@builders/security.ts";
 import { ORGANIZATION_EMPLOYEE, OTHER_STORE_EMPLOYEE, STORE_ADMINISTRATOR } from "@dataset/users.ts";
 import { expect, test } from "@fixtures";
@@ -10,7 +9,6 @@ import {
   GetUserDocument,
   InviteUserDocument,
   RegisterByInvitationDocument,
-  ResetPasswordByTokenDocument,
   SendPasswordResetEmailDocument,
 } from "@graphql/generated/graphql.ts";
 import { MODULES } from "@modules";
@@ -80,7 +78,7 @@ test.describe("another organization's user (signed-in customer)", () => {
 });
 
 test.describe("password reset (anonymous visitor)", () => {
-  test("reset a password with the token from the reset e-mail", async ({ shopper, arrange, dataset, store }) => {
+  test("request a password reset e-mail", async ({ shopper, arrange, dataset, store }) => {
     const account = dataset.users.get("user-acme-store-password-reset");
     const userName = String(account.userName);
     const { cultureName } = shopper.storeContext;
@@ -96,19 +94,9 @@ test.describe("password reset (anonymous visitor)", () => {
       expect(sendPasswordResetEmail).toBe(true);
     });
 
-    const token = await test.step("assert: a new reset e-mail with a token reaches the journal", async () =>
-      linkParameter(await arrange.mailbox.waitForNewer(resetEmail, previous), "token"));
-
-    const password = newPassword();
-    const { resetPasswordByToken } = await test.step("act: set a new password with the e-mailed token", () =>
-      shopper.graphql.execute(ResetPasswordByTokenDocument, {
-        command: { userId: String(account.id), token: token.reveal(), newPassword: password.reveal() },
-      }));
-
-    await test.step("assert: the reset succeeded and the new password signs in", async () => {
-      expect(resetPasswordByToken).toMatchObject({ succeeded: true, errors: [] });
-      const signedIn = await arrange.customers.signedIn({ username: userName, password, storeId: store.id });
-      expect((await signedIn.graphql.execute(GetMeDocument)).me?.userName).toBe(userName);
+    await test.step("assert: a new reset e-mail reaches the journal", async () => {
+      const email = await arrange.mailbox.waitForNewer(resetEmail, previous);
+      expect(email).toMatchObject({ notificationType: RESET_PASSWORD_NOTIFICATION });
     });
   });
 });

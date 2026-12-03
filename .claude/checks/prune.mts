@@ -2,7 +2,7 @@ import type { ContractReferences } from "./contract.mts";
 
 import { execFileSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { caseTitles, contractReferences, readCasesFile } from "./contract.mts";
 import { findProjectDir, ROOT_SUITE_DIR, readProjectFacts } from "./project-facts.mts";
@@ -466,7 +466,7 @@ export function planPrune(root: string, options: PruneOptions, git: Git): PruneP
 
 function isInside(parent: string, child: string): boolean {
   const path = relative(parent, child);
-  return path !== "" && !path.startsWith("..") && !isAbsolute(path);
+  return path !== "" && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
 
 /**

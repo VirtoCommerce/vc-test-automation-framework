@@ -13,8 +13,8 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
+import { devNull, tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 
 import { runVariables } from "./browser-secrets.mts";
 import {
@@ -43,6 +43,8 @@ const CLI_FILE_NAME = "prove-fails.mts";
 const TEMP_PREFIX = "prove-fails-";
 const RUN_TIMEOUT_MS = 300_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
+const SAFE_GIT_ARGS = ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${devNull}`];
+const SAFE_GIT_ENV = { GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" };
 const MAX_OUTPUT = 3000;
 const MAX_PROBLEM = 300;
 const PROJECT_FLAG = /^--project=([\w.-]+)$/;
@@ -134,7 +136,7 @@ function normalize(path: string): string {
 
 function isInside(parent: string, candidate: string): boolean {
   const path = relative(parent, candidate);
-  return path !== "" && !path.startsWith("..") && !isAbsolute(path);
+  return path !== "" && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
 
 function quietly(action: () => void): void {
@@ -171,8 +173,12 @@ function run(
   });
 }
 
+function runGit(args: readonly string[], cwd: string): ReturnType<typeof run> {
+  return run("git", [...SAFE_GIT_ARGS, ...args], cwd, { ...process.env, ...SAFE_GIT_ENV });
+}
+
 async function git(args: readonly string[], cwd: string): Promise<string> {
-  const result = await run("git", args, cwd);
+  const result = await runGit(args, cwd);
   if (result.failed) {
     throw problem(`git ${args[0] ?? ""} failed: ${firstLine(result.stderr)}`);
   }
@@ -564,7 +570,7 @@ async function checkedSpec(spec: string, root: string): Promise<string> {
   if (!existsSync(path) || !statSync(path).isFile()) {
     throw problem(`${spec} is not a file`);
   }
-  const ignored = await run("git", ["check-ignore", "-q", "--", specPath], root);
+  const ignored = await runGit(["check-ignore", "-q", "--", specPath], root);
   if (ignored.code !== 0 && ignored.code !== 1) {
     throw problem(`git check-ignore failed: ${firstLine(ignored.stderr)}`);
   }
@@ -671,13 +677,13 @@ export async function removeWorktree(
   if (!unlinkDependencies(join(worktree, prefix), packageDir)) {
     return;
   }
-  const removed = await run("git", ["worktree", "remove", "--force", worktree], root);
+  const removed = await runGit(["worktree", "remove", "--force", worktree], root);
   if (removed.failed) {
     quietly(() => {
       rmSync(worktree, { recursive: true, force: true });
     });
   }
-  await run("git", ["worktree", "prune"], root);
+  await runGit(["worktree", "prune"], root);
 }
 
 function escapeRegExp(text: string): string {

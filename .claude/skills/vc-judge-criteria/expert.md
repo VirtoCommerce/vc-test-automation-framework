@@ -1,6 +1,8 @@
 # Criteria: the expert's tests
 
-Judged from the contract, the diff and the files it touches, never from the expert's reasoning or summary. The
+Judged from the effective contract (the base with each approved amendment applied in the order written, a
+`#### <section>` restatement replacing that section), the diff and the files it touches, never from the expert's
+reasoning or summary. The
 judge proves a test fails with `node .claude/checks/prove-fails.mts`; the model does not run the test on a broken
 copy itself.
 
@@ -13,7 +15,8 @@ copy itself.
   case names, against the expected value of the case's oracle. A test that asserts something easier or different is
   a fail. A test of a platform-defect case asserts the correct behaviour, not what the build does.
 - `fails-when-behaviour-breaks`: each test fails when that behaviour breaks. Prove it where the script can change the
-  assertion (evidence: the `prove-fails` output with `failed: true` and the line it changed); where the script refuses
+  assertion, in the spec or, with `--in=<file>`, in a helper the case's step calls (evidence: the `prove-fails` output
+  with `failed: true`, the file and the line it changed); where the script refuses
   the assertion's shape, say why and reason from the assertion. Where the script cannot run at all (the stand is not
   reachable, Playwright, the worktree or the facts fail), the case is unproven, never reasoned instead: count it in
   `proofs.notRun`, quote the error, and the criterion fails. A proof on an arrange guard, an assertion inside an `arrange:` step, is never credited,

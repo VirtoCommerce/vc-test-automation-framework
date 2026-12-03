@@ -51,7 +51,8 @@ PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/heal-<slug>/list.<project>.json <playwright
 node .claude/checks/reconcile-run.mts .qa/runs/heal-<slug>/list.<project>.json .qa/runs/heal-<slug>/round-0.<project>.json
 ```
 
-Set the variable the way the shell does it. Do not hand-edit either JSON file. If a project's test command in
+Set the variable the way the shell does it. In a suite with configurations (`<suiteDir>/configurations/<name>.json`),
+`CONFIGURATION=<name>` of the run follows it, or leads a command without it. Do not hand-edit either JSON file. If a project's test command in
 `commands.test` needs more than `playwright test` with the suite's config and that project, apart from leaving out
 destructive tests (it sets an environment variable, for instance), say so in the report and stop: you may not run it.
 Everything `reconcile-run` lists under `failures` (failed, flaky, missing from the report, skipped without a reason) is

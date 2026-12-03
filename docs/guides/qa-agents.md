@@ -306,8 +306,17 @@ one the suite brings up and throws away, and nothing is refused. Any other value
 
 In a suite with configurations, the hook reads the stand mode of the configuration that a command names, such as
 `CONFIGURATION=client_dev npm test`, else of the one that the shell or `.env` names. When it cannot read the run's
-variables, such as when the suite has configurations and nothing names one, it counts the stand as shared. The hook is
+variables, such as when the suite has configurations and nothing names one, it counts the stand as shared. A command
+is judged in the repository it runs in: the shell's directory, moved by `cd`, `pushd`, `Set-Location` or npm's
+`--prefix`, so a session opened in one repository that runs `cd ../other-repo/suite && npm test` gets the other
+repository's stand, and a directory outside every repository with `.qa/project.json` keeps the session's. The hook is
 a net under the rules, not a sandbox: a command it does not recognise passes.
+
+An approved contract changes only through an amendment, which counts once you approve it. An amendment that changes
+the text of a section, such as the Verification command or the platform defects, restates that section in full under a
+`#### <section>` subheading. The checks, the judge and the reviewer read the effective contract: the base with each
+approved amendment applied in the order written, so the later of two wins. An amendment you have not approved changes
+nothing.
 
 A case that cannot be built yet, such as one that needs an endpoint that does not exist, a live integration the stand
 lacks or data the stand cannot hold, is decided by you: the planner asks, and on your yes lists it under

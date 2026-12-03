@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { passwordNames, runVariables } from "./browser-secrets.mts";
@@ -9,16 +10,20 @@ import {
   playwrightConfigArgs,
   readProjectFactsIn,
   SHORT_NAME_SEGMENT,
+  suiteConfigurations,
   suitePackageDir,
   toolLauncher,
 } from "./project-facts.mts";
 import { standMode, standOrigins } from "./stand.mts";
 
 /**
- * How the suite's tools start from the repository root (`toolLauncher`) and the suite's Playwright config arguments
- * (`playwrightConfigArgs`), or undefined when the facts cannot be read.
+ * How the suite's tools start from the repository root (`toolLauncher`), the suite's Playwright config arguments
+ * (`playwrightConfigArgs`) and the names of its configurations (`suiteConfigurations`), or undefined when the facts
+ * cannot be read.
  */
-export type SuiteConfig = { launcher: readonly string[]; config: readonly string[] } | undefined;
+export type SuiteConfig =
+  | { launcher: readonly string[]; config: readonly string[]; configurations?: readonly string[] }
+  | undefined;
 
 export const READ_ONLY_AGENTS = ["vc-qa-reviewer", "vc-qa-explorer", "vc-qa-coverage", "vc-qa-judge"] as const;
 
@@ -122,8 +127,10 @@ const TEST_SHAPE_PATH = `${CHECKS_DIR}/test-shape.mts`;
 const TEST_DURATION_PATH = `${CHECKS_DIR}/test-duration.mts`;
 const TEST_DURATION_ARGUMENTS = [2, 3];
 const PROVE_FAILS_PROJECT = /^--project=[\w.-]+$/;
+const PROVE_FAILS_IN = "--in=";
 const REPORTER_FLAG = /^--reporter=/;
 const OUTPUT_VARIABLE = "PLAYWRIGHT_JSON_OUTPUT_FILE=";
+const CONFIGURATION_VARIABLE = "CONFIGURATION=";
 const REVIEWER_AGENT = "vc-qa-reviewer";
 const REVIEWER_OUTPUT =
   /^PLAYWRIGHT_JSON_OUTPUT_FILE=\.qa\/runs\/(?![Hh][Ee][Aa][Ll]-)[\w-]+\/review-list\.[\w-]+\.json$/;
@@ -264,20 +271,32 @@ function isPlaywrightList(tokens: readonly string[], config: SuiteConfig): boole
     );
 }
 
+/** A repository-relative path `prove-fails` may read and change on its copy: no `.env` file, nothing under `.qa/`. */
+function isProvablePath(path: string): boolean {
+  return (
+    PLAYWRIGHT_PATH.test(path) &&
+    !path.startsWith("-") &&
+    !path.startsWith("/") &&
+    !path.split("/").includes("..") &&
+    !namesEnvFile(path) &&
+    !QA_DIR_TOKEN.test(path)
+  );
+}
+
 function isProveFailsCall(tokens: readonly string[]): boolean {
   const [, , spec = "", line = "", ...rest] = tokens;
   const flags = rest.filter((token) => token.startsWith("-"));
   const words = rest.filter((token) => !token.startsWith("-"));
+  const projects = flags.filter((flag) => PROVE_FAILS_PROJECT.test(flag));
+  const files = flags.filter((flag) => flag.startsWith(PROVE_FAILS_IN));
   return (
-    PLAYWRIGHT_PATH.test(spec) &&
-    !spec.startsWith("-") &&
-    !spec.startsWith("/") &&
-    !spec.split("/").includes("..") &&
-    !namesEnvFile(spec) &&
+    isProvablePath(spec) &&
     /^\d+$/.test(line) &&
     words.length > 0 &&
-    flags.length <= 1 &&
-    flags.every((flag) => PROVE_FAILS_PROJECT.test(flag))
+    projects.length <= 1 &&
+    files.length <= 1 &&
+    projects.length + files.length === flags.length &&
+    files.every((flag) => isProvablePath(flag.slice(PROVE_FAILS_IN.length)))
   );
 }
 
@@ -319,6 +338,22 @@ function outputPatternOf(agent: string | undefined): RegExp | undefined {
   return bare === HEALER_AGENT ? HEALER_REVIEW_OUTPUT : undefined;
 }
 
+/**
+ * The words without the one `CONFIGURATION=<name>` that leads them, or that follows the output file of a listing,
+ * when `<name>` is a configuration of the suite (`<suiteDir>/configurations/<name>.json`); undefined for another name
+ * or a second assignment, so a command chooses only which of the suite's configurations it runs with.
+ */
+function withoutConfiguration(tokens: readonly string[], config: SuiteConfig): readonly string[] | undefined {
+  const index = tokens[0]?.startsWith(OUTPUT_VARIABLE) === true ? 1 : 0;
+  const word = tokens[index] ?? "";
+  if (!word.startsWith(CONFIGURATION_VARIABLE)) {
+    return tokens;
+  }
+  const rest = [...tokens.slice(0, index), ...tokens.slice(index + 1)];
+  const known = config?.configurations?.includes(word.slice(CONFIGURATION_VARIABLE.length)) === true;
+  return known && rest[index]?.startsWith(CONFIGURATION_VARIABLE) !== true ? rest : undefined;
+}
+
 function withoutOutputAssignment(tokens: readonly string[], agent: string | undefined): readonly string[] | undefined {
   const [first = ""] = tokens;
   if (!first.startsWith(OUTPUT_VARIABLE)) {
@@ -338,8 +373,10 @@ function withoutOutputAssignment(tokens: readonly string[], agent: string | unde
  * tool whose next word is a flag), or `npm exec --prefix <suiteDir> --no --` for a suite that is its own npm project,
  * so npm never fetches a package. Only `vc-qa-reviewer` may lead the listing with
  * `PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/<contract-name>/review-list.<project>.json`, `<contract-name>` not starting
- * with `heal-`, and `vc-qa-healer` only with the directory `heal-<slug>`. No chaining, substitution, redirection, quoting,
- * globbing or variable expansion.
+ * with `heal-`, and `vc-qa-healer` only with the directory `heal-<slug>`. Any of these may be led, or the listing's
+ * output file followed, by one `CONFIGURATION=<name>` that names a configuration of the suite
+ * (`<suiteDir>/configurations/<name>.json`). No chaining, substitution, redirection, quoting, globbing or variable
+ * expansion.
  *
  * @param config the suite's launcher and Playwright config arguments; undefined blocks every Playwright command.
  */
@@ -348,8 +385,12 @@ export function isReadOnlyCommand(command: string, agent: string | undefined, co
   if (text === "") {
     return false;
   }
-  const tokens = text.split(" ");
-  if (!tokens.every((token) => TOKEN.test(token))) {
+  const words = text.split(" ");
+  if (!words.every((token) => TOKEN.test(token))) {
+    return false;
+  }
+  const tokens = withoutConfiguration(words, config);
+  if (tokens === undefined) {
     return false;
   }
   const bare = withoutOutputAssignment(tokens, agent);
@@ -431,8 +472,12 @@ function isTypecheck(args: readonly string[], config: SuiteConfig): boolean {
  */
 export function isHealerCommand(command: string, config: SuiteConfig): boolean {
   const text = command.trim();
-  const tokens = text.split(" ");
-  if (text === "" || !tokens.every((token) => TOKEN.test(token))) {
+  const words = text.split(" ");
+  if (text === "" || !words.every((token) => TOKEN.test(token))) {
+    return false;
+  }
+  const tokens = withoutConfiguration(words, config);
+  if (tokens === undefined) {
     return false;
   }
   const [first = "", second, third, ...rest] = tokens;
@@ -647,6 +692,7 @@ function suiteConfigOf(projectDir: string): SuiteConfig {
     return {
       launcher: toolLauncher(suitePackageDir(projectDir, suiteDir)),
       config: playwrightConfigArgs(suiteDir),
+      configurations: suiteConfigurations(projectDir, suiteDir),
     };
   } catch {
     return undefined;
@@ -907,6 +953,131 @@ function onlyUnitProjects(text: string): boolean {
   return projects.length > 0 && projects.every((project) => project === "unit");
 }
 
+const NPM_SCRIPT_ONLY = new RegExp(String.raw`^\s*${NPM_RUN}${NPM_SCRIPT}([\w:.-]+)\s*$`, "i");
+
+/** The npm script a command runs when it is nothing more: `npm [options] run <script>`, with no argument after it. */
+function npmScriptOf(text: string): string | undefined {
+  return NPM_SCRIPT_ONLY.exec(text)?.[1];
+}
+
+/**
+ * Whether a command runs the facts' unit tests: their command, or their npm script alone, run in the directory that
+ * command runs in from the facts' `project` (`runsIn`); or only `unit` projects.
+ */
+function isUnitRun(text: string, unit: readonly string[], runsIn: string, project: string): boolean {
+  const script = npmScriptOf(text);
+  return (
+    unit.some(
+      (command) =>
+        (command === text.trim() || (script !== undefined && npmScriptOf(command) === script)) &&
+        relative(runDirOf(command, project), runsIn) === "",
+    ) || onlyUnitProjects(text)
+  );
+}
+
+const DIRECTORY_CHANGE =
+  /^\s*(?:cd|chdir|pushd|Push-Location|Set-Location|sl)(?:\s+-(?:Literal)?Path)?\s+(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/i;
+const UNFOLLOWED_DIRECTORY_CHANGE =
+  /^\s*(?:[({!]\s*|(?:if|then|else|elif|do|while|until)\s+)*(?:cd|chdir|pushd|popd|Push-Location|Pop-Location|Set-Location|sl)\b(.*)$/i;
+const NAMED_DIRECTORY = /(?:^|\s)(?!-|\d*[<>&])(?:"([^"]*)"|'([^']*)'|([^\s"'<>&|;)}]+))/;
+const PACKAGE_DIRECTORY =
+  /\b(?:npm|pnpm|yarn)\b.*?\s(?:--prefix|--dir|--cwd|-C)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']\S*))/i;
+const WORKSPACE = /\bnpm\b.*?\s(?:--workspace|-w)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']\S*))/i;
+const PLAYWRIGHT_CONFIG = /\bplaywright\b.*?\s(?:--config|-c)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']\S*))/gi;
+const GIT_BASH_DRIVE = /^\/([A-Za-z])(?=\/|$)/;
+const PREVIOUS_DIRECTORY = "-";
+
+/** A directory a shell names, from `from`: `~` is the home directory and, on Windows, `/c/...` of Git Bash is `C:/...`. */
+function shellPath(path: string, from: string): string {
+  const home = path === "~" || path.startsWith("~/") ? `${homedir()}${path.slice(1)}` : path;
+  const native = process.platform === "win32" ? home.replace(GIT_BASH_DRIVE, (_, drive: string) => `${drive}:`) : home;
+  return resolve(from, native);
+}
+
+/** The nearest directory at or above `dir` that holds the project facts, else `fallback`. */
+function factsDirOf(dir: string, fallback: string): string {
+  for (let current = dir; ; current = dirname(current)) {
+    if (exists(join(current, PROJECT_FACTS_PATH))) {
+      return current;
+    }
+    if (dirname(current) === current) {
+      return fallback;
+    }
+  }
+}
+
+/** The package directory an npm, pnpm or yarn command runs in: its `--prefix`, `--dir`, `--cwd` or `-C` from `dir`, else `dir`. */
+function packageDirOf(text: string, dir: string): string {
+  const prefix = PACKAGE_DIRECTORY.exec(text);
+  const packageDir = prefix === null ? undefined : (prefix[1] ?? prefix[2] ?? prefix[3]);
+  return packageDir === undefined ? dir : shellPath(packageDir, dir);
+}
+
+/** The directory a command runs its script in from `dir`: npm's `--workspace` in its package directory, else that. */
+function runDirOf(text: string, dir: string): string {
+  const packageDir = packageDirOf(text, dir);
+  const workspace = WORKSPACE.exec(text);
+  const path = workspace === null ? undefined : (workspace[1] ?? workspace[2] ?? workspace[3]);
+  return path === undefined ? packageDir : shellPath(path, packageDir);
+}
+
+/** The Playwright configs a command names with `--config` or `-c`, from the directory it runs in. */
+function configsOf(text: string, runsIn: string): string[] {
+  return [...text.matchAll(PLAYWRIGHT_CONFIG)].map((match) =>
+    shellPath(match[1] ?? match[2] ?? match[3] ?? "", runsIn),
+  );
+}
+
+/**
+ * Each command of a chain with a project it may run in, one entry per project: the one whose facts are nearest to its
+ * directory, which starts at the shell's (`cwd`), moves with `cd`, `pushd`, `Push-Location` or `Set-Location` and, for
+ * one npm, pnpm or yarn command, with its `--prefix`, `--dir`, `--cwd` or `-C`; and the project of each `--workspace`
+ * or Playwright `--config` it names. A change the guard cannot follow (`popd`, `Pop-Location`, `cd -`, `cd` alone, a
+ * change with options, a redirection, in a subshell, a group or a condition, or one that a single `&` sends to the
+ * background) leaves every directory the chain has been in, and the one it names, as candidates, the shell's and the
+ * session's included, and the rest of its own segment is judged in all of them. A directory under no project's facts
+ * keeps the session's project.
+ */
+function commandsWithProject(
+  command: string,
+  start: string,
+  projectDir: string,
+): { text: string; project: string; runsIn: string }[] {
+  const found: { text: string; project: string; runsIn: string }[] = [];
+  const visited = new Set([start, projectDir]);
+  let dirs = [start];
+  for (const text of command.split(/\s*(?:;|&&|\|\||\||\r?\n|`|\$\()\s*/).filter((part) => part.trim() !== "")) {
+    const change = DIRECTORY_CHANGE.exec(text);
+    const target = change === null ? undefined : (change[1] ?? change[2] ?? change[3] ?? "");
+    if (target !== undefined && target !== PREVIOUS_DIRECTORY) {
+      dirs = [...new Set(dirs.map((dir) => shellPath(target, dir)))];
+      for (const dir of dirs) {
+        visited.add(dir);
+      }
+      continue;
+    }
+    const unfollowed = UNFOLLOWED_DIRECTORY_CHANGE.exec(text);
+    if (unfollowed !== null) {
+      const named = NAMED_DIRECTORY.exec(unfollowed[1] ?? "");
+      const path = named === null ? undefined : (named[1] ?? named[2] ?? named[3]);
+      const into = path === undefined || path === PREVIOUS_DIRECTORY ? [] : dirs.map((dir) => shellPath(path, dir));
+      for (const dir of into) {
+        visited.add(dir);
+      }
+      dirs = [...visited];
+    }
+    for (const dir of dirs) {
+      const runsIn = runDirOf(text, dir);
+      const paths = [packageDirOf(text, dir), runsIn, ...configsOf(text, runsIn)];
+      const projects = new Set(paths.map((path) => factsDirOf(path, projectDir)));
+      for (const project of projects) {
+        found.push({ text, project, runsIn });
+      }
+    }
+  }
+  return found;
+}
+
 const SHARED = "the stand is shared (STAND_MODE=shared)";
 const UNKNOWN_MODE =
   "the stand may be shared: the run's variables cannot be read, so STAND_MODE is unknown (node .claude/checks/stand.mts says why)";
@@ -982,6 +1153,16 @@ function listsOnly(text: string): boolean {
  * the main session included. A best-effort net under the read-only rules, not an allowlist: the restricted agents keep
  * their own.
  *
+ * Each command of a chain is judged in the project it runs in, the one whose facts are nearest to its directory: the
+ * shell's (`cwd` of the hook input, else `projectDir`), moved by `cd`, `pushd`, `Push-Location` or `Set-Location` and,
+ * for one npm, pnpm or yarn command, by its `--prefix`, `--dir`, `--cwd` or `-C`; and in the project of each npm
+ * `--workspace` or Playwright `--config` it names. After a change the guard cannot follow (`popd`, `Pop-Location`,
+ * `cd -`, `cd` alone, a change with options or a redirection, in a subshell, a group or a condition, or sent to the
+ * background with `&`) it is judged in every directory the chain has been in and the one the change names, the shell's
+ * and the session's included, and blocked when any of them is shared; the rest of that change's own segment is judged
+ * too. A session opened in one repository that runs a command in another gets that repository's stand; a directory
+ * under no project's facts keeps `projectDir`'s.
+ *
  * The stand mode is read for each configuration that the command names (`CONFIGURATION=<name>` or
  * `$env:CONFIGURATION=`), else for the one that the shell or the suite's `.env` names. When the run's variables cannot
  * be read, such as in a suite with configurations that names none, the stand counts as shared.
@@ -990,7 +1171,8 @@ function listsOnly(text: string): boolean {
  * `suiteDir` runs it, its aliases (`tst`, `run-script`, `rum`, `urn`) and any letter case. `--prefix`, `--workspace`,
  * `-C` and `-w` always take a value, quoted or not, so `npm --prefix test run typecheck` is no test run; any other
  * option takes the next word as its value unless that word is a subcommand, so `npm --loglevel warn test` is one. A
- * run counts as the unit tests only when it is the facts' command or every `--project` it names is `unit`.
+ * run counts as the unit tests only when it is the facts' command, the npm script of that command with nothing after
+ * it (`npm run test:unit` in the suite's directory), or every `--project` it names is `unit`.
  */
 export function sharedStandBlockReason(input: unknown, projectDir: string = process.cwd()): string | undefined {
   if (!isRecord(input) || (input["tool_name"] !== "Bash" && input["tool_name"] !== "PowerShell")) {
@@ -1001,19 +1183,20 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
   if (typeof command !== "string") {
     return undefined;
   }
-  const why = sharedStandReason(projectDir, command);
-  if (why === undefined) {
-    return undefined;
-  }
-  const commands = factsCommands(projectDir);
+  const start = typeof input["cwd"] === "string" && input["cwd"] !== "" ? input["cwd"] : projectDir;
   const shown = JSON.stringify(command.trim().slice(0, MAX_SHOWN_COMMAND));
   // Each command of a chain on its own, so an allowed one never carries another through.
-  for (const text of command.split(/\s*(?:;|&&|\|\||\||\r?\n|`|\$\()\s*/).filter((part) => part.trim() !== "")) {
+  for (const { text, project, runsIn } of commandsWithProject(command, start, projectDir)) {
+    const why = sharedStandReason(project, command);
+    if (why === undefined) {
+      continue;
+    }
+    const commands = factsCommands(project);
     const seeds = SEED_RUN.test(text) || (commands?.seed !== undefined && text.includes(commands.seed));
     if (seeds) {
       return `${why}: never seed it; seed a throwaway stack instead; blocked: ${shown}`;
     }
-    const unit = commands?.unit.includes(text.trim()) === true || onlyUnitProjects(text);
+    const unit = isUnitRun(text, commands?.unit ?? [], runsIn, project);
     if (text.includes(PROVE_FAILS_PATH)) {
       return `${why}: prove-fails runs the test; prove it on a throwaway stack; blocked: ${shown}`;
     }
@@ -1079,5 +1262,5 @@ export function hookBlockReason(input: unknown, projectDir: string = process.cwd
     return undefined;
   }
   const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
-  return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null and node ${CHECKS_DIR}/<module>.mts, never on a .env file; blocked: ${shown}`;
+  return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null and node ${CHECKS_DIR}/<module>.mts, each led by CONFIGURATION=<name> only for a configuration of the suite, never on a .env file; blocked: ${shown}`;
 }

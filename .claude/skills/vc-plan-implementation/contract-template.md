@@ -100,5 +100,9 @@ Drops: <case ids no test will cover, only when it drops a case>
 
 <why>
 
+#### <the section it changes, only when it changes a section's text: Verification, Platform defects, Stand needs, Cases, ...>
+
+<that section's whole new text, as it reads once the amendment is approved>
+
 Approved: <who>, <YYYY-MM-DD>
 -->

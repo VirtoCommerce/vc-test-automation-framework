@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
+import { effectiveContract } from "./contract-sections.mts";
+
 /** What `reconcile-run` reads from the disk to decide whether a report is stale; replaceable for a test. */
 export type SourceIo = {
   read: (path: string) => string | undefined;
@@ -11,7 +13,6 @@ type Series = { projects: string[]; flags: Map<string, string>; specs: string[] 
 
 const SERIES_FLAGS = ["workers", "repeat-each", "retries", "grep"] as const;
 const SPEC_TOKEN = /\.(?:spec|test)\.[cm]?[jt]sx?(?::\d+)?$/;
-const COMMENT = /<!--[\s\S]*?-->/g;
 const EXTENSIONS = ["", ".ts", ".mts", ".tsx", ".js", ".mjs", "/index.ts", "/index.js"];
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g;
 const MAX_FILES = 2000;
@@ -22,6 +23,11 @@ const VALUE_FLAGS = [PROJECT_FLAG, ...SERIES_FLAGS] as const;
 const SHORT_FLAGS: Readonly<Record<string, string>> = { g: "grep", j: "workers" };
 const SHELL_WORD = /(?:[^\s"']+|"[^"]*"|'[^']*')+/g;
 const QUOTED = /"([^"]*)"|'([^']*)'/g;
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const LAUNCHER = /(?:^|[\\/])(?:npx|npm|pnpm|yarn|bun|node|playwright)(?:\.cmd|\.exe)?$/i;
+const NEGATION = /\b(?:no|not|without|never)\b/i;
+const CLAUSE_END = /[:.;!?–—]/;
+const CONNECTOR_ONLY = /^[\s,]*(?:(?:or|nor|and)[\s,]*)*$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -87,9 +93,9 @@ function shellWords(text: string): string[] {
   );
 }
 
-/** The text of `## Verification` of a contract, without comments. */
+/** The text of `## Verification` of the effective contract (the base with its approved amendments), without comments. */
 function verificationOf(markdown: string): string[] {
-  const lines = markdown.replace(COMMENT, "").split(/\r?\n/);
+  const lines = effectiveContract(markdown).split(/\r?\n/);
   const start = lines.findIndex((line) => /^## Verification\s*$/.test(line));
   if (start < 0) {
     return [];
@@ -99,14 +105,74 @@ function verificationOf(markdown: string): string[] {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-/** The test commands the contract's Verification writes: a command with a series flag, a project or a spec file. */
+/** Whether the words are a command: the first word after the variables it sets is no option, so not a mention of a flag. */
+function isCommand(words: readonly string[]): boolean {
+  const first = words.find((word) => !ASSIGNMENT.test(word));
+  return first !== undefined && !first.startsWith("-");
+}
+
+/**
+ * The command of a line without code spans: its words from the first test runner on (`Run: npx playwright test …`,
+ * `cross-env CONFIGURATION=pa npx …`), unless the words before that runner negate it; none without a runner.
+ */
+function plainCommand(text: string): string[] | undefined {
+  const words = shellWords(text);
+  const runner = words.findIndex((word) => LAUNCHER.test(word));
+  return runner < 0 || NEGATION.test(words.slice(0, runner).join(" ")) ? undefined : words.slice(runner);
+}
+
+/**
+ * Whether the prose before a code span negates it: a negating word after the prose's last clause mark
+ * (`without \``, `but not with \``, not `not flaky: \``), or prose that only joins it to a negated span (`or`, `and`).
+ */
+function negates(prose: string, previous: boolean): boolean {
+  const clause = prose.split(CLAUSE_END).at(-1) ?? "";
+  return NEGATION.test(clause) || (previous && CONNECTOR_ONLY.test(prose));
+}
+
+/**
+ * The commands of one Verification line, as words: each code span that is a command, with the option-only spans that
+ * follow it on the line (`\`npx playwright test …\` with \`--repeat-each=5\``) unless the prose right before them
+ * negates them (`no`, `not`, `without`, `never`, see {@link negates}); a line without code spans from its first test
+ * runner on.
+ */
+function lineCommands(text: string): string[][] {
+  if (!text.includes("`")) {
+    const command = plainCommand(text);
+    return command === undefined ? [] : [command];
+  }
+  const commands: string[][] = [];
+  let current: string[] | undefined;
+  let prose = "";
+  let negated = false;
+  for (const [index, part] of text.split("`").entries()) {
+    if (index % 2 === 0) {
+      prose = part;
+      continue;
+    }
+    const words = shellWords(part);
+    negated = negates(prose, negated);
+    if (isCommand(words)) {
+      current = [...words];
+      commands.push(current);
+    } else if (current !== undefined && !negated) {
+      current.push(...words);
+    }
+  }
+  return commands;
+}
+
+/**
+ * The test commands the contract's Verification writes: a command with a series flag, a project or a spec file. A
+ * fragment that starts with an option names a flag in the prose and is no command of its own: it joins the command
+ * before it on the same line, unless the prose negates it (`No \`--workers=1\`: …` is no flag the series must pass).
+ */
 export function contractSeries(markdown: string): Series[] {
   const series: Series[] = [];
   for (const line of verificationOf(markdown)) {
     const text = line.replace(/^\s*(?:[-*]|\d+\.)\s+/, "");
-    const segments = text.includes("`") ? text.split("`").filter((_, index) => index % 2 === 1) : [text];
-    for (const segment of segments) {
-      const parsed = parseSeries(shellWords(segment));
+    for (const words of lineCommands(text)) {
+      const parsed = parseSeries(words);
       if (parsed.projects.length > 0 || parsed.flags.size > 0 || parsed.specs.length > 0) {
         series.push(parsed);
       }

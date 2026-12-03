@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
@@ -35,6 +36,8 @@ const USAGE = [
   "                                            ask for what it needs and check that it is ready",
   "  npx vc-qa-agents doctor [--skip-verify]   check again that the suite is ready",
   "  npx vc-qa-agents uninstall                remove the files of the QA agents that are unchanged since install",
+  "  npx vc-qa-agents --help                   print this usage and change nothing",
+  "Run it from the repository root: it refuses a subdirectory of a git repository and a directory below the agents.",
 ].join("\n");
 const HOOK_SCRIPT = ".claude/hooks/readonly-shell.mts";
 const SECRET_READ_RULE = "Read(**/.env)";
@@ -43,6 +46,8 @@ const GUARD_FILES = [HOOK_SCRIPT, ".claude/checks/readonly-shell.mts"];
 const MCP_FILE = ".mcp.json";
 const BROWSER_SERVER = "playwright";
 const FACTS_FILE = ".qa/project.json";
+const GIT_DIR = ".git";
+const PLACED_COMMANDS = ["uninstall", "doctor"];
 const FIXTURES_FILE = "fixtures/index.ts";
 const FACTS_CHECK = ".claude/checks/project-facts.mts";
 const CANCELLED = "cancelled";
@@ -439,8 +444,9 @@ const SUITE_SCRIPTS = {
   typecheck: "tsc --noEmit",
   check: "biome check --write .",
   "check:ci": "biome ci .",
-  codegen:
-    "node scripts/check-platform.ts && graphql-codegen --config codegen.ts && node scripts/generate-rest-types.ts",
+  codegen: "npm run codegen:rest && npm run codegen:graphql",
+  "codegen:rest": "node scripts/check-platform.ts && node scripts/generate-rest-types.ts",
+  "codegen:graphql": "graphql-codegen --config codegen.ts",
   pretest: "node -e \"require('node:fs').rmSync('reports/allure-results', { recursive: true, force: true })\"",
   test: "playwright test",
   report: "allure generate reports/allure-results --clean",
@@ -840,7 +846,51 @@ async function doctor(target, switches) {
   return [formatTable(rows), "", ...verdictLines(target, rows)];
 }
 
+function ancestorWith(start, paths, last) {
+  let dir = start;
+  for (let parent = dirname(dir); parent !== dir && dir !== last; parent = dirname(dir)) {
+    dir = parent;
+    if (paths.some((path) => existsSync(join(dir, path)))) {
+      return dir;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Refuses a target that is not where the agents belong: below a directory of the same git repository that already
+ * holds them or their facts, or inside a git repository but not at its root. A target with its own `.git` (a
+ * repository or a worktree, even one nested in another repository) is a root; a repository at the home directory (a
+ * dotfiles repository) does not count.
+ */
+function checkPlacement(target) {
+  if (existsSync(join(target, GIT_DIR))) {
+    return;
+  }
+  const found = ancestorWith(target, [GIT_DIR]);
+  const repository = found === undefined || relative(found, homedir()) === "" ? undefined : found;
+  const kit = ancestorWith(target, [MANIFEST_FILE, FACTS_FILE], repository);
+  if (kit !== undefined) {
+    throw new Error(
+      `${target}: the QA agents are already set up in ${kit}; run vc-qa-agents there. The agents live at the ` +
+        "repository root, and .qa/project.json names the suite's directory as suiteDir.",
+    );
+  }
+  if (repository !== undefined) {
+    throw new Error(
+      `${target} is inside the git repository ${repository}, not its root: run vc-qa-agents from ${repository}. ` +
+        "npx vc-qa-agents init <suite directory> writes a suite into a subdirectory.",
+    );
+  }
+}
+
 function main(target, { command, positional, switches, values }) {
+  if (command === "help") {
+    return [USAGE];
+  }
+  if (!(PLACED_COMMANDS.includes(command) && existsSync(join(target, MANIFEST_FILE)))) {
+    checkPlacement(target);
+  }
   readManifest(target);
   if (command === "init") {
     return init(target, { switches, values, suiteDir: suiteDirOf(positional) });

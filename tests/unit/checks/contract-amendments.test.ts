@@ -99,11 +99,11 @@ test.describe("the effective contract: the base with its approved amendments", (
   });
 
   test("the later of two approved amendments that restate a section wins", () => {
-    const serial = amendment(
-      "A-2 the tests run one at a time again",
+    const twoWorkers = amendment(
+      "A-2 the tests run on two workers",
       [
         "Cases: C-01, C-02",
-        "Changes: ## Verification runs one worker again",
+        "Changes: ## Verification runs two workers",
         "",
         "#### Verification",
         "",
@@ -111,7 +111,7 @@ test.describe("the effective contract: the base with its approved amendments", (
       ].join("\n"),
     );
 
-    expect(workersOf(amended(PARALLEL_VERIFICATION, serial))).toEqual(["2"]);
+    expect(workersOf(amended(PARALLEL_VERIFICATION, twoWorkers))).toEqual(["2"]);
   });
 
   test("the check reads the platform defects an approved amendment restates", () => {

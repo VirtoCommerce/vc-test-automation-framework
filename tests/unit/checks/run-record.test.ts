@@ -57,4 +57,22 @@ test.describe("argvDifferences", () => {
 
     expect(argvDifferences(reportOf(SERIES), contract)).toEqual([]);
   });
+
+  test("reads a flag after a clause the negation does not reach, and none joined to a negated one", () => {
+    expect(argvDifferences(reportOf(SERIES), contractWith(`- \`${SERIES}\`, not flaky: \`--workers=2\``))).toEqual([
+      "--workers=2 in the contract's Verification, not given in the series",
+    ]);
+    expect(
+      argvDifferences(reportOf(SERIES), contractWith(`- \`${SERIES}\` without \`--workers=1\` or \`--repeat-each=5\``)),
+    ).toEqual([]);
+  });
+
+  test("reads a line without code spans from its first test runner on", () => {
+    for (const line of [`- Run: ${SERIES} --workers=2`, `- cross-env CONFIGURATION=local ${SERIES} --workers=2`]) {
+      expect(argvDifferences(reportOf(SERIES), contractWith(line)), line).toEqual([
+        "--workers=2 in the contract's Verification, not given in the series",
+      ]);
+    }
+    expect(argvDifferences(reportOf(SERIES), contractWith(`- Do not run ${SERIES} --workers=2`))).toEqual([]);
+  });
 });

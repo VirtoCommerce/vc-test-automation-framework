@@ -14,8 +14,10 @@ removed.
 
 `reconcile-run` reads only commands from the contract's Verification: a fragment that starts with an option, such as
 "No `--workers=1`: every case creates its own customer", names a flag in the prose and is no longer read as a flag the
-series must pass, and a line without code spans is a command only when it starts with a test runner. A flag in its own
-code span after a command on the same line joins that command unless the prose before it negates it.
+series must pass, and a line without code spans is read from its first test runner on (`Run: npx playwright test …`)
+unless the words before the runner negate it. A flag in its own code span after a command on the same line joins that
+command unless the prose right before it negates it (`without \`--workers=1\``, also `… or \`--retries=1\``); a
+negation that a clause mark closes (`not flaky: \`--repeat-each=10\``) does not reach the flag.
 
 `introspect.mts graphql` says when the stand answers an empty schema, as a platform without xAPI does, and points at
 the platform's installed modules, instead of failing with "unknown type: Query"; a schema it cannot build names the
@@ -33,14 +35,17 @@ a second assignment or any other variable is still refused. The facts need no ne
 suite's own files.
 
 The shared-stand guard judges each command of a chain in the repository it runs in, found from the shell's directory
-and moved by `cd`, `pushd`, `Set-Location` and npm's or pnpm's `--prefix`, `--dir` or `-C` (Git Bash's `/c/...` paths
+and moved by `cd`, `pushd`, `Set-Location` and npm's, pnpm's or yarn's `--prefix`, `--dir`, `--cwd` or `-C` (Git Bash's `/c/...` paths
 included), instead of the repository the session was opened in. A session in one repository no longer gets another
 repository's `STAND_MODE` for `cd <other repository>/suite && npm run test:unit`, and a command that moves onto a shared
 stand from a throwaway one is now refused. A directory outside every repository with facts keeps the session's stand.
 A command is also judged in the repository of the npm `--workspace` or Playwright `--config` it names, and after a
-change of directory the guard cannot follow (`popd`, `Pop-Location`, `cd -`, `cd` alone) in every directory the chain
-has been in, refused when any of them is on a shared stand. The facts' unit tests are also known by their npm script
-run alone in the package directory of the facts' command (`npm run test:unit` in the suite's directory).
+change of directory the guard cannot follow (`popd`, `Pop-Location`, `cd -`, `cd` alone, a change with options or a
+redirection, in a subshell, a group or a condition, or one a single `&` sends to the background) in every directory the
+chain has been in and the one the change names, refused when any of them is on a shared stand; what follows such a
+change in its own segment is judged too. The facts' unit tests, by their command or by their npm script run alone, count
+only in the directory the facts' command runs in (`npm run test:unit` in the suite's directory, or `npm -w <suite> run
+test:unit` from the root).
 
 `prove-fails` proves an assertion that lives in a helper the test calls, such as a service class method, with
 `--in=<file>`: it changes that file's `expect(...)` on the line given and runs the test from the spec, and prints the

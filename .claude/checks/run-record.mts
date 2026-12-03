@@ -26,6 +26,8 @@ const QUOTED = /"([^"]*)"|'([^']*)'/g;
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const LAUNCHER = /(?:^|[\\/])(?:npx|npm|pnpm|yarn|bun|node|playwright)(?:\.cmd|\.exe)?$/i;
 const NEGATION = /\b(?:no|not|without|never)\b/i;
+const CLAUSE_END = /[:.;!?–—]/;
+const CONNECTOR_ONLY = /^[\s,]*(?:(?:or|nor|and)[\s,]*)*$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -109,35 +111,51 @@ function isCommand(words: readonly string[]): boolean {
   return first !== undefined && !first.startsWith("-");
 }
 
-/** Whether a line without code spans is a command: the first word after its variables starts a test runner. */
-function isPlainCommand(words: readonly string[]): boolean {
-  const first = words.find((word) => !ASSIGNMENT.test(word));
-  return first !== undefined && LAUNCHER.test(first);
+/**
+ * The command of a line without code spans: its words from the first test runner on (`Run: npx playwright test …`,
+ * `cross-env CONFIGURATION=pa npx …`), unless the words before that runner negate it; none without a runner.
+ */
+function plainCommand(text: string): string[] | undefined {
+  const words = shellWords(text);
+  const runner = words.findIndex((word) => LAUNCHER.test(word));
+  return runner < 0 || NEGATION.test(words.slice(0, runner).join(" ")) ? undefined : words.slice(runner);
+}
+
+/**
+ * Whether the prose before a code span negates it: a negating word after the prose's last clause mark
+ * (`without \``, `but not with \``, not `not flaky: \``), or prose that only joins it to a negated span (`or`, `and`).
+ */
+function negates(prose: string, previous: boolean): boolean {
+  const clause = prose.split(CLAUSE_END).at(-1) ?? "";
+  return NEGATION.test(clause) || (previous && CONNECTOR_ONLY.test(prose));
 }
 
 /**
  * The commands of one Verification line, as words: each code span that is a command, with the option-only spans that
- * follow it on the line (`\`npx playwright test …\` with \`--repeat-each=5\``) unless the prose before them negates
- * them (`no`, `not`, `without`, `never`); a line without code spans only when it starts with a test runner.
+ * follow it on the line (`\`npx playwright test …\` with \`--repeat-each=5\``) unless the prose right before them
+ * negates them (`no`, `not`, `without`, `never`, see {@link negates}); a line without code spans from its first test
+ * runner on.
  */
 function lineCommands(text: string): string[][] {
   if (!text.includes("`")) {
-    const words = shellWords(text);
-    return isPlainCommand(words) ? [words] : [];
+    const command = plainCommand(text);
+    return command === undefined ? [] : [command];
   }
   const commands: string[][] = [];
   let current: string[] | undefined;
   let prose = "";
+  let negated = false;
   for (const [index, part] of text.split("`").entries()) {
     if (index % 2 === 0) {
       prose = part;
       continue;
     }
     const words = shellWords(part);
+    negated = negates(prose, negated);
     if (isCommand(words)) {
       current = [...words];
       commands.push(current);
-    } else if (current !== undefined && !NEGATION.test(prose)) {
+    } else if (current !== undefined && !negated) {
       current.push(...words);
     }
   }

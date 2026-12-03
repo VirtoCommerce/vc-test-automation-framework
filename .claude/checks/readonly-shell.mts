@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { passwordNames, runVariables } from "./browser-secrets.mts";
@@ -939,6 +940,71 @@ function onlyUnitProjects(text: string): boolean {
   return projects.length > 0 && projects.every((project) => project === "unit");
 }
 
+const NPM_SCRIPT_ONLY = new RegExp(String.raw`^\s*${NPM_RUN}${NPM_SCRIPT}([\w:.-]+)\s*$`, "i");
+
+/** The npm script a command runs when it is nothing more: `npm [options] run <script>`, with no argument after it. */
+function npmScriptOf(text: string): string | undefined {
+  return NPM_SCRIPT_ONLY.exec(text)?.[1];
+}
+
+/** Whether a command runs the facts' unit tests: their command, their npm script alone, or only `unit` projects. */
+function isUnitRun(text: string, unit: readonly string[]): boolean {
+  const script = npmScriptOf(text);
+  return (
+    unit.includes(text.trim()) ||
+    (script !== undefined && unit.some((command) => npmScriptOf(command) === script)) ||
+    onlyUnitProjects(text)
+  );
+}
+
+const DIRECTORY_CHANGE =
+  /^\s*(?:cd|chdir|pushd|Set-Location|sl)(?:\s+-(?:Literal)?Path)?\s+(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/i;
+const PACKAGE_DIRECTORY = /\b(?:npm|pnpm)\b.*?\s(?:--prefix|--dir|-C)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']\S*))/i;
+const GIT_BASH_DRIVE = /^\/([A-Za-z])(?=\/|$)/;
+const PREVIOUS_DIRECTORY = "-";
+
+/** A directory a shell names, from `from`: `~` is the home directory and, on Windows, `/c/...` of Git Bash is `C:/...`. */
+function shellPath(path: string, from: string): string {
+  const home = path === "~" || path.startsWith("~/") ? `${homedir()}${path.slice(1)}` : path;
+  const native = process.platform === "win32" ? home.replace(GIT_BASH_DRIVE, (_, drive: string) => `${drive}:`) : home;
+  return resolve(from, native);
+}
+
+/** The nearest directory at or above `dir` that holds the project facts, else `fallback`. */
+function factsDirOf(dir: string, fallback: string): string {
+  for (let current = dir; ; current = dirname(current)) {
+    if (exists(join(current, PROJECT_FACTS_PATH))) {
+      return current;
+    }
+    if (dirname(current) === current) {
+      return fallback;
+    }
+  }
+}
+
+/**
+ * Each command of a chain with the project it runs in: the one whose facts are nearest to its directory, which starts
+ * at the shell's (`cwd`), moves with `cd`, `pushd` or `Set-Location` and, for one npm or pnpm command, with its
+ * `--prefix`, `--dir` or `-C`. A directory under no project's facts, and `cd -`, keep the session's project.
+ */
+function commandsWithProject(command: string, start: string, projectDir: string): { text: string; project: string }[] {
+  const found: { text: string; project: string }[] = [];
+  let dir = start;
+  for (const text of command.split(/\s*(?:;|&&|\|\||\||\r?\n|`|\$\()\s*/).filter((part) => part.trim() !== "")) {
+    const change = DIRECTORY_CHANGE.exec(text);
+    const target = change === null ? undefined : (change[1] ?? change[2] ?? change[3] ?? "");
+    if (target !== undefined) {
+      dir = target === PREVIOUS_DIRECTORY ? projectDir : shellPath(target, dir);
+      continue;
+    }
+    const prefix = PACKAGE_DIRECTORY.exec(text);
+    const packageDir = prefix === null ? undefined : (prefix[1] ?? prefix[2] ?? prefix[3]);
+    const runsIn = packageDir === undefined ? dir : shellPath(packageDir, dir);
+    found.push({ text, project: factsDirOf(runsIn, projectDir) });
+  }
+  return found;
+}
+
 const SHARED = "the stand is shared (STAND_MODE=shared)";
 const UNKNOWN_MODE =
   "the stand may be shared: the run's variables cannot be read, so STAND_MODE is unknown (node .claude/checks/stand.mts says why)";
@@ -1014,6 +1080,11 @@ function listsOnly(text: string): boolean {
  * the main session included. A best-effort net under the read-only rules, not an allowlist: the restricted agents keep
  * their own.
  *
+ * Each command of a chain is judged in the project it runs in, the one whose facts are nearest to its directory: the
+ * shell's (`cwd` of the hook input, else `projectDir`), moved by `cd`, `pushd` or `Set-Location` and, for one npm or
+ * pnpm command, by its `--prefix`, `--dir` or `-C`. A session opened in one repository that runs a command in another
+ * gets that repository's stand; a directory under no project's facts keeps `projectDir`'s.
+ *
  * The stand mode is read for each configuration that the command names (`CONFIGURATION=<name>` or
  * `$env:CONFIGURATION=`), else for the one that the shell or the suite's `.env` names. When the run's variables cannot
  * be read, such as in a suite with configurations that names none, the stand counts as shared.
@@ -1022,7 +1093,8 @@ function listsOnly(text: string): boolean {
  * `suiteDir` runs it, its aliases (`tst`, `run-script`, `rum`, `urn`) and any letter case. `--prefix`, `--workspace`,
  * `-C` and `-w` always take a value, quoted or not, so `npm --prefix test run typecheck` is no test run; any other
  * option takes the next word as its value unless that word is a subcommand, so `npm --loglevel warn test` is one. A
- * run counts as the unit tests only when it is the facts' command or every `--project` it names is `unit`.
+ * run counts as the unit tests only when it is the facts' command, the npm script of that command with nothing after
+ * it (`npm run test:unit` in the suite's directory), or every `--project` it names is `unit`.
  */
 export function sharedStandBlockReason(input: unknown, projectDir: string = process.cwd()): string | undefined {
   if (!isRecord(input) || (input["tool_name"] !== "Bash" && input["tool_name"] !== "PowerShell")) {
@@ -1033,19 +1105,20 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
   if (typeof command !== "string") {
     return undefined;
   }
-  const why = sharedStandReason(projectDir, command);
-  if (why === undefined) {
-    return undefined;
-  }
-  const commands = factsCommands(projectDir);
+  const start = typeof input["cwd"] === "string" && input["cwd"] !== "" ? input["cwd"] : projectDir;
   const shown = JSON.stringify(command.trim().slice(0, MAX_SHOWN_COMMAND));
   // Each command of a chain on its own, so an allowed one never carries another through.
-  for (const text of command.split(/\s*(?:;|&&|\|\||\||\r?\n|`|\$\()\s*/).filter((part) => part.trim() !== "")) {
+  for (const { text, project } of commandsWithProject(command, start, projectDir)) {
+    const why = sharedStandReason(project, command);
+    if (why === undefined) {
+      continue;
+    }
+    const commands = factsCommands(project);
     const seeds = SEED_RUN.test(text) || (commands?.seed !== undefined && text.includes(commands.seed));
     if (seeds) {
       return `${why}: never seed it; seed a throwaway stack instead; blocked: ${shown}`;
     }
-    const unit = commands?.unit.includes(text.trim()) === true || onlyUnitProjects(text);
+    const unit = isUnitRun(text, commands?.unit ?? []);
     if (text.includes(PROVE_FAILS_PATH)) {
       return `${why}: prove-fails runs the test; prove it on a throwaway stack; blocked: ${shown}`;
     }

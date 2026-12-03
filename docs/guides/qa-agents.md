@@ -306,7 +306,10 @@ one the suite brings up and throws away, and nothing is refused. Any other value
 
 In a suite with configurations, the hook reads the stand mode of the configuration that a command names, such as
 `CONFIGURATION=client_dev npm test`, else of the one that the shell or `.env` names. When it cannot read the run's
-variables, such as when the suite has configurations and nothing names one, it counts the stand as shared. The hook is
+variables, such as when the suite has configurations and nothing names one, it counts the stand as shared. A command
+is judged in the repository it runs in: the shell's directory, moved by `cd`, `pushd`, `Set-Location` or npm's
+`--prefix`, so a session opened in one repository that runs `cd ../other-repo/suite && npm test` gets the other
+repository's stand, and a directory outside every repository with `.qa/project.json` keeps the session's. The hook is
 a net under the rules, not a sandbox: a command it does not recognise passes.
 
 A case that cannot be built yet, such as one that needs an endpoint that does not exist, a live integration the stand

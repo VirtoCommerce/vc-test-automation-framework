@@ -27,3 +27,10 @@ after the output file of a listing, when `<name>` is a configuration of the suit
 so the judge can run `contract.mts check --implemented` and `prove-fails` in a suite with configurations. Another name,
 a second assignment or any other variable is still refused. The facts need no new field: the configurations are the
 suite's own files.
+
+The shared-stand guard judges each command of a chain in the repository it runs in, found from the shell's directory
+and moved by `cd`, `pushd`, `Set-Location` and npm's or pnpm's `--prefix`, `--dir` or `-C` (Git Bash's `/c/...` paths
+included), instead of the repository the session was opened in. A session in one repository no longer gets another
+repository's `STAND_MODE` for `cd <other repository>/suite && npm run test:unit`, and a command that moves onto a shared
+stand from a throwaway one is now refused. A directory outside every repository with facts keeps the session's stand.
+The facts' unit tests are also known by their npm script run alone (`npm run test:unit` in the suite's directory).

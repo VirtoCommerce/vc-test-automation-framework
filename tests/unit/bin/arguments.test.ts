@@ -82,6 +82,19 @@ test.describe("parseArguments", () => {
     expect(parse("uninstall").command).toBe("uninstall");
   });
 
+  test("asks for the usage with --help, -h or help, wherever --help stands", () => {
+    for (const args of [
+      ["--help"],
+      ["-h"],
+      ["help"],
+      ["init", "--help"],
+      ["init", "suite", "-h"],
+      ["--force-ours", "--help"],
+    ]) {
+      expect(parse(...args).command, args.join(" ")).toBe("help");
+    }
+  });
+
   test("makes install the command when there is none", () => {
     expect(parse().command).toBe("install");
     const parsed = parse("--force-ours");

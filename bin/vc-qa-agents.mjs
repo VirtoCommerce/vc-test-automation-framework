@@ -35,6 +35,8 @@ const USAGE = [
   "                                            ask for what it needs and check that it is ready",
   "  npx vc-qa-agents doctor [--skip-verify]   check again that the suite is ready",
   "  npx vc-qa-agents uninstall                remove the files of the QA agents that are unchanged since install",
+  "  npx vc-qa-agents --help                   print this usage and change nothing",
+  "Run it from the repository root: it refuses a subdirectory of a git repository and a directory below the agents.",
 ].join("\n");
 const HOOK_SCRIPT = ".claude/hooks/readonly-shell.mts";
 const SECRET_READ_RULE = "Read(**/.env)";
@@ -43,6 +45,7 @@ const GUARD_FILES = [HOOK_SCRIPT, ".claude/checks/readonly-shell.mts"];
 const MCP_FILE = ".mcp.json";
 const BROWSER_SERVER = "playwright";
 const FACTS_FILE = ".qa/project.json";
+const GIT_DIR = ".git";
 const FIXTURES_FILE = "fixtures/index.ts";
 const FACTS_CHECK = ".claude/checks/project-facts.mts";
 const CANCELLED = "cancelled";
@@ -840,7 +843,43 @@ async function doctor(target, switches) {
   return [formatTable(rows), "", ...verdictLines(target, rows)];
 }
 
+function ancestorWith(start, paths) {
+  let dir = start;
+  for (let parent = dirname(dir); parent !== dir; parent = dirname(dir)) {
+    dir = parent;
+    if (paths.some((path) => existsSync(join(dir, path)))) {
+      return dir;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Refuses a target that is not where the agents belong: below a directory that already holds them or their facts, or
+ * inside a git repository but not at its root.
+ */
+function checkPlacement(target) {
+  const kit = ancestorWith(target, [MANIFEST_FILE, FACTS_FILE]);
+  if (kit !== undefined) {
+    throw new Error(
+      `${target}: the QA agents are already set up in ${kit}; run vc-qa-agents there. The agents live at the ` +
+        "repository root, and .qa/project.json names the suite's directory as suiteDir.",
+    );
+  }
+  const repository = existsSync(join(target, GIT_DIR)) ? undefined : ancestorWith(target, [GIT_DIR]);
+  if (repository !== undefined) {
+    throw new Error(
+      `${target} is inside the git repository ${repository}, not its root: run vc-qa-agents from ${repository}. ` +
+        "npx vc-qa-agents init <suite directory> writes a suite into a subdirectory.",
+    );
+  }
+}
+
 function main(target, { command, positional, switches, values }) {
+  if (command === "help") {
+    return [USAGE];
+  }
+  checkPlacement(target);
   readManifest(target);
   if (command === "init") {
     return init(target, { switches, values, suiteDir: suiteDirOf(positional) });

@@ -615,7 +615,7 @@ test.describe("vc-qa-agents arguments", () => {
 
   const cases = [
     { args: ["install"], error: 'Unknown command "install"' },
-    { args: ["--help"], error: 'Unknown command "--help"' },
+    { args: ["--nope"], error: 'Unknown command "--nope"' },
     { args: ["init", "--skip-instal"], error: 'Unknown option "--skip-instal" of init' },
   ];
 

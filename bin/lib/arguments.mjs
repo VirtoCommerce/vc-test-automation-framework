@@ -20,9 +20,14 @@ export const SWITCHES = {
 };
 
 const COMMANDS = ["init", "uninstall", "doctor"];
+const HELP_COMMAND = "help";
+const HELP_FLAGS = ["--help", "-h"];
 
 export function parseArguments(args, usage) {
   const [first, ...rest] = args;
+  if (first === HELP_COMMAND || args.some((token) => HELP_FLAGS.includes(token))) {
+    return { command: HELP_COMMAND, positional: [], switches: new Set(), values: {} };
+  }
   const command = first === undefined || SWITCHES.install.includes(first) ? "install" : first;
   if (command === first && !COMMANDS.includes(command)) {
     throw new Error(`Unknown command "${first}".\n${usage}`);

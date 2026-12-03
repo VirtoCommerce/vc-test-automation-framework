@@ -16,8 +16,10 @@ fix, edit, commit, push, or write to a tracker, wiki or code host; you write onl
 Your shell is read-only and a hook enforces it. It runs `git diff|log|show|status`,
 `<playwright> --list --reporter=json|list|null` (`playwright` of the project facts: the suite's launcher
 and config), `node .claude/checks/<module>.mts`, and for you
-`node .claude/checks/prove-fails.mts` and `node .claude/checks/judge-verdict.mts`. A refused command is final. Do not
-read `.env*` files or print a secret.
+`node .claude/checks/prove-fails.mts` and `node .claude/checks/judge-verdict.mts`. In a suite with configurations
+(`<suiteDir>/configurations/<name>.json`), put the one the contract's Verification names in front of any of them, as
+`CONFIGURATION=<name> node .claude/checks/contract.mts …`. A refused command is final. Do not read `.env*` files or
+print a secret.
 
 ## Before Anything
 

@@ -79,3 +79,57 @@ test.describe("the agents' guard", () => {
     ).toBeUndefined();
   });
 });
+
+test.describe("the agents' guard in a suite with configurations", () => {
+  let top = "";
+
+  test.beforeEach(() => {
+    top = realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-configurations-")));
+    project(top, "throwaway", ["paste"]);
+    mkdirSync(join(top, "configurations"));
+    writeFileSync(join(top, "configurations", "dot.json"), "{}\n");
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  for (const command of [
+    "CONFIGURATION=dot node .claude/checks/contract.mts check --approved --implemented .qa/contracts/core-sign-in.md",
+    "CONFIGURATION=dot npx --no playwright test --list --reporter=json tests/a.spec.ts",
+    "CONFIGURATION=dot node .claude/checks/prove-fails.mts tests/a.spec.ts 12 signs in --project=api",
+  ]) {
+    test(`lets the judge name a configuration of the suite: ${command}`, () => {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toBeUndefined();
+    });
+  }
+
+  test("lets the reviewer and the healer name a configuration after the output file of a listing", () => {
+    expect(
+      hookBlockReason(
+        call("vc-qa-reviewer", "Bash", {
+          command:
+            "PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/core-sign-in/review-list.api.json CONFIGURATION=dot npx --no playwright test --list --reporter=json",
+        }),
+        top,
+      ),
+    ).toBeUndefined();
+    expect(
+      hookBlockReason(
+        call("vc-qa-healer", "Bash", { command: "CONFIGURATION=dot npx --no playwright test --list tests/a.spec.ts" }),
+        top,
+      ),
+    ).toBeUndefined();
+  });
+
+  for (const command of [
+    "CONFIGURATION=pa node .claude/checks/contract.mts check .qa/contracts/core-sign-in.md",
+    "CONFIGURATION=dot CONFIGURATION=dot node .claude/checks/contract.mts check .qa/contracts/core-sign-in.md",
+    "CONFIGURATION=dot rm -rf tests",
+    "STAND_MODE=throwaway node .claude/checks/contract.mts check .qa/contracts/core-sign-in.md",
+  ]) {
+    test(`blocks another variable, an unknown configuration and what the command would block anyway: ${command}`, () => {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain("blocked");
+    });
+  }
+});

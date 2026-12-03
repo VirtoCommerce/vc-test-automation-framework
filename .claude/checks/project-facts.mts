@@ -634,6 +634,21 @@ function nonEmpty(value: string | undefined): string | undefined {
   return value === undefined || value === "" ? undefined : value;
 }
 
+/**
+ * The names of the suite's configurations, one per `<suiteDir>/configurations/<name>.json` whose name is a
+ * configuration name; empty for a suite that keeps everything in `.env`.
+ */
+export function suiteConfigurations(projectDir: string, suiteDir: string): string[] {
+  const dir = join(projectDir, suiteFile(suiteDir, CONFIGURATIONS_DIR));
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((file) => file.endsWith(".json"))
+        .map((file) => file.slice(0, -".json".length))
+        .filter((name) => CONFIGURATION_NAME.test(name))
+        .sort()
+    : [];
+}
+
 function hasConfigurations(projectDir: string, suiteDir: string): boolean {
   const dir = join(projectDir, suiteFile(suiteDir, CONFIGURATIONS_DIR));
   return existsSync(dir) && readdirSync(dir).some((file) => file.endsWith(".json"));

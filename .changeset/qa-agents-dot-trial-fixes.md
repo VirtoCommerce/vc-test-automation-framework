@@ -21,3 +21,9 @@ The suite that `vc-qa-agents init` writes splits `npm run codegen` into `codegen
 types) and `codegen:graphql`, and runs REST first: on a platform without xAPI the REST types are written before the
 GraphQL step fails, and `npm run codegen:rest` leaves that step out. A suite written before keeps its own `codegen`
 script and gets the two new ones on the next `init`.
+
+The hook lets the read-only agents and the healer lead an allowed command with `CONFIGURATION=<name>`, or put it
+after the output file of a listing, when `<name>` is a configuration of the suite (`<suiteDir>/configurations/<name>.json`),
+so the judge can run `contract.mts check --implemented` and `prove-fails` in a suite with configurations. Another name,
+a second assignment or any other variable is still refused. The facts need no new field: the configurations are the
+suite's own files.

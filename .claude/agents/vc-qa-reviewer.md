@@ -15,8 +15,8 @@ tracker, wiki or code host; you report.
 
 Your shell is read-only, enforced by a hook. It runs `git diff|log|show|status`,
 `<playwright> --list --reporter=json|list|null` (`playwright` of the project facts: the suite's launcher
-and config) and `node .claude/checks/<module>.mts` only. A refused command is final: do not look
-for a way around it.
+and config) and `node .claude/checks/<module>.mts` only, each led by `CONFIGURATION=<name>` in a suite with
+configurations (`<suiteDir>/configurations/<name>.json`). A refused command is final: do not look for a way around it.
 
 Whether a test checks the behaviour its case claims, and fails when that behaviour breaks, is the judge's call,
 not yours. Do not re-judge it; report an assertion-free test only when you see one.

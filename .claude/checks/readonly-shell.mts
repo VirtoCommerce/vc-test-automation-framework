@@ -9,16 +9,20 @@ import {
   playwrightConfigArgs,
   readProjectFactsIn,
   SHORT_NAME_SEGMENT,
+  suiteConfigurations,
   suitePackageDir,
   toolLauncher,
 } from "./project-facts.mts";
 import { standMode, standOrigins } from "./stand.mts";
 
 /**
- * How the suite's tools start from the repository root (`toolLauncher`) and the suite's Playwright config arguments
- * (`playwrightConfigArgs`), or undefined when the facts cannot be read.
+ * How the suite's tools start from the repository root (`toolLauncher`), the suite's Playwright config arguments
+ * (`playwrightConfigArgs`) and the names of its configurations (`suiteConfigurations`), or undefined when the facts
+ * cannot be read.
  */
-export type SuiteConfig = { launcher: readonly string[]; config: readonly string[] } | undefined;
+export type SuiteConfig =
+  | { launcher: readonly string[]; config: readonly string[]; configurations?: readonly string[] }
+  | undefined;
 
 export const READ_ONLY_AGENTS = ["vc-qa-reviewer", "vc-qa-explorer", "vc-qa-coverage", "vc-qa-judge"] as const;
 
@@ -124,6 +128,7 @@ const TEST_DURATION_ARGUMENTS = [2, 3];
 const PROVE_FAILS_PROJECT = /^--project=[\w.-]+$/;
 const REPORTER_FLAG = /^--reporter=/;
 const OUTPUT_VARIABLE = "PLAYWRIGHT_JSON_OUTPUT_FILE=";
+const CONFIGURATION_VARIABLE = "CONFIGURATION=";
 const REVIEWER_AGENT = "vc-qa-reviewer";
 const REVIEWER_OUTPUT =
   /^PLAYWRIGHT_JSON_OUTPUT_FILE=\.qa\/runs\/(?![Hh][Ee][Aa][Ll]-)[\w-]+\/review-list\.[\w-]+\.json$/;
@@ -319,6 +324,22 @@ function outputPatternOf(agent: string | undefined): RegExp | undefined {
   return bare === HEALER_AGENT ? HEALER_REVIEW_OUTPUT : undefined;
 }
 
+/**
+ * The words without the one `CONFIGURATION=<name>` that leads them, or that follows the output file of a listing,
+ * when `<name>` is a configuration of the suite (`<suiteDir>/configurations/<name>.json`); undefined for another name
+ * or a second assignment, so a command chooses only which of the suite's configurations it runs with.
+ */
+function withoutConfiguration(tokens: readonly string[], config: SuiteConfig): readonly string[] | undefined {
+  const index = tokens[0]?.startsWith(OUTPUT_VARIABLE) === true ? 1 : 0;
+  const word = tokens[index] ?? "";
+  if (!word.startsWith(CONFIGURATION_VARIABLE)) {
+    return tokens;
+  }
+  const rest = [...tokens.slice(0, index), ...tokens.slice(index + 1)];
+  const known = config?.configurations?.includes(word.slice(CONFIGURATION_VARIABLE.length)) === true;
+  return known && rest[index]?.startsWith(CONFIGURATION_VARIABLE) !== true ? rest : undefined;
+}
+
 function withoutOutputAssignment(tokens: readonly string[], agent: string | undefined): readonly string[] | undefined {
   const [first = ""] = tokens;
   if (!first.startsWith(OUTPUT_VARIABLE)) {
@@ -338,8 +359,10 @@ function withoutOutputAssignment(tokens: readonly string[], agent: string | unde
  * tool whose next word is a flag), or `npm exec --prefix <suiteDir> --no --` for a suite that is its own npm project,
  * so npm never fetches a package. Only `vc-qa-reviewer` may lead the listing with
  * `PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/<contract-name>/review-list.<project>.json`, `<contract-name>` not starting
- * with `heal-`, and `vc-qa-healer` only with the directory `heal-<slug>`. No chaining, substitution, redirection, quoting,
- * globbing or variable expansion.
+ * with `heal-`, and `vc-qa-healer` only with the directory `heal-<slug>`. Any of these may be led, or the listing's
+ * output file followed, by one `CONFIGURATION=<name>` that names a configuration of the suite
+ * (`<suiteDir>/configurations/<name>.json`). No chaining, substitution, redirection, quoting, globbing or variable
+ * expansion.
  *
  * @param config the suite's launcher and Playwright config arguments; undefined blocks every Playwright command.
  */
@@ -348,8 +371,12 @@ export function isReadOnlyCommand(command: string, agent: string | undefined, co
   if (text === "") {
     return false;
   }
-  const tokens = text.split(" ");
-  if (!tokens.every((token) => TOKEN.test(token))) {
+  const words = text.split(" ");
+  if (!words.every((token) => TOKEN.test(token))) {
+    return false;
+  }
+  const tokens = withoutConfiguration(words, config);
+  if (tokens === undefined) {
     return false;
   }
   const bare = withoutOutputAssignment(tokens, agent);
@@ -431,8 +458,12 @@ function isTypecheck(args: readonly string[], config: SuiteConfig): boolean {
  */
 export function isHealerCommand(command: string, config: SuiteConfig): boolean {
   const text = command.trim();
-  const tokens = text.split(" ");
-  if (text === "" || !tokens.every((token) => TOKEN.test(token))) {
+  const words = text.split(" ");
+  if (text === "" || !words.every((token) => TOKEN.test(token))) {
+    return false;
+  }
+  const tokens = withoutConfiguration(words, config);
+  if (tokens === undefined) {
     return false;
   }
   const [first = "", second, third, ...rest] = tokens;
@@ -647,6 +678,7 @@ function suiteConfigOf(projectDir: string): SuiteConfig {
     return {
       launcher: toolLauncher(suitePackageDir(projectDir, suiteDir)),
       config: playwrightConfigArgs(suiteDir),
+      configurations: suiteConfigurations(projectDir, suiteDir),
     };
   } catch {
     return undefined;
@@ -1079,5 +1111,5 @@ export function hookBlockReason(input: unknown, projectDir: string = process.cwd
     return undefined;
   }
   const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
-  return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null and node ${CHECKS_DIR}/<module>.mts, never on a .env file; blocked: ${shown}`;
+  return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null and node ${CHECKS_DIR}/<module>.mts, each led by CONFIGURATION=<name> only for a configuration of the suite, never on a .env file; blocked: ${shown}`;
 }

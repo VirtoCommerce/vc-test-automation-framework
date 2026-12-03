@@ -1,5 +1,7 @@
 import type {
+  VirtoCommerceSearchModuleCoreModelIndexingOptions as IndexingOptions,
   VirtoCommerceSearchModuleCoreModelIndexProgressPushNotification as IndexProgress,
+  VirtoCommerceSearchModuleCoreModelIndexState as IndexState,
   VirtoCommercePlatformCoreJobsJob as Job,
 } from "@rest/generated/platform.ts";
 import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
@@ -26,14 +28,22 @@ test.describe("search indexes (store administrator, whole index)", { tag: DESTRU
 
   test("cancel a running indexation", async ({ api }) => {
     test.setTimeout(FULL_REBUILD_TIMEOUT_MS + 30_000);
-    const started = await test.step("arrange: a full product reindex, one document per batch", () =>
-      startIndexation(api, { documentType: PRODUCT_DOCUMENT, batchSize: 1 }));
-    await test.step("arrange: documents are being indexed", async () => {
+    const documentTypes = await test.step("arrange: the document types of the index", () => documentTypesOf(api));
+    const started = await test.step("arrange: a full reindex of every document type, one document per batch", () =>
+      startIndexation(api, ...documentTypes.map((documentType) => ({ documentType, batchSize: 1 }))));
+    await test.step("arrange: documents are being indexed and the indexation is still running", async () => {
       await expect
         .poll(async () => (await pushNotificationOf<IndexProgress>(api, started.id))?.processedCount, {
           timeout: PROCESSING_START_TIMEOUT_MS,
+          intervals: [100],
         })
         .toBeGreaterThan(0);
+      const progress = requireFields(
+        await pushNotificationOf<IndexProgress>(api, started.id),
+        ["processedCount", "totalCount"],
+        "Running indexation",
+      );
+      expect(progress.finished ?? undefined, "the indexation finished before it could be canceled").toBeUndefined();
     });
 
     await test.step("act: cancel the indexation", async () =>
@@ -115,10 +125,17 @@ test.describe("search indexes (store administrator, one product)", { tag: DESTRU
 
 async function startIndexation(
   api: HttpClient,
-  options: Readonly<Record<string, unknown>>,
+  ...options: readonly IndexingOptions[]
 ): Promise<{ readonly id: string; readonly jobId: string }> {
-  const progress = (await api.post(`${INDEXES_PATH}/index`, { json: [options] })).expectOk().json<IndexProgress>();
+  const progress = (await api.post(`${INDEXES_PATH}/index`, { json: options })).expectOk().json<IndexProgress>();
   return requireFields(progress, ["id", "jobId"], "Started indexation");
+}
+
+async function documentTypesOf(api: HttpClient): Promise<string[]> {
+  const indexes = (await api.get(INDEXES_PATH)).expectOk().json<IndexState[]>();
+  const documentTypes = [...new Set(indexes.flatMap(({ documentType }) => (documentType ? [documentType] : [])))];
+  expect(documentTypes).toContain(PRODUCT_DOCUMENT);
+  return documentTypes;
 }
 
 async function indexedDocuments(api: HttpClient): Promise<IndexedDocument[]> {

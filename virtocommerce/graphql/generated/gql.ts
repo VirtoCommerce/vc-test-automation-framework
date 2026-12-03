@@ -136,7 +136,6 @@ type Documents = {
     "query GetUser($userName: String, $email: String, $id: String) {\n  user(userName: $userName, email: $email, id: $id) {\n    ...User\n  }\n}": typeof types.GetUserDocument,
     "mutation InviteUser($command: InputInviteUserType!) {\n  inviteUser(command: $command) {\n    ...CustomIdentityResult\n  }\n}": typeof types.InviteUserDocument,
     "mutation RegisterByInvitation($command: InputRegisterByInvitationType!) {\n  registerByInvitation(command: $command) {\n    ...CustomIdentityResult\n  }\n}": typeof types.RegisterByInvitationDocument,
-    "mutation ResetPasswordByToken($command: InputResetPasswordByTokenType!) {\n  resetPasswordByToken(command: $command) {\n    ...CustomIdentityResult\n  }\n}": typeof types.ResetPasswordByTokenDocument,
     "mutation SendPasswordResetEmail($command: SendPasswordResetEmailCommandType!) {\n  sendPasswordResetEmail(command: $command)\n}": typeof types.SendPasswordResetEmailDocument,
 };
 const documents: Documents = {
@@ -261,7 +260,6 @@ const documents: Documents = {
     "query GetUser($userName: String, $email: String, $id: String) {\n  user(userName: $userName, email: $email, id: $id) {\n    ...User\n  }\n}": types.GetUserDocument,
     "mutation InviteUser($command: InputInviteUserType!) {\n  inviteUser(command: $command) {\n    ...CustomIdentityResult\n  }\n}": types.InviteUserDocument,
     "mutation RegisterByInvitation($command: InputRegisterByInvitationType!) {\n  registerByInvitation(command: $command) {\n    ...CustomIdentityResult\n  }\n}": types.RegisterByInvitationDocument,
-    "mutation ResetPasswordByToken($command: InputResetPasswordByTokenType!) {\n  resetPasswordByToken(command: $command) {\n    ...CustomIdentityResult\n  }\n}": types.ResetPasswordByTokenDocument,
     "mutation SendPasswordResetEmail($command: SendPasswordResetEmailCommandType!) {\n  sendPasswordResetEmail(command: $command)\n}": types.SendPasswordResetEmailDocument,
 };
 
@@ -749,10 +747,6 @@ export function graphql(source: "mutation InviteUser($command: InputInviteUserTy
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "mutation RegisterByInvitation($command: InputRegisterByInvitationType!) {\n  registerByInvitation(command: $command) {\n    ...CustomIdentityResult\n  }\n}"): typeof import('./graphql.ts').RegisterByInvitationDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "mutation ResetPasswordByToken($command: InputResetPasswordByTokenType!) {\n  resetPasswordByToken(command: $command) {\n    ...CustomIdentityResult\n  }\n}"): typeof import('./graphql.ts').ResetPasswordByTokenDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

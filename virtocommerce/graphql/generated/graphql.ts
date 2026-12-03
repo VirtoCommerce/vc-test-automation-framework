@@ -578,15 +578,6 @@ export type InputRequestRegistrationType = {
   storeId: string;
 };
 
-export type InputResetPasswordByTokenType = {
-  /** New password according with system security policy */
-  newPassword: string;
-  /** User password reset token */
-  token: string;
-  /** User identifier */
-  userId: string;
-};
-
 export type InputSaveForLaterType = {
   /** Source Cart ID */
   cartId: string;
@@ -1468,13 +1459,6 @@ export type RegisterByInvitationMutationVariables = Exact<{
 
 
 export type RegisterByInvitationMutation = { registerByInvitation: { succeeded: boolean, errors: Array<{ code: string, parameter: string | null, description: string | null } | null> | null } | null };
-
-export type ResetPasswordByTokenMutationVariables = Exact<{
-  command: InputResetPasswordByTokenType;
-}>;
-
-
-export type ResetPasswordByTokenMutation = { resetPasswordByToken: { succeeded: boolean, errors: Array<{ code: string, parameter: string | null, description: string | null } | null> | null } | null };
 
 export type SendPasswordResetEmailMutationVariables = Exact<{
   command: SendPasswordResetEmailCommandType;
@@ -8574,20 +8558,6 @@ export const RegisterByInvitationDocument = new TypedDocumentString(`
     description
   }
 }`) as unknown as TypedDocumentString<RegisterByInvitationMutation, RegisterByInvitationMutationVariables>;
-export const ResetPasswordByTokenDocument = new TypedDocumentString(`
-    mutation ResetPasswordByToken($command: InputResetPasswordByTokenType!) {
-  resetPasswordByToken(command: $command) {
-    ...CustomIdentityResult
-  }
-}
-    fragment CustomIdentityResult on CustomIdentityResultType {
-  succeeded
-  errors {
-    code
-    parameter
-    description
-  }
-}`) as unknown as TypedDocumentString<ResetPasswordByTokenMutation, ResetPasswordByTokenMutationVariables>;
 export const SendPasswordResetEmailDocument = new TypedDocumentString(`
     mutation SendPasswordResetEmail($command: SendPasswordResetEmailCommandType!) {
   sendPasswordResetEmail(command: $command)

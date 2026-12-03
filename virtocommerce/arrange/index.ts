@@ -48,7 +48,6 @@ export type {
 export type { Shopper, StoreContext } from "./shopper.ts";
 
 export { customerOf } from "./customers.ts";
-export { linkParameter } from "./mailbox.ts";
 export { shopperOf, signedInShopper } from "./shopper.ts";
 
 /**

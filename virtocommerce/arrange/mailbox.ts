@@ -1,12 +1,10 @@
 import type { VirtoCommerceNotificationsModuleCoreModelNotificationMessage as NotificationMessage } from "../rest/generated/platform.ts";
 import type { ArrangeContext } from "./context.ts";
 
-import { Secret } from "@virtocommerce/test-automation-framework/core";
-
 import { pollUntil } from "../support/poll.ts";
 
-/** An e-mail of the notification journal of the platform, with the body that e-mail messages add. */
-export type Email = NotificationMessage & { readonly body?: string | null };
+/** An e-mail of the notification journal of the platform. */
+export type Email = NotificationMessage;
 
 /** Which e-mails to read: a notification type sent to a recipient. */
 export interface MailQuery {
@@ -58,24 +56,4 @@ export function mailboxArrange({ admin }: ArrangeContext): Mailbox {
   }
 
   return { latest, waitForNewer };
-}
-
-/**
- * Returns a query parameter of the first link of an e-mail that has it, such as the token of a password reset link.
- *
- * @param email - The e-mail.
- * @param name - The name of the parameter.
- * @returns The value, masked in reports.
- * @throws {Error} No link of the e-mail has the parameter.
- */
-export function linkParameter(email: Email, name: string): Secret {
-  const links = [...(email.body ?? "").matchAll(/href="([^"]+)"/g)].flatMap(([, href]) => {
-    const link = href === undefined ? null : URL.parse(href.replaceAll("&amp;", "&"));
-    return link === null ? [] : [link];
-  });
-  const value = links.map((link) => link.searchParams.get(name)).find((found) => found !== null);
-  if (value === undefined || value === null) {
-    throw new Error(`The ${email.notificationType} e-mail ${email.id} has no link with "${name}"`);
-  }
-  return Secret.of(value);
 }

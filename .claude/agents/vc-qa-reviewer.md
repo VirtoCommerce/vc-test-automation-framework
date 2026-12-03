@@ -50,7 +50,8 @@ that hides a platform defect, or a `test.fail` that is not a known-issue mark (`
 toward the build; shared state changed outside the isolated project's directory; a layer import the layer
 configuration forbids; a spec, directory or describe per configuration, tenant or stand, or a test gated on the
 switch it is about. `test.fixme` is fine only for a case the contract approves as not buildable yet, as
-`vc-framework-rules` Failing Loudly shows. Typical Warnings: duplicated building blocks, conditionals or casts in a spec, raw selectors
+`vc-framework-rules` Failing Loudly shows, and for a test a tracked deadlock hit, with the ticket URL as the reason
+(Platform Defects). Typical Warnings: duplicated building blocks, conditionals or casts in a spec, raw selectors
 in a spec, fallbacks that hide missing data, a deletion proven only by search.
 
 A break of a framework rule that the contract itself writes as an `assumed:` line (the person was never asked, or did not

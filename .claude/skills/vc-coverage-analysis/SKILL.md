@@ -47,7 +47,9 @@ Each list is a short table; count and group by area when it is long.
   missing or older), for `test.skip` and `test.fixme`, and for `PLATFORM_DEFECT_TAG` (known platform defects: the
   test runs, marked `test.fail`, until the platform is fixed). One row each: test, project, reason, issue link or `none`.
   A `test.fixme(true, "<reason>")` alone in an untitled describe is how a case a contract approved as not buildable
-  yet is marked: list it as approved-unbuildable with its reason, not as a finding. A `test.skip`, any other
+  yet is marked: list it as approved-unbuildable with its reason, not as a finding. A `test.fixme(true, "<ticket
+  URL>")` first in a test body marks a test a tracked deadlock hit: list it with its ticket, not as a finding. A
+  `test.skip`, any other
   `test.fixme`, a `test.fail` without the tag, or a skip without a reason, breaks the framework rules: list it as a
   finding.
 

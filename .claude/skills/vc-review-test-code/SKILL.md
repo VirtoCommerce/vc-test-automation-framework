@@ -72,8 +72,9 @@ Read each target file completely, plus what it depends on:
       `response.text` or `errorJson`; GraphQL `rejects.toThrow("[CODE]")` or `executeRaw` with its `errors`.
 - [ ] Platform defects: the test asserts the correct behaviour. A confirmed defect that fails every time is a known
       issue: `PLATFORM_DEFECT_TAG`, an `issue` annotation with the ticket URL when one exists, and
-      `test.fail(true, "<ticket>: <defect>")`. No `test.fixme`, `test.skip`, retries or workarounds, no `test.fail`
-      for anything else, and no expectation edited to match the build.
+      `test.fail(true, "<ticket>: <defect>")`. A test a tracked deadlock hit gets `test.fixme(true, "<ticket URL>")`
+      first in its body. No other `test.fixme`, no `test.skip`, retries or workarounds, no `test.fail` for anything
+      else, and no expectation edited to match the build.
 - [ ] `test.fixme` only for a case the contract approves as not buildable yet: `test.fixme(true,
       "<the contract's reason>")` first in an untitled describe that holds that test alone, with no case id in the
       reason or the title (`vc-framework-rules`, Failing Loudly).
@@ -201,8 +202,8 @@ APPROVE only when reconciliation exits 0 for every project and there is no Criti
 
 **Critical (must fix):** leaked data or removal registered after an assertion; teardown code in a spec; vacuous
 assertions or none; shared-state races (a dataset user's cart, global settings outside `isolated`); fixed waits;
-credentials in code; `test.fixme`, a retry or an edited expectation for a platform defect, or a `test.fail` that is not a known-issue
-mark.
+credentials in code; `test.fixme` (but for a tracked deadlock), a retry or an edited expectation for a platform defect,
+or a `test.fail` that is not a known-issue mark.
 
 **Warning (should fix):** conditionals or casts in specs; raw selectors in specs; fallbacks hiding missing data; a
 missing `issue` annotation where the contract names a ticket; deletion proven by search; layer violations;

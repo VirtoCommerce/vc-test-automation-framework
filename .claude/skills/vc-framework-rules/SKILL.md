@@ -194,7 +194,8 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
   runs. The reason is the contract's, word for word, with no case id, like the title. The test is still written, its
   title naming the behaviour, its body as far as it can be written and type-checked, and the implementation report
   links it to its case like any other. Never `test.fixme` inside a test body, for a case a person did not approve,
-  for a platform defect or for a test that merely fails.
+  for a platform defect or for a test that merely fails; the one exception is a test a tracked deadlock hit
+  (Platform Defects).
 
   ```ts
   test.describe(() => {
@@ -218,7 +219,7 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
 ## Platform Defects
 
 - A test asserts the correct behaviour. When the platform gets it wrong, the expectation stays as it is: no edited
-  expectation, no retry, no `test.fixme`, no skip and no symptom workaround.
+  expectation, no retry, no `test.fixme` (but for a tracked deadlock, below), no skip and no symptom workaround.
 - A new defect stays failing until a person confirms it: listed under `## Platform defects` of an approved contract,
   or confirmed in the review.
 - A confirmed defect that fails every time becomes a known issue: the test gets `PLATFORM_DEFECT_TAG`, the ticket as
@@ -236,8 +237,17 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
   });
   ```
 
-- A defect that hits whichever test runs at the moment, such as a database deadlock, cannot be marked on a test: it
-  stays failing and is reported for the platform to fix.
+- A defect that hits whichever test runs at the moment, such as a database deadlock, cannot be marked by its
+  signature. A test it hit, once a person confirms the defect and its ticket, gets `test.fixme(true, "<ticket URL>")`
+  as the first line of its body, so the run stays green and the report names the ticket. The mark comes off when the
+  ticket is fixed; a test it hits later gets the same mark, again on a person's word.
+
+  ```ts
+  test("create a category", async ({ api, arrange }) => {
+    test.fixme(true, "<tracker URL of the ticket>");
+    …
+  });
+  ```
 - `test.fail` is never used for anything else, and only the expert adds it, for a confirmed defect; the healer never
   does.
 

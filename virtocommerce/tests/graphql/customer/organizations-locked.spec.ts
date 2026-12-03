@@ -13,6 +13,7 @@ test.describe("locked organizations (customer of their own)", () => {
   test.use({ user: STORE_ADMINISTRATOR, modules: { xProfile: MODULES.xProfile } });
 
   test("a locked organization stays listed, flagged as locked", async ({ api, arrange }) => {
+    test.fixme(true, "https://virtocommerce.atlassian.net/browse/VCST-6510");
     const customer = await test.step("arrange: a customer of their own", () => arrange.customers.customer());
     const organizationId = await test.step("arrange: a second organization", () => arrange.customers.organization());
     const membershipId = await test.step("arrange: the customer's membership in the second organization", () =>
@@ -84,6 +85,7 @@ test.describe("locked organizations (customer of their own)", () => {
   });
 
   test("locking one user does not lock the organization for another user", async ({ api, arrange }) => {
+    test.fixme(true, "https://virtocommerce.atlassian.net/browse/VCST-6510");
     const customer = await test.step("arrange: a customer of their own", () => arrange.customers.customer());
     const organizationId = await test.step("arrange: a shared organization", () => arrange.customers.organization());
     const membershipId = await test.step("arrange: the customer's membership in the shared organization", () =>

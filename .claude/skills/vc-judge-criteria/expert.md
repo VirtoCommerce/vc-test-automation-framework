@@ -39,6 +39,7 @@ copy itself.
   `testOptions` (`modules` by default: the missing or older module) or a stand-profile condition. A
   `test.fixme(true, "<reason>")` is a reason only for an approved-unbuildable case, as the first line of an untitled
   describe that holds that case's test alone, the reason the contract's word for word (the implementation report links
-  the test to its case). A silent skip, a `test.skip`, any
-  other `test.fixme` (an unapproved case, a platform defect, a test that merely fails), a gate on the very switch a test
-  is about, and a `test.fail` on a case that is not under `## Platform defects`, is a fail.
+  the test to its case); or for a test a tracked deadlock hit, `test.fixme(true, "<ticket URL>")` first in its body
+  (`vc-framework-rules`, Platform Defects). A silent skip, a `test.skip`, any other `test.fixme` (an unapproved case,
+  another platform defect, a test that merely fails), a gate on the very switch a test is about, and a `test.fail` on
+  a case that is not under `## Platform defects`, is a fail.

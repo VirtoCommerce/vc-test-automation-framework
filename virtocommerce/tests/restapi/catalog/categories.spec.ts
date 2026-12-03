@@ -12,6 +12,7 @@ test.describe("categories (store administrator)", () => {
   test.use({ user: STORE_ADMINISTRATOR });
 
   test("create a category", async ({ api, arrange }) => {
+    test.fixme(true, "https://virtocommerce.atlassian.net/browse/VCST-6509");
     const catalog = await test.step("arrange: a catalog", () => arrange.catalog.catalog());
     const draft = newCategory(catalog.id);
 

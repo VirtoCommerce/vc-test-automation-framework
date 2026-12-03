@@ -46,6 +46,14 @@ const FILES: Readonly<Record<string, string>> = {
     '  await test.step("assert: one is one", () => expect(1).toBe(1));',
     "});",
     "",
+    'test.describe("A visit with a greeting checked first", () => {',
+    '  test.beforeEach(() => expectGreeting("hello", "hello"));',
+    "",
+    '  test("A greeted visitor counts to one", async () => {',
+    '    await test.step("assert: one is one", () => expect(1).toBe(1));',
+    "  });",
+    "});",
+    "",
   ].join("\n"),
 };
 
@@ -58,8 +66,9 @@ function fixtureRepository(top: string): void {
     writeFileSync(join(top, path), text);
   }
   symlinkSync(NODE_MODULES, join(top, "node_modules"), "junction");
-  const git = (...args: string[]) =>
+  function git(...args: string[]): void {
     execFileSync("git", ["-c", "user.name=qa", "-c", "user.email=qa@example.com", ...args], { cwd: top });
+  }
   git("init", "-q");
   git("add", ".");
   git("commit", "-q", "-m", "fixture");
@@ -105,6 +114,13 @@ test.describe("prove-fails with the assertion in a helper", () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('the change failed the test in the step "arrange: the greeting is there"');
+  });
+
+  test("refuses a proof that fails the test in a hook", () => {
+    const result = proveFails(top, "A greeted visitor counts to one");
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('failed the test outside every "assert:" or "act and assert:" step');
   });
 
   test("reports a test that never reaches the helper's assertion as not failing", () => {

@@ -40,4 +40,21 @@ test.describe("argvDifferences", () => {
       "--workers=2 in the contract's Verification, not given in the series",
     ]);
   });
+
+  test("still compares a flag written in its own code span after the command on the same line", () => {
+    const contract = contractWith(`- \`${SERIES}\` with \`--workers=2\``);
+
+    expect(argvDifferences(reportOf(SERIES), contract)).toEqual([
+      "--workers=2 in the contract's Verification, not given in the series",
+    ]);
+  });
+
+  test("reads no flag that the prose rules out, in a code span or in a line without one", () => {
+    const contract = contractWith(
+      `- \`${SERIES}\`, without \`--workers=1\``,
+      "- No --workers=1: every customer case creates its own customer.",
+    );
+
+    expect(argvDifferences(reportOf(SERIES), contract)).toEqual([]);
+  });
 });

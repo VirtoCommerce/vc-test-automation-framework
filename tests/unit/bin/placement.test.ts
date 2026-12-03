@@ -60,4 +60,31 @@ test.describe("vc-qa-agents placement", () => {
     }
     expect(readdirSync(suite)).toEqual([]);
   });
+
+  test("takes a worktree nested below the agents as a repository root of its own", () => {
+    mkdirSync(join(top, ".git"));
+    mkdirSync(join(top, ".qa"));
+    writeFileSync(join(top, ".qa", "project.json"), "{}\n");
+    const worktree = join(top, ".claude", "worktrees", "feature");
+    mkdirSync(worktree, { recursive: true });
+    writeFileSync(join(worktree, ".git"), `gitdir: ${join(top, ".git", "worktrees", "feature")}\n`);
+
+    const result = runBin(worktree, "uninstall");
+
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  test("uninstalls the agents already installed in a subdirectory of a git repository", () => {
+    mkdirSync(join(top, ".git"));
+    const suite = join(top, "suite");
+    mkdirSync(join(suite, ".claude"), { recursive: true });
+    writeFileSync(join(suite, ".claude", ".vc-qa-agents.json"), JSON.stringify({ files: {} }));
+
+    const result = runBin(suite, "uninstall");
+
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(readdirSync(join(suite, ".claude"))).toEqual([]);
+  });
 });

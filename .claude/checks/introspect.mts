@@ -52,8 +52,8 @@ export async function schemaText(answer: unknown): Promise<{ text: string; summa
   if (!isRecord(introspected)) {
     throw problem(`${GRAPHQL_PATH} answered no schema (introspection may be switched off or need a sign-in)`);
   }
-  const types = Array.isArray(introspected["types"]) ? introspected["types"] : [];
-  if (types.length === 0) {
+  const types: unknown = introspected["types"];
+  if (Array.isArray(types) && types.length === 0) {
     const queryType = isRecord(introspected["queryType"]) ? String(introspected["queryType"]["name"]) : undefined;
     const named = queryType === undefined ? "" : `, though it names the query type ${queryType}`;
     throw problem(
@@ -73,7 +73,8 @@ export async function schemaText(answer: unknown): Promise<{ text: string; summa
     schema = graphql.buildClientSchema(data as unknown as IntrospectionQuery);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw problem(`${GRAPHQL_PATH} answered a schema with ${types.length} types that cannot be built: ${reason}`);
+    const shape = Array.isArray(types) ? `with ${types.length} types` : "without a list of types";
+    throw problem(`${GRAPHQL_PATH} answered a schema ${shape} that cannot be built: ${reason}`);
   }
   const typeCount = Object.keys(schema.getTypeMap()).filter((name) => !name.startsWith("__")).length;
   return {

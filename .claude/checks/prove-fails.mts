@@ -63,6 +63,7 @@ const MAX_PROBLEM = 300;
 const PROJECT_FLAG = /^--project=([\w.-]+)$/;
 const IN_FLAG = /^--in=(.+)$/;
 const ARRANGE_STEP = "arrange:";
+const ASSERT_STEPS = ["assert:", "act and assert:"];
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
 const ENV_FILE = /^\.env(\..+)?$/;
@@ -842,7 +843,9 @@ async function runOnce(
  * With `file`, the assertion is in that file of the suite, a helper the test calls (a service class, a page object):
  * the script changes it there and runs the same test. A test that never reaches it still passes (`failed: false`), so
  * the proof shows that this test depends on that assertion. Whether in the spec or a helper, a change that fails the
- * test inside a `test.step("arrange: …")` is refused: it failed a guard on the data, not the behaviour.
+ * test inside a `test.step("arrange: …")` is refused: it failed a guard on the data, not the behaviour. A helper's
+ * change must fail the test inside an `assert:` or `act and assert:` step; one that fails it in a hook, a fixture or
+ * outside every such step is refused too.
  *
  * @param spec repository-relative path of the spec file, inside the suite directory.
  * @param title the test's own title, or a part of it that matches exactly one test in the file.
@@ -853,7 +856,8 @@ async function runOnce(
  * omitted.
  * @returns `file` is the repository-relative path that was changed.
  * @throws Error when an input is wrong, the line holds no changeable literal, the test fails before the change, is
- * flaky, expected to fail, does not run, or fails after the change in an `arrange:` step.
+ * flaky, expected to fail, does not run, or fails after the change in an `arrange:` step or, for a helper, outside an
+ * `assert:` or `act and assert:` step.
  */
 export async function proveFails(
   spec: string,
@@ -906,6 +910,12 @@ export async function proveFails(
     if (after.failed && arrange !== undefined) {
       throw problem(
         `the change failed the test in the step "${arrange}": a guard on the test's data, not the behaviour the case checks, so it proves nothing; prove an assertion that an "assert:" or "act and assert:" step reaches`,
+      );
+    }
+    const asserted = failedSteps.some((step) => ASSERT_STEPS.some((prefix) => step.trim().startsWith(prefix)));
+    if (after.failed && !inSpec && !asserted) {
+      throw problem(
+        `the change in ${assertionPath} failed the test outside every "assert:" or "act and assert:" step (in a hook, a fixture or no step), so it proves nothing about the case; prove an assertion that such a step reaches`,
       );
     }
     return { ...after, mutated: change.mutated, file: assertionPath };

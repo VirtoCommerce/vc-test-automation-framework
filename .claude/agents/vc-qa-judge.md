@@ -73,7 +73,8 @@ fail: prove it, with the script, on a copy.
    written only with letters, digits and `_ . / : = @ , + ^ ~ -`, that matches one test in the spec. It runs the test
    as it is, then with the changed literal, on a throw-away git worktree outside the repository, and prints
    `{ "failed": …, "output": …, "mutated": …, "file": … }`. A helper's change that fails the test inside an `arrange:`
-   step is refused: the case's own step must be the one that fails.
+   step, a hook, a fixture or outside every `assert:` or `act and assert:` step is refused: the case's own step must be
+   the one that fails.
 3. Read it:
    - `failed: true`: proved. Quote `file`, `mutated` and the first line of `output` as evidence. A proof in a helper
      shows that this test reaches and depends on that assertion: also check that the value it compares is the one

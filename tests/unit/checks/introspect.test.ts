@@ -84,4 +84,12 @@ test.describe("introspect GraphQL schema", () => {
       "introspect: /graphql answered an empty schema (no types, though it names the query type Query)",
     );
   });
+
+  test("names a schema without a list of types as one that cannot be built, not as an empty one", async () => {
+    const truncated = { data: { __schema: { queryType: { name: "Query" } } } };
+
+    await expect(schemaText(truncated)).rejects.toThrow(
+      "introspect: /graphql answered a schema without a list of types that cannot be built",
+    );
+  });
 });

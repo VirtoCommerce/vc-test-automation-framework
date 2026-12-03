@@ -24,6 +24,8 @@ const SHELL_WORD = /(?:[^\s"']+|"[^"]*"|'[^']*')+/g;
 const QUOTED = /"([^"]*)"|'([^']*)'/g;
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
+const LAUNCHER = /(?:^|[\\/])(?:npx|npm|pnpm|yarn|bun|node|playwright)(?:\.cmd|\.exe)?$/i;
+const NEGATION = /\b(?:no|not|without|never)\b/i;
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -107,20 +109,50 @@ function isCommand(words: readonly string[]): boolean {
 }
 
 /**
+/** Whether a line without code spans is a command: the first word after its variables starts a test runner. */
+function isPlainCommand(words: readonly string[]): boolean {
+  const first = words.find((word) => !ASSIGNMENT.test(word));
+  return first !== undefined && LAUNCHER.test(first);
+}
+
+/**
+ * The commands of one Verification line, as words: each code span that is a command, with the option-only spans that
+ * follow it on the line (`\`npx playwright test …\` with \`--repeat-each=5\``) unless the prose before them negates
+ * them (`no`, `not`, `without`, `never`); a line without code spans only when it starts with a test runner.
+ */
+function lineCommands(text: string): string[][] {
+  if (!text.includes("`")) {
+    const words = shellWords(text);
+    return isPlainCommand(words) ? [words] : [];
+  }
+  const commands: string[][] = [];
+  let current: string[] | undefined;
+  let prose = "";
+  for (const [index, part] of text.split("`").entries()) {
+    if (index % 2 === 0) {
+      prose = part;
+      continue;
+    }
+    const words = shellWords(part);
+    if (isCommand(words)) {
+      current = [...words];
+      commands.push(current);
+    } else if (current !== undefined && !NEGATION.test(prose)) {
+      current.push(...words);
+    }
+  }
+  return commands;
+}
+
  * The test commands the contract's Verification writes: a command with a series flag, a project or a spec file. A
- * fragment that starts with an option (`No \`--workers=1\`: …`) names a flag in the prose and is no command, so a flag
- * the contract requires is written inside its command.
+ * fragment that starts with an option names a flag in the prose and is no command of its own: it joins the command
+ * before it on the same line, unless the prose negates it (`No \`--workers=1\`: …` is no flag the series must pass).
  */
 export function contractSeries(markdown: string): Series[] {
   const series: Series[] = [];
   for (const line of verificationOf(markdown)) {
     const text = line.replace(/^\s*(?:[-*]|\d+\.)\s+/, "");
-    const segments = text.includes("`") ? text.split("`").filter((_, index) => index % 2 === 1) : [text];
-    for (const segment of segments) {
-      const words = shellWords(segment);
-      if (!isCommand(words)) {
-        continue;
-      }
+    for (const words of lineCommands(text)) {
       const parsed = parseSeries(words);
       if (parsed.projects.length > 0 || parsed.flags.size > 0 || parsed.specs.length > 0) {
         series.push(parsed);

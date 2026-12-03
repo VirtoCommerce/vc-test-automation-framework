@@ -960,19 +960,30 @@ function npmScriptOf(text: string): string | undefined {
   return NPM_SCRIPT_ONLY.exec(text)?.[1];
 }
 
-/** Whether a command runs the facts' unit tests: their command, their npm script alone, or only `unit` projects. */
-function isUnitRun(text: string, unit: readonly string[]): boolean {
+/**
+ * Whether a command runs the facts' unit tests: their command, their npm script alone in the package directory of
+ * that command (`runsIn` against the facts' `project`), or only `unit` projects.
+ */
+function isUnitRun(text: string, unit: readonly string[], runsIn: string, project: string): boolean {
   const script = npmScriptOf(text);
   return (
     unit.includes(text.trim()) ||
-    (script !== undefined && unit.some((command) => npmScriptOf(command) === script)) ||
+    (script !== undefined &&
+      unit.some(
+        (command) => npmScriptOf(command) === script && relative(packageDirOf(command, project), runsIn) === "",
+      )) ||
     onlyUnitProjects(text)
   );
 }
 
 const DIRECTORY_CHANGE =
-  /^\s*(?:cd|chdir|pushd|Set-Location|sl)(?:\s+-(?:Literal)?Path)?\s+(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/i;
+  /^\s*(?:cd|chdir|pushd|Push-Location|Set-Location|sl)(?:\s+-(?:Literal)?Path)?\s+(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/i;
+const UNFOLLOWED_DIRECTORY_CHANGE = /^\s*(?:cd|chdir|pushd|popd|Push-Location|Pop-Location|Set-Location|sl)\b/i;
 const PACKAGE_DIRECTORY = /\b(?:npm|pnpm)\b.*?\s(?:--prefix|--dir|-C)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']\S*))/i;
+const LOCATION_OPTIONS = [
+  /\bnpm\b.*?\s(?:--workspace|-w)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']\S*))/gi,
+  /\bplaywright\b.*?\s(?:--config|-c)(?:=|\s+)(?:"([^"]*)"|'([^']*)'|([^\s"']\S*))/gi,
+];
 const GIT_BASH_DRIVE = /^\/([A-Za-z])(?=\/|$)/;
 const PREVIOUS_DIRECTORY = "-";
 
@@ -995,25 +1006,57 @@ function factsDirOf(dir: string, fallback: string): string {
   }
 }
 
+/** The package directory an npm or pnpm command runs in: its `--prefix`, `--dir` or `-C` from `dir`, else `dir`. */
+function packageDirOf(text: string, dir: string): string {
+  const prefix = PACKAGE_DIRECTORY.exec(text);
+  const packageDir = prefix === null ? undefined : (prefix[1] ?? prefix[2] ?? prefix[3]);
+  return packageDir === undefined ? dir : shellPath(packageDir, dir);
+}
+
+/** The other directories a command names as where it runs: npm's `--workspace` and Playwright's `--config`. */
+function locationsOf(text: string, runsIn: string): string[] {
+  return LOCATION_OPTIONS.flatMap((pattern) =>
+    [...text.matchAll(pattern)].map((match) => shellPath(match[1] ?? match[2] ?? match[3] ?? "", runsIn)),
+  );
+}
+
 /**
- * Each command of a chain with the project it runs in: the one whose facts are nearest to its directory, which starts
- * at the shell's (`cwd`), moves with `cd`, `pushd` or `Set-Location` and, for one npm or pnpm command, with its
- * `--prefix`, `--dir` or `-C`. A directory under no project's facts, and `cd -`, keep the session's project.
+ * Each command of a chain with a project it may run in, one entry per project: the one whose facts are nearest to its
+ * directory, which starts at the shell's (`cwd`), moves with `cd`, `pushd`, `Push-Location` or `Set-Location` and, for
+ * one npm or pnpm command, with its `--prefix`, `--dir` or `-C`; and the project of each `--workspace` or Playwright
+ * `--config` it names. A change the guard cannot follow (`popd`, `Pop-Location`, `cd -`, `cd` alone) leaves every
+ * directory the chain has been in as a candidate, the shell's and the session's included. A directory under no
+ * project's facts keeps the session's project.
  */
-function commandsWithProject(command: string, start: string, projectDir: string): { text: string; project: string }[] {
-  const found: { text: string; project: string }[] = [];
-  let dir = start;
+function commandsWithProject(
+  command: string,
+  start: string,
+  projectDir: string,
+): { text: string; project: string; runsIn: string }[] {
+  const found: { text: string; project: string; runsIn: string }[] = [];
+  const visited = new Set([start, projectDir]);
+  let dirs = [start];
   for (const text of command.split(/\s*(?:;|&&|\|\||\||\r?\n|`|\$\()\s*/).filter((part) => part.trim() !== "")) {
     const change = DIRECTORY_CHANGE.exec(text);
     const target = change === null ? undefined : (change[1] ?? change[2] ?? change[3] ?? "");
-    if (target !== undefined) {
-      dir = target === PREVIOUS_DIRECTORY ? projectDir : shellPath(target, dir);
+    if (target !== undefined && target !== PREVIOUS_DIRECTORY) {
+      dirs = [...new Set(dirs.map((dir) => shellPath(target, dir)))];
+      for (const dir of dirs) {
+        visited.add(dir);
+      }
       continue;
     }
-    const prefix = PACKAGE_DIRECTORY.exec(text);
-    const packageDir = prefix === null ? undefined : (prefix[1] ?? prefix[2] ?? prefix[3]);
-    const runsIn = packageDir === undefined ? dir : shellPath(packageDir, dir);
-    found.push({ text, project: factsDirOf(runsIn, projectDir) });
+    if (UNFOLLOWED_DIRECTORY_CHANGE.test(text)) {
+      dirs = [...visited];
+      continue;
+    }
+    for (const dir of dirs) {
+      const runsIn = packageDirOf(text, dir);
+      const projects = new Set([runsIn, ...locationsOf(text, runsIn)].map((path) => factsDirOf(path, projectDir)));
+      for (const project of projects) {
+        found.push({ text, project, runsIn });
+      }
+    }
   }
   return found;
 }
@@ -1094,9 +1137,12 @@ function listsOnly(text: string): boolean {
  * their own.
  *
  * Each command of a chain is judged in the project it runs in, the one whose facts are nearest to its directory: the
- * shell's (`cwd` of the hook input, else `projectDir`), moved by `cd`, `pushd` or `Set-Location` and, for one npm or
- * pnpm command, by its `--prefix`, `--dir` or `-C`. A session opened in one repository that runs a command in another
- * gets that repository's stand; a directory under no project's facts keeps `projectDir`'s.
+ * shell's (`cwd` of the hook input, else `projectDir`), moved by `cd`, `pushd`, `Push-Location` or `Set-Location` and,
+ * for one npm or pnpm command, by its `--prefix`, `--dir` or `-C`; and in the project of each npm `--workspace` or
+ * Playwright `--config` it names. After a change the guard cannot follow (`popd`, `Pop-Location`, `cd -`, `cd` alone)
+ * it is judged in every directory the chain has been in, the shell's and the session's included, and blocked when any
+ * of them is shared. A session opened in one repository that runs a command in another gets that repository's stand;
+ * a directory under no project's facts keeps `projectDir`'s.
  *
  * The stand mode is read for each configuration that the command names (`CONFIGURATION=<name>` or
  * `$env:CONFIGURATION=`), else for the one that the shell or the suite's `.env` names. When the run's variables cannot
@@ -1121,7 +1167,7 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
   const start = typeof input["cwd"] === "string" && input["cwd"] !== "" ? input["cwd"] : projectDir;
   const shown = JSON.stringify(command.trim().slice(0, MAX_SHOWN_COMMAND));
   // Each command of a chain on its own, so an allowed one never carries another through.
-  for (const { text, project } of commandsWithProject(command, start, projectDir)) {
+  for (const { text, project, runsIn } of commandsWithProject(command, start, projectDir)) {
     const why = sharedStandReason(project, command);
     if (why === undefined) {
       continue;
@@ -1131,7 +1177,7 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
     if (seeds) {
       return `${why}: never seed it; seed a throwaway stack instead; blocked: ${shown}`;
     }
-    const unit = isUnitRun(text, commands?.unit ?? []);
+    const unit = isUnitRun(text, commands?.unit ?? [], runsIn, project);
     if (text.includes(PROVE_FAILS_PATH)) {
       return `${why}: prove-fails runs the test; prove it on a throwaway stack; blocked: ${shown}`;
     }

@@ -297,6 +297,44 @@ test.describe("sharedStandBlockReason for a command that runs in another reposit
     );
   });
 
+  test("judges a command in every directory the chain has been in after a change it cannot follow", () => {
+    projectWithSuiteDir(session, "shared");
+    projectWithSuiteDir(other, "throwaway");
+
+    for (const command of [
+      `pushd "${other}" && popd && npm --prefix suite test`,
+      `Push-Location "${other}"; Pop-Location; npm --prefix suite test`,
+      `cd "${other}" && cd && npm --prefix suite test`,
+    ]) {
+      expect(sharedStandBlockReason(bash(command), session), command).toContain(
+        "only --list and the unit tests run here",
+      );
+    }
+    const input = { tool_name: "Bash", cwd: session, tool_input: { command: "cd suite; cd -; npm test" } };
+    expect(sharedStandBlockReason(input, other)).toContain("only --list and the unit tests run here");
+  });
+
+  test("judges a run in the repository of the Playwright config or npm workspace it names", () => {
+    projectWithSuiteDir(session, "throwaway");
+    projectWithSuiteDir(other, "shared");
+
+    expect(sharedStandBlockReason(bash(`npx playwright test --config="${other}/suite"`), session)).toContain(
+      "only --list and the unit tests run here",
+    );
+    expect(sharedStandBlockReason(bash(`npm --workspace "${other}/suite" test`), session)).toContain(
+      "only --list and the unit tests run here",
+    );
+  });
+
+  test("knows the facts' unit tests by their npm script only in the suite's package directory", () => {
+    projectWithSuiteDir(session, "shared");
+    mkdirSync(join(session, "other-suite"));
+
+    expect(sharedStandBlockReason(bash("npm --prefix other-suite run test:unit"), session)).toContain(
+      "only --list and the unit tests run here",
+    );
+  });
+
   test("reads a Git Bash drive path on Windows", () => {
     test.skip(process.platform !== "win32", "drive paths of Git Bash exist on Windows only");
     projectWithSuiteDir(session, "shared");

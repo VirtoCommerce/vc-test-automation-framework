@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
@@ -46,6 +47,7 @@ const MCP_FILE = ".mcp.json";
 const BROWSER_SERVER = "playwright";
 const FACTS_FILE = ".qa/project.json";
 const GIT_DIR = ".git";
+const PLACED_COMMANDS = ["uninstall", "doctor"];
 const FIXTURES_FILE = "fixtures/index.ts";
 const FACTS_CHECK = ".claude/checks/project-facts.mts";
 const CANCELLED = "cancelled";
@@ -844,9 +846,9 @@ async function doctor(target, switches) {
   return [formatTable(rows), "", ...verdictLines(target, rows)];
 }
 
-function ancestorWith(start, paths) {
+function ancestorWith(start, paths, last) {
   let dir = start;
-  for (let parent = dirname(dir); parent !== dir; parent = dirname(dir)) {
+  for (let parent = dirname(dir); parent !== dir && dir !== last; parent = dirname(dir)) {
     dir = parent;
     if (paths.some((path) => existsSync(join(dir, path)))) {
       return dir;
@@ -856,18 +858,24 @@ function ancestorWith(start, paths) {
 }
 
 /**
- * Refuses a target that is not where the agents belong: below a directory that already holds them or their facts, or
- * inside a git repository but not at its root.
+ * Refuses a target that is not where the agents belong: below a directory of the same git repository that already
+ * holds them or their facts, or inside a git repository but not at its root. A target with its own `.git` (a
+ * repository or a worktree, even one nested in another repository) is a root; a repository at the home directory (a
+ * dotfiles repository) does not count.
  */
 function checkPlacement(target) {
-  const kit = ancestorWith(target, [MANIFEST_FILE, FACTS_FILE]);
+  if (existsSync(join(target, GIT_DIR))) {
+    return;
+  }
+  const found = ancestorWith(target, [GIT_DIR]);
+  const repository = found === undefined || relative(found, homedir()) === "" ? undefined : found;
+  const kit = ancestorWith(target, [MANIFEST_FILE, FACTS_FILE], repository);
   if (kit !== undefined) {
     throw new Error(
       `${target}: the QA agents are already set up in ${kit}; run vc-qa-agents there. The agents live at the ` +
         "repository root, and .qa/project.json names the suite's directory as suiteDir.",
     );
   }
-  const repository = existsSync(join(target, GIT_DIR)) ? undefined : ancestorWith(target, [GIT_DIR]);
   if (repository !== undefined) {
     throw new Error(
       `${target} is inside the git repository ${repository}, not its root: run vc-qa-agents from ${repository}. ` +
@@ -880,7 +888,9 @@ function main(target, { command, positional, switches, values }) {
   if (command === "help") {
     return [USAGE];
   }
-  checkPlacement(target);
+  if (!(PLACED_COMMANDS.includes(command) && existsSync(join(target, MANIFEST_FILE)))) {
+    checkPlacement(target);
+  }
   readManifest(target);
   if (command === "init") {
     return init(target, { switches, values, suiteDir: suiteDirOf(positional) });

@@ -7,11 +7,15 @@ Fixes from a client run of the QA agents with the suite in a subdirectory and se
 `npx vc-qa-agents --help` (also `-h`, `help`, and `--help` after a command) prints the usage and changes nothing. Every
 command but the usage refuses a directory below one that already holds the agents (`.claude/.vc-qa-agents.json`) or
 their facts (`.qa/project.json`), and a subdirectory of a git repository: the agents live at the repository root, and
-`npx vc-qa-agents init <suite directory>` writes a suite into a subdirectory.
+`npx vc-qa-agents init <suite directory>` writes a suite into a subdirectory. A directory with its own `.git` (a
+repository or a worktree nested in another) is a root, and a git repository at the home directory does not count.
+`uninstall` and `doctor` still run in a directory that holds the agents, so an install in a subdirectory can be
+removed.
 
 `reconcile-run` reads only commands from the contract's Verification: a fragment that starts with an option, such as
 "No `--workers=1`: every case creates its own customer", names a flag in the prose and is no longer read as a flag the
-series must pass. A flag the contract requires is written inside its command, as the contract template says.
+series must pass, and a line without code spans is a command only when it starts with a test runner. A flag in its own
+code span after a command on the same line joins that command unless the prose before it negates it.
 
 `introspect.mts graphql` says when the stand answers an empty schema, as a platform without xAPI does, and points at
 the platform's installed modules, instead of failing with "unknown type: Query"; a schema it cannot build names the
@@ -33,11 +37,15 @@ and moved by `cd`, `pushd`, `Set-Location` and npm's or pnpm's `--prefix`, `--di
 included), instead of the repository the session was opened in. A session in one repository no longer gets another
 repository's `STAND_MODE` for `cd <other repository>/suite && npm run test:unit`, and a command that moves onto a shared
 stand from a throwaway one is now refused. A directory outside every repository with facts keeps the session's stand.
-The facts' unit tests are also known by their npm script run alone (`npm run test:unit` in the suite's directory).
+A command is also judged in the repository of the npm `--workspace` or Playwright `--config` it names, and after a
+change of directory the guard cannot follow (`popd`, `Pop-Location`, `cd -`, `cd` alone) in every directory the chain
+has been in, refused when any of them is on a shared stand. The facts' unit tests are also known by their npm script
+run alone in the package directory of the facts' command (`npm run test:unit` in the suite's directory).
 
 `prove-fails` proves an assertion that lives in a helper the test calls, such as a service class method, with
 `--in=<file>`: it changes that file's `expect(...)` on the line given and runs the test from the spec, and prints the
 changed `file`. A test that never reaches the helper's assertion still passes (`failed: false`). In the spec and in a
-helper alike, a change that fails the test inside an `arrange:` step is refused, read from the steps of the run. The
+helper alike, a change that fails the test inside an `arrange:` step is refused, read from the steps of the run, and a
+helper's change must fail the test inside an `assert:` or `act and assert:` step, not in a hook or a fixture. The
 hook lets the judge pass one `--in` with a repository path that is no `.env` file and not under `.qa/`, and the judge
 follows the case's `assert:` step into its helper instead of reasoning.

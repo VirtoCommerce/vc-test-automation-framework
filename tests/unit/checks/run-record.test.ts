@@ -16,7 +16,7 @@ function reportOf(command: string): unknown {
 test.describe("argvDifferences", () => {
   test("reads a flag the Verification names only to rule it out as no part of the series", () => {
     const contract = contractWith(
-      `- \`CONFIGURATION=dot ${SERIES}\``,
+      `- \`CONFIGURATION=local ${SERIES}\``,
       "- No `--workers=1`: every customer case creates its own customer, and the seeded outlet is only read.",
     );
 
@@ -32,7 +32,9 @@ test.describe("argvDifferences", () => {
   });
 
   test("still compares the flags of a command that sets variables before it", () => {
-    const contract = contractWith(`- \`PLAYWRIGHT_JSON_OUTPUT_FILE=out.json CONFIGURATION=dot ${SERIES} --workers=2\``);
+    const contract = contractWith(
+      `- \`PLAYWRIGHT_JSON_OUTPUT_FILE=out.json CONFIGURATION=local ${SERIES} --workers=2\``,
+    );
 
     expect(argvDifferences(reportOf(SERIES), contract)).toEqual([
       "--workers=2 in the contract's Verification, not given in the series",

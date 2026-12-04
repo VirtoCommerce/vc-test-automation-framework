@@ -12,15 +12,20 @@ import {
   UpdateMemberAddressesDocument,
 } from "@graphql/generated/graphql.ts";
 
+// Changing or deleting existing organization addresses needs xapi:my_organization:edit (organization maintainer);
+// any member may add new organization addresses (the storefront saves checkout addresses there).
+const MAINTAINER_ROLE = "role-org-maintainer";
+const ADDRESS_EDIT_PERMISSION = "xapi:my_organization:address:edit";
+
 const OWNERS = [
-  { owner: "contact", memberOf: (customer: Customer) => customer.contactId },
-  { owner: "organization", memberOf: (customer: Customer) => customer.organizationId },
+  { owner: "contact", memberOf: (customer: Customer) => customer.contactId, managerRole: undefined },
+  { owner: "organization", memberOf: (customer: Customer) => customer.organizationId, managerRole: MAINTAINER_ROLE },
 ] as const;
 
 test.describe("member addresses (customer of their own)", () => {
   test.use({ user: STORE_ADMINISTRATOR });
 
-  for (const { owner, memberOf } of OWNERS) {
+  for (const { owner, memberOf, managerRole } of OWNERS) {
     test(`add an address to the ${owner}`, async ({ arrange }) => {
       const customer = await test.step("arrange: a customer of their own", () => arrange.customers.customer());
       const draft = newMemberAddress(`test-${owner}-address`);
@@ -38,7 +43,8 @@ test.describe("member addresses (customer of their own)", () => {
     });
 
     test(`remove an address of the ${owner}`, async ({ api, arrange }) => {
-      const customer = await test.step("arrange: a customer of their own", () => arrange.customers.customer());
+      const customer = await test.step("arrange: a customer of their own", () =>
+        arrange.customers.customer(managerRole ? { role: managerRole } : {}));
       const address = await test.step(`arrange: an address of the ${owner}`, () =>
         arrange.customers.memberAddress(customer, memberOf(customer), newMemberAddress(`test-${owner}-address`)));
 
@@ -56,7 +62,8 @@ test.describe("member addresses (customer of their own)", () => {
   }
 
   test("update an organization address", async ({ arrange }) => {
-    const customer = await test.step("arrange: a customer of their own", () => arrange.customers.customer());
+    const customer = await test.step("arrange: an organization maintainer", () =>
+      arrange.customers.customer({ role: MAINTAINER_ROLE }));
     const address = await test.step("arrange: an organization address", () =>
       arrange.customers.memberAddress(
         customer,
@@ -77,6 +84,79 @@ test.describe("member addresses (customer of their own)", () => {
       expect(
         updateMemberAddresses?.addresses?.items?.find((item) => item?.description === address.description),
       ).toMatchObject({ id: address.id, ...changes });
+    });
+  });
+
+  test("deny an organization employee changing or deleting an organization address", async ({ arrange }) => {
+    const employee = await test.step("arrange: an organization employee", () => arrange.customers.customer());
+    const address = await test.step("arrange: an organization address", () =>
+      arrange.customers.memberAddress(
+        employee,
+        employee.organizationId,
+        newMemberAddress("test-organization-address"),
+      ));
+
+    const { errors: updateErrors } = await test.step("act: change the address", () =>
+      employee.graphql.executeRaw(UpdateMemberAddressesDocument, {
+        command: {
+          memberId: employee.organizationId,
+          addresses: [{ ...memberAddressInput(address), city: "Changed" }],
+        },
+      }));
+    const { errors: deleteErrors } = await test.step("act: delete the address", () =>
+      employee.graphql.executeRaw(DeleteMemberAddressesDocument, {
+        command: { memberId: employee.organizationId, addresses: [memberAddressInput(address)] },
+      }));
+
+    await test.step("assert: both are denied", () => {
+      expect((updateErrors ?? []).map(({ message }) => message).join(" ")).toMatch(/Forbidden|Access denied/);
+      expect((deleteErrors ?? []).map(({ message }) => message).join(" ")).toMatch(/Forbidden|Access denied/);
+    });
+  });
+
+  test("change and delete an organization address with the address edit permission", async ({ arrange }) => {
+    const role = await test.step(`arrange: a role with ${ADDRESS_EDIT_PERMISSION}`, () =>
+      arrange.security.role([ADDRESS_EDIT_PERMISSION]));
+    const member = await test.step("arrange: an organization member with the role", () =>
+      arrange.customers.customer({ role: role.id }));
+    const address = await test.step("arrange: an organization address", () =>
+      arrange.customers.memberAddress(member, member.organizationId, newMemberAddress("test-organization-address")));
+    const changes = { city: "Updated City", line1: `3 Updated Street ${address.description}` };
+
+    const { updateMemberAddresses } = await test.step("act: change the address", () =>
+      member.graphql.execute(UpdateMemberAddressesDocument, {
+        command: { memberId: member.organizationId, addresses: [{ ...memberAddressInput(address), ...changes }] },
+      }));
+    await test.step("assert: the address has the new city and street", () => {
+      expect(
+        updateMemberAddresses?.addresses?.items?.find((item) => item?.description === address.description),
+      ).toMatchObject({ id: address.id, ...changes });
+    });
+
+    const { deleteMemberAddresses } = await test.step("act: delete the address", () =>
+      member.graphql.execute(DeleteMemberAddressesDocument, {
+        command: { memberId: member.organizationId, addresses: [memberAddressInput(address)] },
+      }));
+    await test.step("assert: the organization no longer has the address", () => {
+      expect(deleteMemberAddresses?.addresses?.items?.map((item) => item?.id)).not.toContain(address.id);
+    });
+  });
+
+  test("deny the address edit permission on a colleague's addresses", async ({ arrange }) => {
+    const role = await test.step(`arrange: a role with ${ADDRESS_EDIT_PERMISSION}`, () =>
+      arrange.security.role([ADDRESS_EDIT_PERMISSION]));
+    const member = await test.step("arrange: an organization member with the role", () =>
+      arrange.customers.customer({ role: role.id }));
+    const colleague = await test.step("arrange: a colleague in the same organization", () =>
+      arrange.customers.customer({ organizationId: member.organizationId }));
+
+    const { errors } = await test.step("act: add an address to the colleague", () =>
+      member.graphql.executeRaw(UpdateMemberAddressesDocument, {
+        command: { memberId: colleague.contactId, addresses: [newMemberAddress("test-contact-address")] },
+      }));
+
+    await test.step("assert: access is denied", () => {
+      expect((errors ?? []).map(({ message }) => message).join(" ")).toMatch(/Forbidden|Access denied/);
     });
   });
 

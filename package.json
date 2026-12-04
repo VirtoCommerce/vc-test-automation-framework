@@ -1,6 +1,6 @@
 {
   "name": "@virtocommerce/test-automation-framework",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Playwright Test framework for the API and browser test suites of Virto Commerce-based solutions",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {

@@ -1,30 +1,66 @@
-import { readFileSync } from "node:fs";
-import { basename } from "node:path";
+import type { Section } from "./contract-sections.mts";
 
-import { readProjectFacts } from "./project-facts.mts";
+import { spawnSync } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
+
+import {
+  AMENDABLE_SECTIONS,
+  AMENDMENTS_HEADING,
+  APPROVAL,
+  APPROVAL_LINE,
+  amendmentEntries,
+  approvedAmendments,
+  effectiveContract,
+  effectiveSections,
+  parseSections,
+  restatedSections,
+  withoutComments,
+} from "./contract-sections.mts";
+import {
+  findProjectDir,
+  PLAYWRIGHT_CLI,
+  playwrightConfigArgs,
+  readProjectFacts,
+  suitePackageDir,
+} from "./project-facts.mts";
 import { CREDENTIAL_SHAPE } from "./readonly-shell.mts";
+import { walkRoot } from "./reconcile-run.mts";
+import { contractSeries, sameSpec } from "./run-record.mts";
 
 const CLI_FILE_NAME = "contract.mts";
 const APPROVED_FLAG = "--approved";
 const IMPLEMENTED_FLAG = "--implemented";
 const FLAGS = [APPROVED_FLAG, IMPLEMENTED_FLAG];
+const CASES_FILE = "cases.txt";
+const CASE_LINE = /^(\S+)\s+(?:→|->)\s+(\S.*)$/;
 const SOURCE_KINDS = ["ticket", "doc", "area", "gap"] as const;
 const ORACLE_SOURCES = ["ticket", "doc", "schema", "observed"] as const;
 const REQUIRED_SECTIONS = [
   "Source",
   "Scope",
   "Out of scope",
+  "Existing coverage",
   "Cases",
   "Stand needs",
+  "Preconditions",
   "Building blocks",
-  "Known issues",
+  "Platform defects",
   "Verification",
 ] as const;
-const CASE_COLUMNS = ["Case", "Technique", "Project", "Data role", "Oracle"] as const;
-const AMENDMENTS_HEADING = /^amendment/i;
+const CASE_COLUMNS = ["Case", "Technique", "Project", "Data role", "Critical flow", "Parameters", "Oracle"] as const;
 const NO_ROLE = "none";
-const APPROVAL_LINE = /^Approved:\s*([^,\s][^,]*),\s*\d{4}-\d{2}-\d{2}(?:\s+\(relayed: "[^\n]+"\))?\s*$/;
-const APPROVAL = new RegExp(APPROVAL_LINE.source, "m");
+const NOT_CRITICAL = "no";
+const LOCAL_STATE = /\.qa\/(?:reports|kb)\/[^\s`'"()<>,;]*/g;
+const PATH_END_PUNCTUATION = /[.:!?\]]+$/;
+const FILE_NAME = /[^/]\.[A-Za-z0-9]+$/;
+const GLOB = /[*?]/;
+const STATED_DATE = /\((\d{4}-\d{2}-\d{2})\)/;
+const AMENDMENT_FIELDS = ["Cases", "Changes"] as const;
+const DROPS_LINE = /^Drops:\s*(.+)$/im;
+const TITLE_SEPARATOR = " › ";
+const LIST_BUFFER = 256 * 1024 * 1024;
+const MAX_REASON = 300;
 const APPROVAL_SECTION = "Approval";
 const CONFIRMATION = /^(characterization|confirmed by \S.*)$/;
 const OBSERVED = "observed:";
@@ -37,6 +73,28 @@ const ESCAPED_PIPE = /\\\|/g;
 const REPORTS_DIR = ".qa/";
 const REPORT_PATH = /^\.qa\/reports\/explore-[a-z0-9]+(-[a-z0-9]+)*\.md$/;
 const OBSERVED_VALUES = "Observed values";
+const NOT_BUILDABLE_SECTION = "Not buildable yet";
+const PLATFORM_DEFECTS_SECTION = "Platform defects";
+const NOT_BUILDABLE_ENTRY = /^[-*]\s+(\S+?):\s*(.*)$/;
+const NOT_BUILDABLE_AMENDMENT = /^Not buildable:\s*(\S+?):\s*(.*)$/gim;
+const PRECONDITIONS_SECTION = "Preconditions";
+const VERIFICATION_SECTION = "Verification";
+const TEMPLATE_PLACEHOLDER = /<[a-z][^<>]*>/i;
+const NO_PRECONDITIONS = "None";
+const PRECONDITION_ENTRY = /^[-*]\s+([^:]+?):\s*(.*)$/;
+const PRECONDITION_PART = /;\s*(source|differs):\s*/;
+const SEEDED = "seeded ";
+// A collection is named as its directory in the dataset (kebab case: organization-memberships), never as its manifest key
+// (organizationMemberships), so a contract points at one place.
+const PRECONDITION_SOURCES = [
+  /^seeded new [a-z0-9]+(-[a-z0-9]+)*$/,
+  /^seeded (?!new )[a-z0-9]+(-[a-z0-9]+)*\/\S+$/,
+  /^arrange$/,
+  /^before the step$/,
+  /^by the act$/,
+] as const;
+const PRECONDITION_SOURCE_NAMES =
+  "seeded <collection>/<file>, seeded new <collection> (the collection as its dataset directory, such as organization-memberships), arrange, before the step, by the act";
 
 type CaseRow = { name: string; dataRole: string; oracle: string };
 
@@ -44,29 +102,54 @@ function problem(text: string): string {
   return `contract: ${text}`;
 }
 
-type Section = { heading: string; lines: string[] };
-
-function parseSections(markdown: string): Section[] {
-  const sections: Section[] = [];
-  for (const line of markdown.split(/\r?\n/)) {
-    const heading = /^## (\S.*?)\s*$/.exec(line);
-    if (heading?.[1] !== undefined) {
-      sections.push({ heading: heading[1], lines: [] });
-    } else {
-      sections.at(-1)?.lines.push(line);
-    }
-  }
-  return sections;
-}
-
 function hasText(lines: string[]): boolean {
   return lines.some((line) => line.trim() !== "");
 }
 
-function checkSource(lines: string[]): string[] {
+/**
+ * The files a line names under `.qa/reports/` or `.qa/kb/`. A path ends at whitespace, a backtick, a quote or a
+ * bracket, and the sentence's closing punctuation is not part of it. A directory (`.qa/reports/`), a name with no
+ * extension and a pattern (`coverage-*.md`) name no file, as in "none exists under `.qa/reports/`".
+ */
+function localStateFiles(line: string): string[] {
+  return [...line.matchAll(LOCAL_STATE)]
+    .map((match) => match[0].replace(PATH_END_PUNCTUATION, ""))
+    .filter((path) => FILE_NAME.test(path) && !GLOB.test(path));
+}
+
+/**
+ * A line of `## Source` that names a report or a knowledge snapshot (`.qa/reports/…`, `.qa/kb/…`) must carry the date
+ * the planner read it, `(<yyyy-mm-dd>)`, and the file must not have changed after that date (`modifiedOn`, when given).
+ */
+function checkLocalState(lines: string[], modifiedOn: ((path: string) => string | undefined) | undefined): string[] {
+  const problems: string[] = [];
+  for (const line of lines) {
+    const date = STATED_DATE.exec(line)?.[1];
+    for (const path of localStateFiles(line)) {
+      const changed = date === undefined ? undefined : modifiedOn?.(path);
+      if (date === undefined) {
+        problems.push(
+          problem(`## Source names ${path} with no date: write (<yyyy-mm-dd>) after it, the day it was read`),
+        );
+      } else if (changed !== undefined && changed > date) {
+        problems.push(
+          problem(
+            `## Source: ${path} changed on ${changed}, after the ${date} the contract states: read it again and update the date`,
+          ),
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+function checkSource(lines: string[], modifiedOn: ((path: string) => string | undefined) | undefined): string[] {
   const first = lines.find((line) => line.trim() !== "")?.trim() ?? "";
   const accepted = SOURCE_KINDS.some((kind) => new RegExp(`^${kind}:\\s*\\S`).test(first));
-  return accepted ? [] : [problem("## Source must start with ticket:, doc:, area: or gap:")];
+  return [
+    ...(accepted ? [] : [problem("## Source must start with ticket:, doc:, area: or gap:")]),
+    ...checkLocalState(lines, modifiedOn),
+  ];
 }
 
 /** Splits the Oracle cell on `separator` outside double quotes, so a quoted observed value may hold `;`. */
@@ -115,7 +198,11 @@ function isObservedOnly(oracle: string): boolean {
   return sources.length > 0 && sources.every((source) => source === "observed");
 }
 
-function checkCases(lines: string[], roles: string[] | undefined): { problems: string[]; rows: CaseRow[] } {
+function checkCases(
+  lines: string[],
+  roles: string[] | undefined,
+  critical: string[] | undefined,
+): { problems: string[]; rows: CaseRow[] } {
   const problems: string[] = [];
   const rows: CaseRow[] = [];
   const tableLines = lines.filter((line) => line.trim().startsWith("|"));
@@ -163,6 +250,14 @@ function checkCases(lines: string[], roles: string[] | undefined): { problems: s
         problems.push(problem(`${label} data role "${role}" is not in the facts roles`));
       }
     }
+    const flow = cell(cells, "Critical flow");
+    for (const item of flow.split(",").map((value) => value.trim())) {
+      if (critical !== undefined && item !== "" && item !== NOT_CRITICAL && !critical.includes(item)) {
+        problems.push(
+          problem(`${label} critical flow "${item}" is not in the facts critical list (or ${NOT_CRITICAL})`),
+        );
+      }
+    }
     rows.push({ name, dataRole, oracle });
   }
   return { problems, rows };
@@ -179,7 +274,8 @@ function recordedLine(report: string, caseId: string, value: string): string | u
   return recorded.map((line) => line.trim()).find((line) => line.startsWith(`- ${caseId}: ${value} (`));
 }
 
-function namesCase(text: string, caseId: string): boolean {
+/** True when `text` (a test title) names `caseId` as a whole word: `C-1` is not named by `C-10`. */
+export function namesCase(text: string, caseId: string): boolean {
   return new RegExp(`(^|[^\\w-])${caseId.replace(REGEX_SPECIALS, "\\$&")}([^\\w-]|$)`).test(text);
 }
 
@@ -311,30 +407,158 @@ function checkApproval(lines: string[]): string[] {
       ];
 }
 
-type AmendmentEntry = { title: string; body: string[] };
-
-function amendmentEntries(lines: string[]): { entries: AmendmentEntry[]; outside: string[] } {
-  const entries: AmendmentEntry[] = [];
-  const outside: string[] = [];
-  for (const line of lines) {
-    const heading = /^### (\S.*?)\s*$/.exec(line);
-    if (heading?.[1] !== undefined) {
-      entries.push({ title: heading[1], body: [] });
-    } else {
-      (entries.at(-1)?.body ?? outside).push(line);
-    }
-  }
-  return { entries, outside };
-}
-
 /** The title and text of every amendment entry that carries its approval line, for the first-run values it names. */
 function approvedAmendmentText(sections: Section[]): string {
-  return sections
-    .filter(({ heading }) => AMENDMENTS_HEADING.test(heading))
-    .flatMap(({ lines }) => amendmentEntries(lines).entries)
-    .filter((entry) => APPROVAL.test(entry.body.join("\n")))
+  return approvedAmendments(sections)
     .map((entry) => [entry.title, ...entry.body].join("\n"))
     .join("\n");
+}
+
+/** The case ids an approved amendment drops (`Drops: C-04, C-05`): they need no test. */
+function droppedCases(sections: Section[]): string[] {
+  return approvedAmendments(sections)
+    .flatMap((entry) => (DROPS_LINE.exec(entry.body.join("\n"))?.[1] ?? "").split(/[\s,]+/))
+    .filter((id) => id !== "");
+}
+
+type NotBuildable = { caseId: string; reason: string; where: string };
+
+/**
+ * The cases a person approved as not buildable yet: the entries `- <case id>: <reason>` of `## Not buildable yet`
+ * (approved with the contract) and the `Not buildable: <case id>: <reason>` lines of approved amendments. A line of the
+ * section that is not such an entry is returned with an empty case id.
+ */
+function notBuildableCases(sections: Section[]): NotBuildable[] {
+  const listed = sections
+    .filter(({ heading }) => heading === NOT_BUILDABLE_SECTION)
+    .flatMap(({ lines }) => lines.map((line) => line.trim()).filter((line) => line !== ""))
+    .map((line) => {
+      const entry = NOT_BUILDABLE_ENTRY.exec(line);
+      return { caseId: entry?.[1] ?? "", reason: entry?.[2]?.trim() ?? line, where: `## ${NOT_BUILDABLE_SECTION}` };
+    });
+  const amended = approvedAmendments(sections).flatMap((entry) =>
+    [...entry.body.join("\n").matchAll(NOT_BUILDABLE_AMENDMENT)].map((match) => ({
+      caseId: match[1] ?? "",
+      reason: match[2]?.trim() ?? "",
+      where: `amendment "${entry.title}"`,
+    })),
+  );
+  return [...listed, ...amended];
+}
+
+/**
+ * Each case approved as not buildable yet names a case of `## Cases` once, with a reason, and is not also a platform
+ * defect: a defect's test runs and fails, an unbuildable case's test is never run.
+ */
+function checkNotBuildable(sections: Section[], rows: CaseRow[]): string[] {
+  const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "");
+  const defects = sections
+    .filter(({ heading }) => heading === PLATFORM_DEFECTS_SECTION)
+    .flatMap(({ lines }) => lines.map((line) => NOT_BUILDABLE_ENTRY.exec(line.trim())?.[1] ?? ""));
+  const problems: string[] = [];
+  const seen = new Set<string>();
+  for (const { caseId, reason, where } of notBuildableCases(sections)) {
+    if (caseId === "") {
+      problems.push(problem(`${where} line "${reason}" is not - <case id>: <why it cannot be built yet>`));
+    } else if (!caseIds.includes(caseId)) {
+      problems.push(problem(`${where} names ${caseId}, which is not a case of ## Cases`));
+    } else if (reason === "") {
+      problems.push(problem(`${where} gives ${caseId} no reason: say why it cannot be built yet`));
+    } else if (seen.has(caseId)) {
+      problems.push(problem(`${where} names ${caseId} again: a case is not buildable once, for one reason`));
+    } else if (defects.includes(caseId)) {
+      problems.push(
+        problem(`${where} names ${caseId}, which is also under ## ${PLATFORM_DEFECTS_SECTION}: it is one or the other`),
+      );
+    }
+    seen.add(caseId);
+  }
+  const section = sections.find(({ heading }) => heading === NOT_BUILDABLE_SECTION);
+  if (section !== undefined && !hasText(section.lines)) {
+    problems.push(problem(`## ${NOT_BUILDABLE_SECTION} is empty: leave it out when every case can be built`));
+  }
+  return problems;
+}
+
+/** One line of `## Preconditions`: `- <case ids>: <what is needed>; source: <source>; differs: <A ≠ B>`. */
+type Precondition = { caseIds: string[]; need: string; source: string | undefined; differs: string | undefined };
+
+function parsePrecondition(line: string): Precondition | undefined {
+  const entry = PRECONDITION_ENTRY.exec(line);
+  if (entry === null) {
+    return undefined;
+  }
+  const [need = "", ...rest] = (entry[2] ?? "").split(PRECONDITION_PART);
+  const parts = new Map<string, string>();
+  for (let index = 0; index + 1 < rest.length; index += 2) {
+    parts.set(rest[index] ?? "", (rest[index + 1] ?? "").trim());
+  }
+  return {
+    caseIds: (entry[1] ?? "").split(",").map((id) => id.trim()),
+    need: need.trim(),
+    source: parts.get("source"),
+    differs: parts.get("differs"),
+  };
+}
+
+/**
+ * Returns the problem of a precondition's source, or `undefined` when it is valid. The source is one of
+ * `seeded <collection>/<file>`, `seeded new <collection>`, `arrange`, `before the step` or `by the act`
+ * (`vc-create-dataset`, Step 1).
+ *
+ * @param source the text after `source:`, or `undefined` when the line has none.
+ * @param differs the text after `differs:`, or `undefined` when the line has none.
+ */
+function sourceProblem(source: string | undefined, differs: string | undefined): string | undefined {
+  if (source === undefined || source === "") {
+    return "has no source: write ; source: <source>";
+  }
+  if (!PRECONDITION_SOURCES.some((pattern) => pattern.test(source))) {
+    return `source "${source}" must be one of ${PRECONDITION_SOURCE_NAMES}`;
+  }
+  if (source.startsWith(SEEDED) && (differs === undefined || differs === "")) {
+    return "a seeded source needs ; differs: <the values that tell right from wrong>";
+  }
+  return undefined;
+}
+
+/**
+ * Each line of `## Preconditions` names cases of `## Cases`, what they need and where it comes from, or the section is
+ * the single line `None`.
+ */
+function checkPreconditions(lines: string[] | undefined, rows: CaseRow[]): string[] {
+  const entries = (lines ?? []).map((line) => line.trim()).filter((line) => line !== "");
+  if (entries.length === 1 && entries[0] === NO_PRECONDITIONS) {
+    return [];
+  }
+  const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "");
+  const where = `## ${PRECONDITIONS_SECTION}`;
+  const problems: string[] = [];
+  for (const line of entries) {
+    const precondition = parsePrecondition(line);
+    if (precondition === undefined || precondition.need === "") {
+      problems.push(problem(`${where} line "${line}" is not - <case ids>: <what is needed>; source: <source>`));
+      continue;
+    }
+    for (const caseId of precondition.caseIds.filter((id) => !caseIds.includes(id))) {
+      problems.push(problem(`${where} names ${caseId}, which is not a case of ## Cases`));
+    }
+    const invalid = sourceProblem(precondition.source, precondition.differs);
+    if (invalid !== undefined) {
+      problems.push(problem(`${where} "${precondition.need}": ${invalid}`));
+    }
+  }
+  return problems;
+}
+
+/** Each command of `## Verification` can run: none still holds a `<…>` placeholder of the template. */
+function checkVerification(lines: string[] | undefined): string[] {
+  return (lines ?? [])
+    .map((line) => TEMPLATE_PLACEHOLDER.exec(line)?.[0])
+    .filter((placeholder) => placeholder !== undefined)
+    .map((placeholder) =>
+      problem(`## ${VERIFICATION_SECTION} still holds the template's ${placeholder}: write the command it stands for`),
+    );
 }
 
 function checkAmendments(heading: string, lines: string[]): string[] {
@@ -344,40 +568,139 @@ function checkAmendments(heading: string, lines: string[]): string[] {
     problems.push(problem(`## ${heading} has text outside a ### entry`));
   }
   for (const entry of entries) {
-    if (!APPROVAL.test(entry.body.join("\n"))) {
+    const body = entry.body.join("\n");
+    if (!APPROVAL.test(body)) {
       problems.push(problem(`## ${heading} entry "${entry.title}" has no Approved: <who>, <date> line`));
+    }
+    for (const field of AMENDMENT_FIELDS) {
+      if (!new RegExp(`^${field}:\\s*\\S`, "m").test(body)) {
+        problems.push(problem(`## ${heading} entry "${entry.title}" has no ${field}: line naming what it changes`));
+      }
+    }
+    for (const restated of restatedSections(entry)) {
+      if (!(AMENDABLE_SECTIONS as readonly string[]).includes(restated.heading)) {
+        problems.push(
+          problem(
+            `## ${heading} entry "${entry.title}" restates ## ${restated.heading}, which an amendment cannot change: it restates one of ${AMENDABLE_SECTIONS.join(", ")}`,
+          ),
+        );
+      }
     }
   }
   return problems;
 }
 
+/** A test the suite lists: its spec file, relative to the config's root directory, and its own title. */
+export type ListedTest = { file: string; title: string };
+
 /**
- * Checks the shape of a contract. Only the shape: it does not judge whether the cases are good.
+ * Every case that is not dropped by an approved amendment has a test: a line `<case id> → <title>` of the run record's
+ * `cases.txt` whose title is the own title of a listed test of a spec file the contract's `## Verification` runs. Case
+ * ids (`C-01`) repeat from one contract to the next, so a test of another contract's spec never counts. No title there
+ * carries a case id.
+ */
+function checkTestsExist(
+  rows: CaseRow[],
+  tests: readonly ListedTest[],
+  markdown: string,
+  dropped: string[],
+  cases: string | undefined,
+): string[] {
+  const specs = contractSeries(markdown).flatMap((series) => series.specs);
+  if (specs.length === 0) {
+    return [
+      problem(
+        "## Verification names no spec file: write the command that runs the new specs, so --implemented can find this contract's tests",
+      ),
+    ];
+  }
+  const titles = tests.filter((test) => specs.some((spec) => sameSpec(spec, test.file))).map((test) => test.title);
+  const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "").filter((caseId) => caseId !== "");
+  const problems = titles
+    .filter((title) => caseIds.some((caseId) => namesCase(title, caseId)))
+    .map((title) =>
+      problem(`test "${title}" carries a case id in its title: the case goes into ${CASES_FILE} instead`),
+    );
+  if (cases === undefined) {
+    return [
+      ...problems,
+      problem(`the run record has no ${CASES_FILE}: write one <case id> → <title> line for each test of the contract`),
+    ];
+  }
+  const covered = new Set<string>();
+  for (const line of cases.split(/\r?\n/).map((text) => text.trim())) {
+    if (line === "" || line.startsWith("#")) {
+      continue;
+    }
+    const entry = CASE_LINE.exec(line);
+    const caseId = entry?.[1] ?? "";
+    const title = entry?.[2]?.trim() ?? "";
+    if (entry === null) {
+      problems.push(problem(`${CASES_FILE} line "${line}" is not <case id> → <title>`));
+    } else if (!caseIds.includes(caseId)) {
+      problems.push(problem(`${CASES_FILE} names ${caseId}, which is not a case of ## Cases`));
+    } else if (!titles.includes(title)) {
+      problems.push(
+        problem(`${CASES_FILE}: ${caseId} → "${title}" is not a test of the spec files of ## Verification`),
+      );
+    } else {
+      covered.add(caseId);
+    }
+  }
+  for (const caseId of caseIds.filter((id) => !dropped.includes(id) && !covered.has(id))) {
+    problems.push(problem(`case ${caseId} has no test: ${CASES_FILE} has no line for it`));
+  }
+  return problems;
+}
+
+/** What the contract is checked against besides its own text; every part is optional and the CLI fills them from disk. */
+export type ContractChecks = {
+  /** Every data role in the cases table must be one of these (or `none`). */
+  roles?: string[];
+  /** Every critical flow in the cases table must be one of these (or `no`): the facts' `critical`. */
+  critical?: string[];
+  /** The text of a report an `observed:` oracle names, or `undefined` when it does not exist: the report must hold the value. */
+  readReport?: (path: string) => string | undefined;
+  /** The day (`yyyy-mm-dd`) a local file last changed, or `undefined` when it does not exist: for the dates in `## Source`. */
+  modifiedOn?: (path: string) => string | undefined;
+  /** The contract must also carry its `## Approval` line (`check --approved`). */
+  requireApproval?: boolean;
+  /**
+   * No `observed: at first run` part may be left and, when `listedTests` is given, every case has a line of
+   * `cases` naming one of them in a spec file of `## Verification` (`check --implemented`).
+   */
+  requireImplemented?: boolean;
+  /** The tests the suite lists (`--list`): spec file and own title, without describe titles. */
+  listedTests?: ListedTest[];
+  /**
+   * The text of the run record's `cases.txt`, one `<case id> → <title>` line per test, or `undefined` when it does not
+   * exist.
+   */
+  cases?: string | undefined;
+};
+
+/**
+ * Checks the shape of a contract. Only the shape: it does not judge whether the cases are good. `<!-- -->` comments are
+ * ignored.
  *
- * @param roles when given, every data role in the cases table must be one of them (or `none`).
- * @param readReport returns the text of a report an `observed:` oracle names, or `undefined` when it does not exist;
- *   when given, the report must hold the oracle's value for the case. The CLI reads from disk; omitted, only the shape
- *   is checked.
- * @param requireApproval when true, the contract must also carry its `## Approval` line (`check --approved`).
- * @param requireImplemented when true, no `observed: at first run` part may be left (`check --implemented`).
+ * @param checks what to check besides the text, see {@link ContractChecks}; omitted, only the shape is checked.
  * @returns one line per problem, empty when the contract is valid.
  */
-export function checkContract(
-  markdown: string,
-  roles?: string[],
-  readReport?: (path: string) => string | undefined,
-  requireApproval = false,
-  requireImplemented = false,
-): string[] {
-  const parsed = parseSections(markdown);
+export function checkContract(markdown: string, checks: ContractChecks = {}): string[] {
+  const { roles, critical, readReport, modifiedOn, requireApproval = false, requireImplemented = false } = checks;
+  const parsed = parseSections(withoutComments(markdown));
+  const effective = effectiveSections(parsed);
   const sections = new Map<string, string[]>();
   const problems: string[] = [];
-  for (const { heading, lines } of parsed) {
-    if (sections.has(heading)) {
-      if (!problems.includes(problem(`## ${heading} appears more than once`))) {
-        problems.push(problem(`## ${heading} appears more than once`));
-      }
-    } else {
+  const written = new Set<string>();
+  for (const { heading } of parsed) {
+    if (written.has(heading) && !problems.includes(problem(`## ${heading} appears more than once`))) {
+      problems.push(problem(`## ${heading} appears more than once`));
+    }
+    written.add(heading);
+  }
+  for (const { heading, lines } of effective) {
+    if (!sections.has(heading)) {
       sections.set(heading, lines);
     }
   }
@@ -391,10 +714,11 @@ export function checkContract(
   }
   const source = sections.get("Source");
   if (source !== undefined && hasText(source)) {
-    problems.push(...checkSource(source));
+    problems.push(...checkSource(source, modifiedOn));
   }
   const cases = sections.get("Cases");
-  const checked = cases !== undefined && hasText(cases) ? checkCases(cases, roles) : { problems: [], rows: [] };
+  const checked =
+    cases !== undefined && hasText(cases) ? checkCases(cases, roles, critical) : { problems: [], rows: [] };
   problems.push(
     ...checked.problems,
     ...checkObservedValues(checked.rows, {
@@ -404,6 +728,18 @@ export function checkContract(
       implemented: requireImplemented,
     }),
     ...checkObservedOnly(sections.get("Observed only"), checked.rows),
+    ...checkNotBuildable(effective, checked.rows),
+    ...checkPreconditions(sections.get(PRECONDITIONS_SECTION), checked.rows),
+    ...checkVerification(sections.get(VERIFICATION_SECTION)),
+    ...(requireImplemented && checks.listedTests !== undefined
+      ? checkTestsExist(
+          checked.rows,
+          checks.listedTests,
+          effectiveContract(markdown),
+          droppedCases(parsed),
+          checks.cases,
+        )
+      : []),
   );
   const approval = sections.get(APPROVAL_SECTION);
   if (approval !== undefined) {
@@ -419,12 +755,126 @@ export function checkContract(
   return problems;
 }
 
+/** What another check reads from a contract besides its shape. */
+export type ContractReferences = {
+  /** The id of every row of `## Cases`, the first word of its Case cell. */
+  caseIds: string[];
+  /** The case ids an approved amendment drops (`Drops:`). */
+  dropped: string[];
+  /** The `.qa/reports/explore-<slug>[-observed].md` reports its `observed:` oracles name. */
+  observedReports: string[];
+  /** The files under `.qa/reports/` and `.qa/kb/` its `## Source` names. */
+  sourceFiles: string[];
+  /** Whether it has an `## Approval` section. */
+  approved: boolean;
+  /** The cases approved as not buildable yet: `## Not buildable yet` and approved amendments' `Not buildable:` lines. */
+  notBuildable: string[];
+};
+
+/**
+ * Reads the case ids, the dropped cases, the reports and the approval of a contract, without checking its shape.
+ * `<!-- -->` comments are ignored.
+ *
+ * @returns what the contract names; a missing section gives an empty list.
+ */
+function sectionLines(parsed: Section[], heading: string): string[] {
+  return parsed.find((section) => section.heading === heading)?.lines ?? [];
+}
+
+export function contractReferences(markdown: string): ContractReferences {
+  const parsed = parseSections(withoutComments(markdown));
+  const effective = effectiveSections(parsed);
+  const cases = sectionLines(effective, "Cases");
+  const rows = hasText(cases) ? checkCases(cases, undefined, undefined).rows : [];
+  const observedReports = rows
+    .flatMap((row) => sourceParts(row.oracle))
+    .filter((part) => part.text.startsWith(OBSERVED))
+    .map((part) => RECORDED.exec(part.text.slice(OBSERVED.length).trim())?.[2]?.trim() ?? "")
+    .filter((path) => REPORT_PATH.test(path));
+  return {
+    caseIds: rows.map((row) => row.name.split(/\s+/)[0] ?? "").filter((caseId) => caseId !== ""),
+    dropped: droppedCases(parsed),
+    observedReports: [...new Set(observedReports)],
+    sourceFiles: [...new Set(sectionLines(parsed, "Source").flatMap(localStateFiles))],
+    approved: parsed.some((section) => section.heading === APPROVAL_SECTION),
+    notBuildable: [...new Set(notBuildableCases(effective).map(({ caseId }) => caseId))].filter((id) => id !== ""),
+  };
+}
+
 function readReportFile(path: string): string | undefined {
   try {
     return readFileSync(path, "utf8");
   } catch {
     return undefined;
   }
+}
+
+function twoDigits(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function modifiedOnDay(path: string): string | undefined {
+  try {
+    const time = statSync(path).mtime;
+    return `${time.getFullYear()}-${twoDigits(time.getMonth() + 1)}-${twoDigits(time.getDate())}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Every test the suite lists (`playwright test --list --reporter=json` with the suite's config, Playwright from the
+ * suite's own `node_modules` when it is its own npm project): its spec file and its own title, without describe titles.
+ *
+ * @throws Error when the list cannot be made or is not Playwright JSON.
+ */
+function listedTests(suiteDir: string): ListedTest[] {
+  const cli = join(findProjectDir(), suitePackageDir(findProjectDir(), suiteDir), ...PLAYWRIGHT_CLI);
+  const { PLAYWRIGHT_JSON_OUTPUT_FILE: _output, ...environment } = process.env;
+  const listed = spawnSync(
+    process.execPath,
+    [cli, "test", ...playwrightConfigArgs(suiteDir), "--list", "--reporter=json"],
+    { cwd: findProjectDir(), env: environment, encoding: "utf8", maxBuffer: LIST_BUFFER, windowsHide: true },
+  );
+  if (listed.status !== 0) {
+    const reason = ((listed.stderr || listed.stdout).trim().split("\n")[0] ?? "").trim().slice(0, MAX_REASON);
+    throw new Error(`contract: --implemented could not list the tests: ${reason}`);
+  }
+  const tests: ListedTest[] = [];
+  try {
+    walkRoot(JSON.parse(listed.stdout), "list", (test) => {
+      const parts = test.split(TITLE_SEPARATOR);
+      tests.push({ file: parts[0] ?? "", title: parts.at(-1) ?? "" });
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`contract: --implemented could not read the list of tests: ${reason}`);
+  }
+  return tests;
+}
+
+/**
+ * The run record's `cases.txt` of a contract, `.qa/runs/<contract-name>/cases.txt` under `root`, or `undefined` when it
+ * is missing.
+ */
+export function readCasesFile(contractName: string, root: string = findProjectDir()): string | undefined {
+  try {
+    return readFileSync(join(root, ".qa", "runs", contractName, CASES_FILE), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/** The titles each case id maps to in a `cases.txt`; lines that are not `<case id> → <title>` are left out. */
+export function caseTitles(cases: string | undefined): Map<string, string[]> {
+  const titles = new Map<string, string[]>();
+  for (const line of (cases ?? "").split(/\r?\n/)) {
+    const entry = CASE_LINE.exec(line.trim());
+    if (entry?.[1] !== undefined && entry[2] !== undefined) {
+      titles.set(entry[1], [...(titles.get(entry[1]) ?? []), entry[2].trim()]);
+    }
+  }
+  return titles;
 }
 
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
@@ -449,13 +899,19 @@ if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
     } catch {
       throw new Error(`contract: ${file} cannot be read`);
     }
-    const problems = checkContract(
-      text,
-      Object.keys(readProjectFacts().roles),
-      readReportFile,
-      flags.includes(APPROVED_FLAG),
-      flags.includes(IMPLEMENTED_FLAG),
-    );
+    const facts = readProjectFacts();
+    const implemented = flags.includes(IMPLEMENTED_FLAG);
+    const problems = checkContract(text, {
+      roles: Object.keys(facts.roles),
+      critical: facts.critical,
+      readReport: readReportFile,
+      modifiedOn: modifiedOnDay,
+      requireApproval: flags.includes(APPROVED_FLAG),
+      requireImplemented: implemented,
+      ...(implemented
+        ? { listedTests: listedTests(facts.suiteDir), cases: readCasesFile(basename(file).replace(/\.md$/, "")) }
+        : {}),
+    });
     if (problems.length > 0) {
       process.stderr.write(`${problems.join("\n")}\n`);
       process.exitCode = 1;

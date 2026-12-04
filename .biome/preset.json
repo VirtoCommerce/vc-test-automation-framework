@@ -1,0 +1,4 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "extends": ["./formatter.json", "./rules.json", "./imports.json"]
+}

@@ -1,5 +1,12 @@
-import { readFileSync } from "node:fs";
-import { basename } from "node:path";
+import type { BabelParser } from "./facts-consistency.mts";
+
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseEnv } from "node:util";
+
+import { crossCheck, placeholderProblems, readSuiteWorld } from "./facts-consistency.mts";
 
 export type Route = "command" | "cli" | "api" | "mcp" | "paste";
 
@@ -7,14 +14,41 @@ export const ROLE_PURPOSES = ["admin", "customer", "otherCustomer"] as const;
 
 export type RolePurpose = (typeof ROLE_PURPOSES)[number];
 
+export const TEST_OPTION_KINDS = ["identity", "requirement", "setting"] as const;
+
+/**
+ * What a `test.use` option is for: `identity` sets who acts, `requirement` declares what the stand must offer (the
+ * test is skipped, with the reason, where it does not), `setting` anything else a test sets.
+ */
+export type TestOptionKind = (typeof TEST_OPTION_KINDS)[number];
+
+/** A `test.use` option the suite declares: what it is for, what it requires and how a test sets it. */
+export type TestOption = { kind: TestOptionKind; requires: string; set: string };
+
+/** Where the suite's files go: spec path patterns (one spec per owning behaviour) and the layer directories. */
+export type Layout = { specs: string[]; layers: Record<string, string> };
+
+/** The options a suite has when its facts declare none: the framework's `modules`. */
+export const DEFAULT_TEST_OPTIONS: Readonly<Record<string, TestOption>> = {
+  modules: {
+    kind: "requirement",
+    requires:
+      "the platform modules, and their versions, the test needs; the test is skipped, naming the module, where one is missing or outside its versions",
+    set: "test.use({ modules: { <key>: <the suite's requirement of that module> } })",
+  },
+};
+
 export type ProjectFacts = {
-  tracker: { kind: string; keyPattern: string; acceptanceCriteriaField?: string; routes: Route[] };
+  suiteDir: string;
+  layout?: Layout;
+  testOptions: Record<string, TestOption>;
+  tracker?: { kind: string; keyPattern: string; acceptanceCriteriaField?: string; routes: Route[] };
   docSources: { name: string; route: Route; where: string }[];
-  commands: { typecheck: string; lint: string; test: Record<string, string> };
+  commands: { typecheck: string; lint?: string; seed?: string; test: Record<string, string> };
   critical: string[];
   knowledgeDir: string;
   roles: Record<string, string>;
-  roleFor: { admin: string; customer: string; otherCustomer?: string };
+  roleFor: { admin?: string; customer?: string; otherCustomer?: string };
   rolePermissions?: Record<string, string[]>;
   passwordFor?: Record<string, string>;
   coverageWeights: { risk: number; callFrequency: number; runFrequency: number; stability: number; cost: number };
@@ -40,15 +74,27 @@ const MIN_FLAKY_RUN_SERIES = 2;
 const MIN_STABLE_SERIES = 2;
 const MIN_SLOWDOWN_RATIO = 1;
 export const PROJECT_FACTS_PATH = ".qa/project.json";
+export const ROOT_SUITE_DIR = ".";
+export const ENV_FILE = ".env";
+export const PACKAGE_FILE = "package.json";
+export const NODE_MODULES = "node_modules";
+export const PLAYWRIGHT_CLI = [NODE_MODULES, "@playwright", "test", "cli.js"];
 const DEFAULT_AUTONOMY_KEY = "*";
 const CLI_FILE_NAME = "project-facts.mts";
 const HEALER_PATH = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+)*\/?$/;
+const TRAILING_SLASHES = /\/+$/;
 const FORBIDDEN_HEALER_SEGMENTS = ["qa", "node_modules", ".claude"];
 const PROJECT_KEY_WORD = /(?<!\\)[A-Z][A-Z0-9_]+/g;
 const PROJECT_KEY_SUFFIXES = ["", "1", "12"];
 const SAMPLE_NUMBERS = ["1", "12", "123", "1234", "12345", "123456", "1234567"];
 const WORK_ITEM_PREFIXES = ["", "AB#", "#"];
 const LOST_ESCAPE = /(?<![\\A-Za-z0-9])[dws][+*{]/;
+const SPEC_SEGMENT = /^[A-Za-z0-9_<>.-]+$/;
+const SPEC_FILE = /\.[cm]?[jt]sx?$/;
+const PLACEHOLDER = /<[a-z][A-Za-z0-9-]*>/g;
+const LAYER_KEY = /^[a-z][A-Za-z0-9]*$/;
+const OPTION_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+const TEST_USE = "test.use(";
 
 export const SHORT_NAME_SEGMENT = /~\d/;
 
@@ -144,7 +190,7 @@ function sampleKeys(kind: string, keyPattern: string): { keys: string[]; shown: 
   }
 }
 
-function parseTracker(value: unknown): ProjectFacts["tracker"] {
+function parseTracker(value: unknown): NonNullable<ProjectFacts["tracker"]> {
   const tracker = asRecord(value, "tracker");
   const keyPattern = asString(present(tracker, "keyPattern", "tracker.keyPattern"), "tracker.keyPattern");
   let pattern: RegExp;
@@ -192,9 +238,12 @@ function parseDocSources(value: unknown): ProjectFacts["docSources"] {
 
 function parseCommands(value: unknown): ProjectFacts["commands"] {
   const commands = asRecord(value, "commands");
+  const lint = commands["lint"];
+  const seed = commands["seed"];
   return {
     typecheck: asString(present(commands, "typecheck", "commands.typecheck"), "commands.typecheck"),
-    lint: asString(present(commands, "lint", "commands.lint"), "commands.lint"),
+    ...(lint === undefined ? {} : { lint: asString(lint, "commands.lint") }),
+    ...(seed === undefined ? {} : { seed: asString(seed, "commands.seed") }),
     test: asStringMap(present(commands, "test", "commands.test"), "commands.test"),
   };
 }
@@ -211,6 +260,10 @@ function isRolePurpose(key: string): key is RolePurpose {
   return ROLE_PURPOSES.some((purpose) => purpose === key);
 }
 
+/**
+ * The role purposes, each a key of `roles` and each optional: a stand may have no customer. `otherCustomer`, a customer
+ * of another organization than the customer, needs `customer` and must be another role and another account.
+ */
 function parseRoleFor(value: unknown, roles: Record<string, string>): ProjectFacts["roleFor"] {
   const roleFor = asRecord(value, "roleFor");
   const stray = Object.keys(roleFor).find((key) => !isRolePurpose(key));
@@ -219,16 +272,24 @@ function parseRoleFor(value: unknown, roles: Record<string, string>): ProjectFac
   }
   const role = (purpose: RolePurpose): string =>
     asRoleName(present(roleFor, purpose, `roleFor.${purpose}`), `roleFor.${purpose}`, roles);
-  const parsed = { admin: role("admin"), customer: role("customer") };
+  const admin = roleFor["admin"] === undefined ? {} : { admin: role("admin") };
+  if (roleFor["customer"] === undefined) {
+    if (roleFor["otherCustomer"] !== undefined) {
+      fail("roleFor.otherCustomer", "needs roleFor.customer");
+    }
+    return admin;
+  }
+  const customer = role("customer");
+  const parsed = { ...admin, customer };
   if (roleFor["otherCustomer"] === undefined) {
     return parsed;
   }
   const otherCustomer = role("otherCustomer");
-  if (parsed.customer === otherCustomer) {
-    fail("roleFor.otherCustomer", `is the same role as roleFor.customer ("${parsed.customer}")`);
+  if (customer === otherCustomer) {
+    fail("roleFor.otherCustomer", `is the same role as roleFor.customer ("${customer}")`);
   }
-  if (sameAccount(roles[parsed.customer], roles[otherCustomer])) {
-    fail("roleFor.otherCustomer", `is the same account as roleFor.customer (roles["${parsed.customer}"])`);
+  if (sameAccount(roles[customer], roles[otherCustomer])) {
+    fail("roleFor.otherCustomer", `is the same account as roleFor.customer (roles["${customer}"])`);
   }
   return { ...parsed, otherCustomer };
 }
@@ -387,14 +448,261 @@ function isForbiddenHealerSegment(segment: string): boolean {
 }
 
 function parseHealerPaths(value: unknown): string[] {
-  return asList(value, "healerPaths").map((item, index) => {
-    const path = `healerPaths[${index}]`;
-    const text = asString(item, path);
-    if (!HEALER_PATH.test(text) || text.split("/").filter(Boolean).some(isForbiddenHealerSegment)) {
-      fail(path, "must be a plain directory inside the repository, not its root, git, qa, tooling or a short name");
+  return asList(value, "healerPaths").map((item, index) => asPlainDirectory(item, `healerPaths[${index}]`));
+}
+
+/**
+ * The `suiteDir` of the project facts, normalised: `"."` when it is absent, otherwise a plain directory inside the
+ * repository without trailing slashes.
+ *
+ * @throws Error when it is anything else.
+ */
+export function parseSuiteDir(value: unknown): string {
+  if (value === undefined || value === ROOT_SUITE_DIR) {
+    return ROOT_SUITE_DIR;
+  }
+  const text = asString(value, "suiteDir");
+  if (!HEALER_PATH.test(text) || text.split("/").filter(Boolean).some(isForbiddenHealerSegment)) {
+    fail("suiteDir", 'must be "." or a plain directory inside the repository, not git, qa, tooling or a short name');
+  }
+  return text.replace(TRAILING_SLASHES, "");
+}
+
+function asPlainDirectory(value: unknown, path: string): string {
+  const text = asString(value, path);
+  if (!HEALER_PATH.test(text) || text.split("/").filter(Boolean).some(isForbiddenHealerSegment)) {
+    fail(path, "must be a plain directory inside the repository, not its root, git, qa, tooling or a short name");
+  }
+  return text;
+}
+
+/**
+ * A spec path pattern, relative to the repository root: plain segments, at least one `<name>` placeholder for what the
+ * spec is named after (`<feature>`, `<module>`), a script extension, and inside `suiteDir` when that is not the root.
+ */
+function asSpecPattern(value: unknown, path: string, suiteDir: string): string {
+  const text = asString(value, path);
+  const segments = text.split("/");
+  const plain = segments.every(
+    (segment) =>
+      SPEC_SEGMENT.test(segment) &&
+      !/[<>]/.test(segment.replace(PLACEHOLDER, "")) &&
+      (segment.includes("<") || !isForbiddenHealerSegment(segment)),
+  );
+  if (!plain || !SPEC_FILE.test(text) || text.match(PLACEHOLDER) === null) {
+    fail(
+      path,
+      "must be a relative spec path with at least one <name> placeholder and a script extension, such as tests/<feature>.spec.ts",
+    );
+  }
+  if (suiteDir !== ROOT_SUITE_DIR && !text.startsWith(`${suiteDir}/`)) {
+    fail(path, `must lie in suiteDir "${suiteDir}": spec paths are relative to the repository root`);
+  }
+  return text;
+}
+
+function parseLayout(value: unknown, suiteDir: string): Layout {
+  const layout = asRecord(value, "layout");
+  const stray = Object.keys(layout).find((key) => key !== "specs" && key !== "layers");
+  if (stray !== undefined) {
+    fail(`layout.${stray}`, "is not a field of layout (specs, layers)");
+  }
+  const specs = asList(present(layout, "specs", "layout.specs"), "layout.specs").map((item, index) =>
+    asSpecPattern(item, `layout.specs[${index}]`, suiteDir),
+  );
+  if (specs.length === 0) {
+    fail("layout.specs", "is empty");
+  }
+  const layers = Object.fromEntries(
+    Object.entries(layout["layers"] === undefined ? {} : asRecord(layout["layers"], "layout.layers")).map(
+      ([key, dir]) => {
+        if (!LAYER_KEY.test(key)) {
+          return fail(`layout.layers["${key}"]`, "must be named in camelCase, such as pageObjects or testData");
+        }
+        return [key, asPlainDirectory(dir, `layout.layers.${key}`)];
+      },
+    ),
+  );
+  return { specs, layers };
+}
+
+function asTestOptionKind(value: unknown, path: string): TestOptionKind {
+  const kind = TEST_OPTION_KINDS.find((item) => item === value);
+  if (kind === undefined) {
+    fail(path, `is not a kind (${TEST_OPTION_KINDS.join(", ")})`);
+  }
+  return kind;
+}
+
+function parseTestOptions(value: unknown): Record<string, TestOption> {
+  if (value === undefined) {
+    return { ...DEFAULT_TEST_OPTIONS };
+  }
+  const options = Object.entries(asRecord(value, "testOptions")).map(([name, item]) => {
+    const path = `testOptions.${name}`;
+    if (!OPTION_NAME.test(name)) {
+      return fail(`testOptions["${name}"]`, "is not an option name");
     }
-    return text;
+    const option = asRecord(item, path);
+    const set = asString(present(option, "set", `${path}.set`), `${path}.set`);
+    if (!set.includes(TEST_USE) || !new RegExp(`\\b${name.replace(/\$/g, "\\$")}\\b`).test(set)) {
+      fail(`${path}.set`, `must show the test.use call that sets ${name}, such as test.use({ ${name}: … })`);
+    }
+    return [
+      name,
+      {
+        kind: asTestOptionKind(present(option, "kind", `${path}.kind`), `${path}.kind`),
+        requires: asString(present(option, "requires", `${path}.requires`), `${path}.requires`),
+        set,
+      },
+    ] as const;
   });
+  if (options.length === 0) {
+    fail("testOptions", "is empty: leave it out for the default, modules only");
+  }
+  return Object.fromEntries(options);
+}
+
+/** The arguments that point Playwright at the suite: none for a suite at the repository root, else `--config`. */
+export function playwrightConfigArgs(suiteDir: string): string[] {
+  return suiteDir === ROOT_SUITE_DIR ? [] : [`--config=${suiteDir}`];
+}
+
+/**
+ * Whether the suite is its own npm project: a suite directory other than the root with its own `package.json`. Its
+ * dependencies, Playwright among them, are then in `<suiteDir>/node_modules`, and the root may have none.
+ */
+export function isOwnNpmProject(projectDir: string, suiteDir: string): boolean {
+  return suiteDir !== ROOT_SUITE_DIR && existsSync(join(projectDir, suiteDir, PACKAGE_FILE));
+}
+
+/** The directory, relative to the repository root, whose `node_modules` holds the suite's dependencies. */
+export function suitePackageDir(projectDir: string, suiteDir: string): string {
+  return isOwnNpmProject(projectDir, suiteDir) ? suiteDir : ROOT_SUITE_DIR;
+}
+
+/**
+ * The words that start a tool the suite installs, from the repository root and never fetching a package: `npx --no`
+ * for the root's `node_modules`, `npm exec --prefix <packageDir> --no --` for a suite that is its own npm project. The
+ * command still runs in the root, so `--config` and spec paths stay repository-relative.
+ */
+export function toolLauncher(packageDir: string): string[] {
+  return packageDir === ROOT_SUITE_DIR ? ["npx", "--no"] : ["npm", "exec", "--prefix", packageDir, "--no", "--"];
+}
+
+/** The command that starts Playwright Test on the suite from the repository root: the launcher, then the config. */
+export function playwrightCommand(projectDir: string, suiteDir: string): string[] {
+  const launcher = toolLauncher(suitePackageDir(projectDir, suiteDir));
+  return [...launcher, "playwright", "test", ...playwrightConfigArgs(suiteDir)];
+}
+
+/**
+ * Imports a package the suite installs, such as `@babel/parser`: as the checks resolve it (the root's
+ * `node_modules`), else, for a suite that is its own npm project, from `<suiteDir>/node_modules`.
+ *
+ * @throws the error of the first import when neither has the package or the facts cannot be read.
+ */
+export async function importSuiteDependency<T>(specifier: string, projectDir: string = findProjectDir()): Promise<T> {
+  try {
+    return (await import(specifier)) as T;
+  } catch (error) {
+    let resolved: string;
+    try {
+      const { suiteDir } = readProjectFactsIn(projectDir);
+      resolved = isOwnNpmProject(projectDir, suiteDir)
+        ? createRequire(join(projectDir, suiteDir, PACKAGE_FILE)).resolve(specifier)
+        : "";
+    } catch {
+      resolved = "";
+    }
+    if (resolved === "") {
+      throw error;
+    }
+    return (await import(pathToFileURL(resolved).href)) as T;
+  }
+}
+
+const CONFIGURATION_NAME = /^[a-z][a-z0-9_]*$/;
+const CONFIGURATION = "CONFIGURATION";
+const CONFIGURATIONS_DIR = "configurations";
+
+function suiteFile(suiteDir: string, file: string): string {
+  return suiteDir === ROOT_SUITE_DIR ? file : `${suiteDir}/${file}`;
+}
+
+function nonEmpty(value: string | undefined): string | undefined {
+  return value === undefined || value === "" ? undefined : value;
+}
+
+/**
+ * The names of the suite's configurations, one per `<suiteDir>/configurations/<name>.json` whose name is a
+ * configuration name; empty for a suite that keeps everything in `.env`.
+ */
+export function suiteConfigurations(projectDir: string, suiteDir: string): string[] {
+  const dir = join(projectDir, suiteFile(suiteDir, CONFIGURATIONS_DIR));
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter((file) => file.endsWith(".json"))
+        .map((file) => file.slice(0, -".json".length))
+        .filter((name) => CONFIGURATION_NAME.test(name))
+        .sort()
+    : [];
+}
+
+function hasConfigurations(projectDir: string, suiteDir: string): boolean {
+  const dir = join(projectDir, suiteFile(suiteDir, CONFIGURATIONS_DIR));
+  return existsSync(dir) && readdirSync(dir).some((file) => file.endsWith(".json"));
+}
+
+/** The suite's `.env` file, relative to the repository root: `<suiteDir>/.env`, or `.env` for a suite at the root. */
+export function suiteEnvPath(suiteDir: string): string {
+  return suiteFile(suiteDir, ENV_FILE);
+}
+
+/** The files that hold the variables of a run, relative to the repository root. */
+export type SuiteVariableFiles = {
+  /** `<suiteDir>/configurations/<name>.json`, or `undefined` in a suite that keeps everything in `.env`. */
+  configurationPath: string | undefined;
+  /** The `.env` file that holds the secrets, or `undefined` when the configuration has none. */
+  secretsPath: string | undefined;
+};
+
+/**
+ * The files of a run, found as the suite's `parseConfiguration` finds them: the configuration is the shell's
+ * `CONFIGURATION`, else the one the suite's `.env` names. Without one, `.env` alone. With one, its configuration file
+ * and its secrets file, `.env.<name>` when that exists, else `.env` when that names it.
+ *
+ * @throws Error when the suite has configurations and none is named, or the name is not lower-case letters, digits
+ * and `_`, starting with a letter.
+ */
+export function suiteVariableFiles(
+  projectDir: string,
+  suiteDir: string,
+  shell: Readonly<Record<string, string | undefined>>,
+): SuiteVariableFiles {
+  const envPath = suiteEnvPath(suiteDir);
+  const envFile = join(projectDir, envPath);
+  const named = existsSync(envFile) ? nonEmpty(parseEnv(readFileSync(envFile, "utf8"))[CONFIGURATION]) : undefined;
+  const name = nonEmpty(shell[CONFIGURATION]) ?? named;
+  if (name === undefined) {
+    if (hasConfigurations(projectDir, suiteDir)) {
+      throw new Error("the suite has configurations: name one with CONFIGURATION");
+    }
+    return { configurationPath: undefined, secretsPath: envPath };
+  }
+  if (!CONFIGURATION_NAME.test(name)) {
+    throw new Error(`CONFIGURATION "${name}" must be lower-case letters, digits and _, starting with a letter`);
+  }
+  const configurationPath = suiteFile(suiteDir, `${CONFIGURATIONS_DIR}/${name}.json`);
+  const ownPath = suiteFile(suiteDir, `${ENV_FILE}.${name}`);
+  if (existsSync(join(projectDir, ownPath))) {
+    const ownNamed = nonEmpty(parseEnv(readFileSync(join(projectDir, ownPath), "utf8"))[CONFIGURATION]);
+    if (ownNamed !== undefined && ownNamed !== name) {
+      throw new Error(`${ownPath} names the configuration "${ownNamed}", not "${name}"`);
+    }
+    return { configurationPath, secretsPath: ownPath };
+  }
+  return { configurationPath, secretsPath: named === name ? envPath : undefined };
 }
 
 /**
@@ -408,8 +716,13 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
   const roleFor = parseRoleFor(present(root, "roleFor", "roleFor"), roles);
   const permissions = root["rolePermissions"];
   const passwordFor = root["passwordFor"];
+  const suiteDir = parseSuiteDir(root["suiteDir"]);
+  const layout = root["layout"];
   return {
-    tracker: parseTracker(present(root, "tracker", "tracker")),
+    suiteDir,
+    ...(layout === undefined ? {} : { layout: parseLayout(layout, suiteDir) }),
+    testOptions: parseTestOptions(root["testOptions"]),
+    ...(root["tracker"] === undefined ? {} : { tracker: parseTracker(root["tracker"]) }),
     docSources: parseDocSources(present(root, "docSources", "docSources")),
     commands: parseCommands(present(root, "commands", "commands")),
     critical: asStringList(present(root, "critical", "critical"), "critical"),
@@ -427,12 +740,39 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
 }
 
 /**
- * Reads and validates the project facts of the repository the agents work in. There is no fallback: a
+ * The directory the agents work in: the nearest of `start` and the directories above it that holds
+ * `.qa/project.json`, so a check started in a subdirectory, or in a suite whose `.claude/` and `.qa/` sit in a
+ * subdirectory of the git repository, finds the facts of its own project and not of the repository root. `start`
+ * itself when none does, so that reading the facts then reports them missing there.
+ */
+export function findProjectDir(start: string = process.cwd()): string {
+  let dir = resolve(start);
+  for (;;) {
+    if (existsSync(join(dir, PROJECT_FACTS_PATH))) {
+      return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      return resolve(start);
+    }
+    dir = parent;
+  }
+}
+
+/** The path of the facts file {@link findProjectDir} finds, relative to the current directory. */
+function projectFactsPath(): string {
+  const path = relative(process.cwd(), join(findProjectDir(), PROJECT_FACTS_PATH));
+  return path.split(sep).join("/");
+}
+
+/**
+ * Reads and validates the project facts of the repository the agents work in, by default the nearest
+ * `.qa/project.json` at or above the current directory ({@link findProjectDir}). There is no fallback: a
  * missing or broken file stops the agents instead of letting them guess.
  *
  * @throws Error `"project.json: <path> cannot be read"` or the first validation error.
  */
-export function readProjectFacts(path = PROJECT_FACTS_PATH): ProjectFacts {
+export function readProjectFacts(path = projectFactsPath()): ProjectFacts {
   let text: string;
   try {
     text = readFileSync(path, "utf8");
@@ -448,9 +788,29 @@ export function readProjectFacts(path = PROJECT_FACTS_PATH): ProjectFacts {
   return parseProjectFacts(json);
 }
 
+/** {@link readProjectFacts} of the repository at `projectDir`. */
+export function readProjectFactsIn(projectDir: string): ProjectFacts {
+  return readProjectFacts(join(projectDir, PROJECT_FACTS_PATH));
+}
+
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
   try {
-    process.stdout.write(`${JSON.stringify(readProjectFacts(), null, 2)}\n`);
+    const projectDir = findProjectDir();
+    const facts = readProjectFacts();
+    const world = await readSuiteWorld(projectDir, facts.suiteDir, {
+      packageDir: suitePackageDir(projectDir, facts.suiteDir),
+      loadParser: (): Promise<BabelParser> => importSuiteDependency("@babel/parser", projectDir),
+    });
+    const { problems, notes } = crossCheck(facts, world);
+    for (const note of notes) {
+      process.stderr.write(`project-facts: ${note}\n`);
+    }
+    const refused = [...placeholderProblems(facts), ...problems];
+    if (refused.length > 0) {
+      throw new Error(refused.map((problem) => `project.json: ${problem}`).join("\n"));
+    }
+    const playwright = playwrightCommand(projectDir, facts.suiteDir).join(" ");
+    process.stdout.write(`${JSON.stringify({ ...facts, playwright }, null, 2)}\n`);
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 1;

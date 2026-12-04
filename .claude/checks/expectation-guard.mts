@@ -4,9 +4,9 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, dirname, join, posix, relative, resolve, sep, win32 } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from "node:path";
 
-import { PROJECT_FACTS_PATH, parseProjectFacts } from "./project-facts.mts";
+import { findProjectDir, PROJECT_FACTS_PATH, parseProjectFacts } from "./project-facts.mts";
 
 export type ChangedExpectation = { file: string; line: string };
 
@@ -360,11 +360,11 @@ export function refuseLazyFetchOnOldGit(git: Git, version: () => string = instal
 /**
  * Runs `work` with a git that reads the repository and runs no command the repository or the user configured, reads
  * no replace ref (`--no-replace-objects`) and fetches no missing object of a partial clone (`GIT_NO_LAZY_FETCH`): no
- * fsmonitor, hook scripts from an empty folder, every hook defined in the configuration (`hook.<name>.command`) and
+ * fsmonitor, hook scripts from an empty directory, every hook defined in the configuration (`hook.<name>.command`) and
  * the hook events the guard's own commands raise disabled, no global or system attributes file, and every filter
  * driver git knows switched off, so a planted `.git/config` or `.git/info/attributes` cannot run a command or rewrite
  * what is hashed. A partial clone on git older than 2.44, which ignores `GIT_NO_LAZY_FETCH`, is refused before any
- * work (`refuseLazyFetchOnOldGit`). The temporary folder also holds the throw-away index and is removed afterwards.
+ * work (`refuseLazyFetchOnOldGit`). The temporary directory also holds the throw-away index and is removed afterwards.
  */
 function withSafeGit<T>(work: (git: Git, scratch: string) => T): T {
   const scratch = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
@@ -410,18 +410,46 @@ function resolveTree(git: Git, base: string): string {
   }
 }
 
-function baselineFacts(git: Git, baseTree: string): ProjectFacts {
+/**
+ * The project directory (`findProjectDir`: the nearest directory at or above the current one with `.qa/project.json`)
+ * as a path inside the git repository, in `/` form: empty at the repository's top level. The facts' paths, such as the
+ * healer paths, are relative to it, while the trees the guard compares are the whole repository's.
+ *
+ * @throws Error when the project directory is not inside the repository.
+ */
+function projectPrefix(top: string): string {
+  const prefix = relative(top, findProjectDir()).split(sep).join("/");
+  if (prefix.startsWith("..") || isAbsolute(prefix)) {
+    throw new Error("expectation-guard: the project directory is not inside the git repository");
+  }
+  return prefix;
+}
+
+function topLevel(git: Git): string {
+  try {
+    return git(["rev-parse", "--show-toplevel"]).trim();
+  } catch {
+    throw new Error("expectation-guard: not inside a git repository");
+  }
+}
+
+function inRepository(prefix: string, path: string): string {
+  return prefix === "" ? path : `${prefix}/${path}`;
+}
+
+function baselineFacts(git: Git, baseTree: string, prefix: string): ProjectFacts {
+  const factsPath = inRepository(prefix, PROJECT_FACTS_PATH);
   let text: string;
   try {
-    text = git(["show", `${baseTree}:${PROJECT_FACTS_PATH}`]);
+    text = git(["show", `${baseTree}:${factsPath}`]);
   } catch {
-    throw new Error(`project.json: ${PROJECT_FACTS_PATH} cannot be read in the baseline`);
+    throw new Error(`project.json: ${factsPath} cannot be read in the baseline`);
   }
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error(`project.json: ${PROJECT_FACTS_PATH} is not valid JSON in the baseline`);
+    throw new Error(`project.json: ${factsPath} is not valid JSON in the baseline`);
   }
   return parseProjectFacts(json);
 }
@@ -457,7 +485,8 @@ function diffTrees(git: Git, base: string, current: string): string {
 
 function guard(git: Git, scratch: string, base: string): string[] {
   const baseTree = resolveTree(git, base);
-  const healerPaths = baselineFacts(git, baseTree).healerPaths;
+  const prefix = projectPrefix(topLevel(git));
+  const healerPaths = baselineFacts(git, baseTree, prefix).healerPaths.map((path) => inRepository(prefix, path));
   const currentTree = snapshotTree(git, scratch);
   const diff = diffTrees(git, baseTree, currentTree);
   const outside = findOutsideHealerPaths(changedFiles(git, baseTree, currentTree), healerPaths).map(
@@ -489,17 +518,17 @@ function fingerprintEntries(label: string, path: string): string[] {
   return [`${label}/\0dir`, ...names.flatMap((name) => fingerprintEntries(`${label}/${name}`, join(path, name)))];
 }
 
-function configuredHooksFolder(): string {
+function configuredHooksDir(): string {
   try {
     return execGit(["-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute", "--git-path", "hooks"]).trim();
   } catch {
-    throw new Error("expectation-guard: the hooks folder cannot be resolved");
+    throw new Error("expectation-guard: the hooks directory cannot be resolved");
   }
 }
 
 /**
  * The real path of the deepest part of `path` that exists, with the rest appended, so a file that does not exist yet
- * is still compared through the real folders above it.
+ * is still compared through the real directories above it.
  */
 function canonical(path: string): string {
   const rest: string[] = [];
@@ -534,14 +563,14 @@ function exitStatus(error: unknown): unknown {
   return typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
 }
 
-function originFolder(top: string, origin: string): string {
+function originDir(top: string, origin: string): string {
   return origin.startsWith(FILE_ORIGIN) ? dirname(resolve(top, origin.slice(FILE_ORIGIN.length))) : top;
 }
 
 /**
  * The files every `include.path` and `includeIf.<condition>.path` names, resolved the way git does: relative to the
- * folder of the configuration file that holds it, `~/` from the home folder. A value git would expand some other way
- * (`~user/…`, any other `~…`, `%(prefix)…`) is not emulated: it refuses the heal. A target is listed whether or not it
+ * directory of the configuration file that holds it, `~/` from the home directory. A value git would expand some other
+ * way (`~user/…`, any other `~…`, `%(prefix)…`) is not emulated: it refuses the heal. A target is listed whether or not it
  * exists or holds anything, since the healer could create or fill it. Git runs in `top` (`-C`), so a relative origin
  * it prints is relative to `top` wherever the guard itself was started.
  */
@@ -568,7 +597,7 @@ function includeTargets(git: Git, top: string): string[] {
     }
     const home = process.env["HOME"] ?? homedir();
     targets.push(
-      HOME_PREFIX.test(value) ? join(home, value.slice(2)) : resolve(originFolder(top, fields[index] ?? ""), value),
+      HOME_PREFIX.test(value) ? join(home, value.slice(2)) : resolve(originDir(top, fields[index] ?? ""), value),
     );
   }
   return targets;
@@ -578,13 +607,14 @@ function includeTargets(git: Git, top: string): string[] {
  * Returns the configuration files git reads (`git config --list --show-origin`, includes followed) and the targets of
  * every include path (`includeTargets`) that lie under one of the healer paths of the facts file in the working tree,
  * compared by real path (`isUnder`). Git runs in `top` (`-C`), so the relative origins it prints resolve against `top`
- * even when the guard runs from a subfolder. The healer may write there, so such a file could change the
+ * even when the guard runs from a subdirectory. The healer may write there, so such a file could change the
  * configuration without changing the fingerprint.
  */
 function configFilesUnderHealerPaths(git: Git, top: string): string[] {
+  const projectDir = join(top, projectPrefix(top));
   let facts: ProjectFacts;
   try {
-    facts = parseProjectFacts(JSON.parse(readFileSync(join(top, PROJECT_FACTS_PATH), "utf8")));
+    facts = parseProjectFacts(JSON.parse(readFileSync(join(projectDir, PROJECT_FACTS_PATH), "utf8")));
   } catch (error) {
     throw new Error(`expectation-guard: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -599,14 +629,16 @@ function configFilesUnderHealerPaths(git: Git, top: string): string[] {
     .filter((field, index) => index % 2 === 0 && field.startsWith(FILE_ORIGIN))
     .map((field) => resolve(top, field.slice(FILE_ORIGIN.length)));
   const files = [...new Set([...origins, ...includeTargets(git, top)])];
-  const healerDirs = facts.healerPaths.map((path) => canonical(resolve(top, path.replace(TRAILING_SLASHES, ""))));
+  const healerDirs = facts.healerPaths.map((path) =>
+    canonical(resolve(projectDir, path.replace(TRAILING_SLASHES, ""))),
+  );
   return files.filter((file) => healerDirs.some((directory) => isUnder(canonical(file), directory)));
 }
 
 /**
- * Hashes `.git/config`, `config.worktree`, every file under `.git/info/` and `.git/hooks/`, every file in the folder
+ * Hashes `.git/config`, `config.worktree`, every file under `.git/info/` and `.git/hooks/`, every file in the directory
  * git runs hooks from (`core.hooksPath`, wherever it points), and `.qa/project.json` into one sha256, missing files
- * included, so adding a hook or a config line changes it. Refuses, as an error, when git reads a configuration file
+ * included (the facts of the project directory, `projectPrefix`), so adding a hook or a config line changes it. Refuses, as an error, when git reads a configuration file
  * under a healer path (`configFilesUnderHealerPaths`), since the healer could change that file unseen. Reads only.
  */
 function repoFingerprint(git: Git): string {
@@ -630,8 +662,8 @@ function repoFingerprint(git: Git): string {
     ...fingerprintEntries("config", join(commonDir, "config")),
     ...fingerprintEntries("config.worktree", join(gitDir, "config.worktree")),
     ...FINGERPRINT_DIRS.flatMap((dir) => fingerprintEntries(dir, join(commonDir, dir))),
-    ...fingerprintEntries("hooksPath", configuredHooksFolder()),
-    ...fingerprintEntries(PROJECT_FACTS_PATH, join(top, PROJECT_FACTS_PATH)),
+    ...fingerprintEntries("hooksPath", configuredHooksDir()),
+    ...fingerprintEntries(PROJECT_FACTS_PATH, join(top, projectPrefix(top), PROJECT_FACTS_PATH)),
   ];
   return createHash("sha256").update(entries.join("\n")).digest("hex");
 }

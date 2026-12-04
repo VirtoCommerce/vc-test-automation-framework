@@ -3,7 +3,7 @@ import type { ProjectFacts } from "./project-facts.mts";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
-import { ROLE_PURPOSES, readProjectFacts } from "./project-facts.mts";
+import { findProjectDir, ROLE_PURPOSES, ROOT_SUITE_DIR, readProjectFacts } from "./project-facts.mts";
 
 export type PromptFinding = { file: string; line: number; finding: string };
 
@@ -13,7 +13,9 @@ export const MODULES_DIR = ".claude/checks";
 export const OURS_ONLY_PATH = ".claude/checks/ours-only.json";
 export const CLIENT_TERMS_PATH = ".qa/client-terms.local.txt";
 export const MAX_AGENT_CHARS = 8000;
-export const EXAMPLE_HEADING = "Example from this repository";
+export const EXAMPLE_HEADING = "Example from the framework's own repository";
+/** The heading before the framework repository's examples were named so; a copy the installer kept may still use it. */
+export const LEGACY_EXAMPLE_HEADING = "Example from this repository";
 export const HIDES_FILE = "example section hides the file";
 export const ALLOWED_HOSTS = ["localhost", "127.0.0.1", "::1", "example.com", "api.github.com"] as const;
 
@@ -62,7 +64,14 @@ const PURPOSE_WORDS = new Set(
 );
 
 type Word = { term: string; pattern: RegExp };
-type Rules = { accounts: string[]; domains: string[]; terms: string[]; words: Word[] };
+type Rules = {
+  accounts: string[];
+  domains: string[];
+  terms: string[];
+  words: Word[];
+  suitePath: SuitePath | undefined;
+};
+type SuitePath = { prefix: string; pattern: RegExp };
 type Heading = { index: number; level: number; text: string };
 type ExampleSection = { start: number; end: number; level: number };
 
@@ -201,6 +210,20 @@ function quotedPattern(name: string): RegExp {
   return new RegExp(`(?<!roleFor\\[)(["'\`])${name.replace(REGEX_SPECIALS, "\\$&")}\\1`, "u");
 }
 
+/**
+ * Matches a path that starts with the facts' suite directory (`<suiteDir>/…`), not one inside another path or a
+ * placeholder: the shipped files name the suite as `<suiteDir>` or through `layout`, since a repository that installs
+ * them has its own. `undefined` for a suite at the root, whose paths have no prefix to find.
+ */
+function suitePathOf(suiteDir: string): SuitePath | undefined {
+  return suiteDir === ROOT_SUITE_DIR
+    ? undefined
+    : {
+        prefix: `${suiteDir}/`,
+        pattern: new RegExp(`(?<![\\w@./<>-])${suiteDir.replace(REGEX_SPECIALS, "\\$&")}/`),
+      };
+}
+
 function scanLine(text: string, rules: Rules): string[] {
   const lower = text.toLowerCase();
   const found = [
@@ -209,6 +232,7 @@ function scanLine(text: string, rules: Rules): string[] {
     ...rules.terms.filter((term) => lower.includes(term)).map((term) => `client term "${term}"`),
     ...rules.words.filter(({ pattern }) => pattern.test(text)).map(({ term }) => `project term "${term}"`),
     ...hostFindings(text),
+    ...(rules.suitePath?.pattern.test(text) ? [`suite path "${rules.suitePath.prefix}"`] : []),
   ];
   return [...new Set(found)];
 }
@@ -241,7 +265,7 @@ function exampleSections(lines: string[], headings: Heading[]): ExampleSection[]
   const sections: ExampleSection[] = [];
   let coveredUntil = -1;
   headings.forEach((heading, position) => {
-    if (heading.text !== EXAMPLE_HEADING || heading.index <= coveredUntil) {
+    if (![EXAMPLE_HEADING, LEGACY_EXAMPLE_HEADING].includes(heading.text) || heading.index <= coveredUntil) {
       return;
     }
     const next = headings.slice(position + 1).find((other) => other.level <= heading.level);
@@ -312,10 +336,11 @@ function shippedFiles(root: string): string[] {
  * {@link ALLOWED_HOSTS}, terms from `.qa/client-terms.local.txt` and `extraTerms`, the facts' role names (`roles` keys,
  * `roleFor` values) and `rolePermissions` permission names as whole words in any letter case (see {@link wordPattern};
  * a term split over two lines is a known gap), a role named like a purpose only in its exact spelling in quotes or
- * backticks, when that spelling is not all lower case (see {@link quotedPattern}), and agent
+ * backticks, when that spelling is not all lower case (see {@link quotedPattern}), a path that starts with the facts'
+ * `suiteDir` (see {@link suitePathOf}), and agent
  * files over
  * {@link MAX_AGENT_CHARS} characters. Names in `.claude/checks/ours-only.json` are skipped by exact path; a section under
- * a level 2 or 3 heading "Example from this repository" is skipped unless it is the file's first heading or
+ * a level 2 or 3 heading {@link EXAMPLE_HEADING} (or {@link LEGACY_EXAMPLE_HEADING}) is skipped unless it is the file's first heading or
  * holds more than half of its non-empty lines, which is itself a finding.
  */
 export function scanPrompts(root: string, facts: ProjectFacts, extraTerms: string[] = []): PromptFinding[] {
@@ -326,6 +351,7 @@ export function scanPrompts(root: string, facts: ProjectFacts, extraTerms: strin
     domains: domainsOf(accounts),
     terms: [...readClientTerms(root), ...normaliseTerms(extraTerms)],
     words: wordsOf(facts),
+    suitePath: suitePathOf(facts.suiteDir),
   };
   return shippedFiles(root)
     .map((path) => relative(root, path).replaceAll("\\", "/"))
@@ -339,7 +365,7 @@ export function scanPrompts(root: string, facts: ProjectFacts, extraTerms: strin
 
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
   try {
-    const findings = scanPrompts(process.cwd(), readProjectFacts());
+    const findings = scanPrompts(findProjectDir(), readProjectFacts());
     for (const { file, line, finding } of findings) {
       process.stdout.write(`${file}:${line} ${finding}\n`);
     }

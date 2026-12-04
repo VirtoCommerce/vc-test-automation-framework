@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 
 import { OrganizationsMenu } from "../components/header/organizations-menu.ts";
+import { PreferencesMenu } from "../components/header/preferences-menu.ts";
 import { TopHeader } from "../components/header/top-header.ts";
 import { badgeContent } from "../ui-kit/badge.ts";
 
@@ -15,6 +16,7 @@ export abstract class MainLayout {
   readonly root: Locator;
   readonly topHeader: TopHeader;
   readonly organizationsMenu: OrganizationsMenu;
+  readonly preferencesMenu: PreferencesMenu;
   /** Cart badge in the desktop main menu: the number of items in the cart. */
   readonly cartQuantityLabel: Locator;
   /** Path relative to the frontend base URL. */
@@ -25,6 +27,7 @@ export abstract class MainLayout {
     this.root = page.locator(".main-layout");
     this.topHeader = new TopHeader(page.getByTestId("top-header"));
     this.organizationsMenu = new OrganizationsMenu(this.root);
+    this.preferencesMenu = new PreferencesMenu(this.root);
     this.cartQuantityLabel = badgeContent(page.getByTestId("desktop-main-menu-cart-link"));
   }
 

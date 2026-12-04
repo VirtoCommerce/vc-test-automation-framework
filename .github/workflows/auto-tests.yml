@@ -42,7 +42,7 @@ permissions:
 
 jobs:
   auto-tests:
-    uses: VirtoCommerce/.github/.github/workflows/playwright-tests.yml@14b66d4b6f5ac58dd7ab872c848265ab3d32ab1e
+    uses: VirtoCommerce/.github/.github/workflows/playwright-tests.yml@v3.1000.14
     with:
       installModules: "false"
       installCustomModule: "false"

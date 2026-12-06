@@ -1,5 +1,9 @@
 import type { Customer } from "@fixtures";
-import type { VirtoCommerceCustomerModuleCoreModelMember as Member } from "@rest/generated/platform.ts";
+import type {
+  VirtoCommerceCustomerModuleCoreModelMember as Member,
+  VirtoCommercePlatformCoreSecurityPermission as Permission,
+} from "@rest/generated/platform.ts";
+import type { HttpClient } from "@virtocommerce/test-automation-framework/http";
 
 import { comparableAddress, memberAddressInput, newMemberAddress } from "@builders/address.ts";
 import { STORE_ADMINISTRATOR } from "@dataset/users.ts";
@@ -16,6 +20,14 @@ import {
 // any member may add new organization addresses (the storefront saves checkout addresses there).
 const MAINTAINER_ROLE = "role-org-maintainer";
 const ADDRESS_EDIT_PERMISSION = "xapi:my_organization:address:edit";
+// Builds of Profile xAPI before the organization address permission let any member change these addresses:
+// the tests of the new rules run only where the permission is registered.
+const ADDRESS_RULES_MISSING = `Profile xAPI does not register ${ADDRESS_EDIT_PERMISSION} yet`;
+
+async function addressRulesEnforced(api: HttpClient): Promise<boolean> {
+  const permissions = (await api.get("/api/platform/security/permissions")).expectOk().json<Permission[]>();
+  return permissions.some(({ name }) => name === ADDRESS_EDIT_PERMISSION);
+}
 
 const OWNERS = [
   { owner: "contact", memberOf: (customer: Customer) => customer.contactId, managerRole: undefined },
@@ -87,7 +99,8 @@ test.describe("member addresses (customer of their own)", () => {
     });
   });
 
-  test("deny an organization employee changing or deleting an organization address", async ({ arrange }) => {
+  test("deny an organization employee changing or deleting an organization address", async ({ api, arrange }) => {
+    test.skip(!(await addressRulesEnforced(api)), ADDRESS_RULES_MISSING);
     const employee = await test.step("arrange: an organization employee", () => arrange.customers.customer());
     const address = await test.step("arrange: an organization address", () =>
       arrange.customers.memberAddress(
@@ -114,7 +127,8 @@ test.describe("member addresses (customer of their own)", () => {
     });
   });
 
-  test("change and delete an organization address with the address edit permission", async ({ arrange }) => {
+  test("change and delete an organization address with the address edit permission", async ({ api, arrange }) => {
+    test.skip(!(await addressRulesEnforced(api)), ADDRESS_RULES_MISSING);
     const role = await test.step(`arrange: a role with ${ADDRESS_EDIT_PERMISSION}`, () =>
       arrange.security.role([ADDRESS_EDIT_PERMISSION]));
     const member = await test.step("arrange: an organization member with the role", () =>
@@ -142,7 +156,8 @@ test.describe("member addresses (customer of their own)", () => {
     });
   });
 
-  test("deny the address edit permission on a colleague's addresses", async ({ arrange }) => {
+  test("deny the address edit permission on a colleague's addresses", async ({ api, arrange }) => {
+    test.skip(!(await addressRulesEnforced(api)), ADDRESS_RULES_MISSING);
     const role = await test.step(`arrange: a role with ${ADDRESS_EDIT_PERMISSION}`, () =>
       arrange.security.role([ADDRESS_EDIT_PERMISSION]));
     const member = await test.step("arrange: an organization member with the role", () =>

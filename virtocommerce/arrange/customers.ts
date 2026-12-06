@@ -36,10 +36,19 @@ export interface Customer extends Shopper {
 
 /** The options of {@link CustomersArrange#customer}. */
 export interface CustomerOptions {
-  /** The organization role of the customer, `role-org-employee` by default. */
-  readonly role?: string;
+  /**
+   * The organization role of the customer, `role-org-employee` by default: a role id from the dataset,
+   * or a role the test created, such as one from `arrange.security.role`.
+   */
+  readonly role?: string | RoleReference;
   /** An organization to join, such as another customer's; a new one by default. */
   readonly organizationId?: string;
+}
+
+/** A role saved in the platform, given by its id and name. */
+export interface RoleReference {
+  readonly id: string;
+  readonly name: string;
 }
 
 /** A member as the platform saved it. */
@@ -144,7 +153,11 @@ export function customersArrange(context: ArrangeContext, carts: CartsArrange): 
       password: newPassword(),
       storeId: store.id,
     };
-    await createUser(client, credentials, contact.id, role);
+    const roleReference: RoleReference =
+      typeof role === "string"
+        ? requireFields(dataset.roles.get(role), ["id", "name"], `The dataset role ${role}`)
+        : role;
+    await createUser(client, credentials, contact.id, roleReference);
     later(`delete user ${credentials.username}`, async () => {
       await signOut(credentials);
       (await client.delete(USERS_PATH, { query: { names: [credentials.username] } })).expectOk();
@@ -155,7 +168,7 @@ export function customersArrange(context: ArrangeContext, carts: CartsArrange): 
       ["id"],
       `The user ${credentials.username}`,
     ).id;
-    const membershipId = await membershipOf(client, userId, organization, role);
+    const membershipId = await membershipOf(client, userId, organization, roleReference.id);
 
     const shopper = await signedInShopper(signIn, store, credentials);
     carts.removeDefaultCartLater(shopper);
@@ -332,9 +345,8 @@ async function createUser(
   client: HttpClient,
   credentials: Credentials,
   memberId: string,
-  roleId: string,
+  role: RoleReference,
 ): Promise<void> {
-  const role = dataset.roles.get(roleId);
   const result = (
     await client.post(`${USERS_PATH}/create`, {
       json: {

@@ -132,7 +132,7 @@ test.describe("member addresses (customer of their own)", () => {
     const role = await test.step(`arrange: a role with ${ADDRESS_EDIT_PERMISSION}`, () =>
       arrange.security.role([ADDRESS_EDIT_PERMISSION]));
     const member = await test.step("arrange: an organization member with the role", () =>
-      arrange.customers.customer({ role: role.id }));
+      arrange.customers.customer({ role }));
     const address = await test.step("arrange: an organization address", () =>
       arrange.customers.memberAddress(member, member.organizationId, newMemberAddress("test-organization-address")));
     const changes = { city: "Updated City", line1: `3 Updated Street ${address.description}` };
@@ -161,7 +161,7 @@ test.describe("member addresses (customer of their own)", () => {
     const role = await test.step(`arrange: a role with ${ADDRESS_EDIT_PERMISSION}`, () =>
       arrange.security.role([ADDRESS_EDIT_PERMISSION]));
     const member = await test.step("arrange: an organization member with the role", () =>
-      arrange.customers.customer({ role: role.id }));
+      arrange.customers.customer({ role }));
     const colleague = await test.step("arrange: a colleague in the same organization", () =>
       arrange.customers.customer({ organizationId: member.organizationId }));
 

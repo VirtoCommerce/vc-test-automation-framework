@@ -1,3 +1,4 @@
+import type { StoreUnderTest } from "@support/store-under-test.ts";
 import type { HttpResponse } from "@virtocommerce/test-automation-framework/http";
 
 import { ORGANIZATION_EMPLOYEE, STORE_ADMINISTRATOR } from "@dataset/users.ts";
@@ -12,8 +13,16 @@ import { HttpClient } from "@virtocommerce/test-automation-framework/http";
 
 const PREVIEW_CODE_PATH = "/api/site-builder/preview-auth/code";
 const PREVIEW_GRANT = "site_builder_preview";
-/** A customer whom the seeded store lists among its preview users. */
+const PREVIEW_AS = "builder:preview-as";
+const PREVIEW_USERS_SETTING = "SiteBuilder.Store.PreviewUserIds";
+/** A customer the seeded store lists among its preview users, and whom no other test signs in. */
 const PREVIEW_CUSTOMER = "user-acme-store-employee-9";
+
+const REFUSED_PREVIEW_USERS = [
+  { who: "a customer the store does not list", userId: "user-acme-store-employee-2", listed: false },
+  { who: "a store manager the store lists", userId: "user-acme-store-manager-4", listed: true },
+  { who: "an administrator the store lists", userId: "user-acme-store-administrator", listed: true },
+] as const;
 
 test.describe("preview as a customer (store administrator)", () => {
   test.use({ user: STORE_ADMINISTRATOR, modules: { siteBuilder: MODULES.siteBuilder } });
@@ -25,31 +34,33 @@ test.describe("preview as a customer (store administrator)", () => {
     store,
   }) => {
     const frontend = new HttpClient(apiContext, env.FRONTEND_BASE_URL);
-    const code = await test.step("arrange: a preview code for the customer", () =>
+    const { code, expiresInSeconds } = await test.step("arrange: a preview code for the customer", () =>
       previewCode(api, store.id, PREVIEW_CUSTOMER));
 
-    const token = await test.step("act: exchange the code at the frontend", () =>
-      new TokenClient(frontend).exchange(PREVIEW_GRANT, { code }));
+    const token = await test.step("act: exchange the code at the frontend, asking for a refresh token", () =>
+      new TokenClient(frontend).exchange(PREVIEW_GRANT, { code, scope: "offline_access" }));
 
     await test.step("assert: the frontend's xAPI answers as the customer, and the token cannot be renewed", async () => {
       const { me } = await new GraphqlClient(frontend.withHeaders(authHeader(token))).execute(GetMeDocument);
       expect(me).toMatchObject({ id: PREVIEW_CUSTOMER });
       expect(token.refreshToken).toBeUndefined();
+      expect(expiresInSeconds).toBeGreaterThan(0);
     });
   });
 
   test("a preview code works only once", async ({ api, apiContext, env, store }) => {
-    const tokens = new TokenClient(new HttpClient(apiContext, env.FRONTEND_BASE_URL));
-    const code = await test.step("arrange: a preview code the frontend has exchanged", async () => {
+    const frontend = new HttpClient(apiContext, env.FRONTEND_BASE_URL);
+    const tokens = new TokenClient(frontend);
+    const { code } = await test.step("arrange: a preview code the frontend has exchanged", async () => {
       const created = await previewCode(api, store.id, PREVIEW_CUSTOMER);
-      await tokens.exchange(PREVIEW_GRANT, { code: created });
+      await tokens.exchange(PREVIEW_GRANT, { code: created.code });
       return created;
     });
 
     await test.step("act and assert: the second exchange is refused", async () => {
       await expect(tokens.exchange(PREVIEW_GRANT, { code })).rejects.toMatchObject({
         status: 400,
-        body: expect.stringContaining("invalid_grant"),
+        body: expect.stringContaining("token_invalid"),
       });
     });
   });
@@ -66,7 +77,7 @@ test.describe("preview as a customer (store administrator)", () => {
     const before = await test.step("arrange: the customer's last sign-in", () => lastSignInOf(api, userName));
 
     await test.step("act: preview the frontend as the customer", async () => {
-      const code = await previewCode(api, store.id, PREVIEW_CUSTOMER);
+      const { code } = await previewCode(api, store.id, PREVIEW_CUSTOMER);
       const token = await new TokenClient(frontend).exchange(PREVIEW_GRANT, { code });
       await new GraphqlClient(frontend.withHeaders(authHeader(token))).execute(GetMeDocument);
     });
@@ -76,18 +87,37 @@ test.describe("preview as a customer (store administrator)", () => {
     });
   });
 
-  test("no preview code for anyone but a customer the store lists", async ({ api, store }) => {
-    const refused = [
-      { who: "a customer the store does not list", userId: "user-acme-store-employee-8" },
-      { who: "a store manager the store lists", userId: "user-acme-store-manager-4" },
-      { who: "an administrator the store lists", userId: "user-acme-store-administrator" },
-    ];
+  for (const { who, userId, listed } of REFUSED_PREVIEW_USERS) {
+    test(`no preview code for ${who}`, async ({ api, store }) => {
+      await test.step("arrange: the store's preview users are as seeded", () => {
+        expect(previewUserIdsOf(store).includes(userId)).toBe(listed);
+      });
 
-    for (const { who, userId } of refused) {
-      await test.step(`act and assert: no code for ${who}`, async () => {
+      await test.step("act and assert: the request is forbidden", async () => {
         expect((await requestPreviewCode(api, store.id, userId)).status).toBe(403);
       });
-    }
+    });
+  }
+
+  test("a back-office user without the preview permission gets no preview code", async ({ arrange, store }) => {
+    const { credentials } = await test.step("arrange: a back-office user of the store without roles", () =>
+      arrange.security.platformUser());
+    const editor = await test.step("arrange: the user signs in", () => arrange.security.signIn(credentials));
+
+    await test.step("act and assert: the request is forbidden", async () => {
+      expect((await requestPreviewCode(editor, store.id, PREVIEW_CUSTOMER)).status).toBe(403);
+    });
+  });
+
+  test("a back-office user with the preview permission gets a preview code", async ({ arrange, store }) => {
+    const role = await test.step("arrange: a role that may preview as a customer", () =>
+      arrange.security.role([PREVIEW_AS]));
+    const { credentials } = await test.step("arrange: a back-office user of the store with the role", () =>
+      arrange.security.platformUser({ roles: [{ id: role.id, name: role.name }] }));
+    const editor = await test.step("arrange: the user signs in", () => arrange.security.signIn(credentials));
+
+    await test.step("act and assert: the user gets a preview code", () =>
+      previewCode(editor, store.id, PREVIEW_CUSTOMER));
   });
 });
 
@@ -121,10 +151,28 @@ function requestPreviewCode(api: HttpClient, storeId: string, userId: string): P
   return api.post(PREVIEW_CODE_PATH, { json: { storeId, userId } });
 }
 
-async function previewCode(api: HttpClient, storeId: string, userId: string): Promise<Secret> {
-  return Secret.of((await requestPreviewCode(api, storeId, userId)).expectOk().json<{ code: string }>().code);
+async function previewCode(
+  api: HttpClient,
+  storeId: string,
+  userId: string,
+): Promise<{ readonly code: Secret; readonly expiresInSeconds: number }> {
+  const { code, expiresInSeconds } = requireFields(
+    (await requestPreviewCode(api, storeId, userId)).expectOk().json<{ code?: string; expiresInSeconds?: number }>(),
+    ["code", "expiresInSeconds"],
+    `The preview code for ${userId}`,
+  );
+  return { code: Secret.of(code), expiresInSeconds };
 }
 
-async function lastSignInOf(api: HttpClient, userName: string): Promise<string | null | undefined> {
-  return requireFields(await userNamed(api, userName), ["id"], userName).lastLoginDate;
+function previewUserIdsOf(store: StoreUnderTest): string[] {
+  const { value } = requireFields(
+    store.settings?.find(({ name }) => name === PREVIEW_USERS_SETTING),
+    ["value"],
+    PREVIEW_USERS_SETTING,
+  );
+  return String(value).split("\n");
+}
+
+async function lastSignInOf(api: HttpClient, userName: string): Promise<string> {
+  return requireFields(await userNamed(api, userName), ["lastLoginDate"], userName).lastLoginDate;
 }

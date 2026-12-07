@@ -189,12 +189,14 @@ test.describe("TokenClient.refresh", () => {
 });
 
 test.describe("TokenClient.exchange", () => {
-  test("sends the grant with its fields and returns the token", async () => {
+  test("sends the grant with its fields, whose grant_type cannot replace the grant's own, and returns the token", async () => {
     planned = [{ status: 200, body: { access_token: "Access-Token-5", token_type: "Bearer", expires_in: 60 } }];
 
     const token = await client.exchange("custom_grant", { code: Secret.of("Code-1"), grant_type: "password" });
 
-    expect(received[0]?.form).toEqual({ grant_type: "custom_grant", code: "Code-1" });
+    expect(received).toEqual([
+      { path: "/connect/token", form: { grant_type: "custom_grant", code: "Code-1" }, authorization: undefined },
+    ]);
     expect(token.accessToken.reveal()).toBe("Access-Token-5");
     expect(token.refreshToken).toBeUndefined();
   });

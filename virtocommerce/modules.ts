@@ -36,8 +36,8 @@ export const MODULES = {
   quote: { id: "VirtoCommerce.Quote", minVersion: "3.1008.0" },
   shipping: { id: "VirtoCommerce.Shipping", minVersion: "3.1010.0" },
   /**
-   * Site builder: the designer previews the frontend as a customer with a one-time code that the frontend exchanges at
-   * its own `/connect/token` (3.1002.0, VCST-6950). It replaces the page builder and cannot be installed next to it.
+   * Site builder: previewing the frontend as a customer (3.1002.0, VCST-6950). It cannot be installed next to the page
+   * builder, which this repository's CI deploys.
    */
   siteBuilder: { id: "VirtoCommerce.SiteBuilder", minVersion: "3.1002.0" },
   store: { id: "VirtoCommerce.Store", minVersion: "3.1013.0" },

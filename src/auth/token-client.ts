@@ -49,7 +49,7 @@ export interface TokenClientOptions {
  * - The client sends each request once and does not retry a failure.
  * - Sign-ins of the same user in the same store wait for each other, also across the processes of a machine, such as
  *   Playwright workers, because the platform returns a 500 status for concurrent ones. `requestPasswordGrant` does
- *   not wait, so sign-in tests send exactly the requests they mean to.
+ *   not wait, so sign-in tests send exactly the requests they mean to, and neither does `exchange`.
  */
 export class TokenClient {
   readonly #httpClient: HttpClient;
@@ -112,14 +112,14 @@ export class TokenClient {
   }
 
   /**
-   * Exchanges a grant of another type, such as an extension grant of a module, for an access token.
+   * Exchanges an authorization grant, such as an extension grant of a module, for an access token.
    *
    * @param grantType - The type of the grant, the `grant_type` field.
-   * @param fields - The other form fields of the grant.
+   * @param fields - The other form fields of the grant. A `grant_type` field among them is replaced by `grantType`.
    * @returns The access token.
    * @throws {HttpError} The endpoint rejects the grant or returns another error status, or the response is not a token.
    */
-  async exchange(grantType: string, fields: Readonly<Record<string, string | Secret>> = {}): Promise<AuthToken> {
+  async exchange(grantType: string, fields: TokenForm): Promise<AuthToken> {
     const requestedAt = Date.now();
     const response = await this.#httpClient.post(this.#tokenPath, { form: { ...fields, grant_type: grantType } });
     return toAuthToken(response, requestedAt);

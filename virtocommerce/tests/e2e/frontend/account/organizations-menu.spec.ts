@@ -37,7 +37,7 @@ test.describe("organizations menu (customer of their own)", () => {
 
     await test.step(`act: switch to ${otherName}`, async () => {
       await organizationsMenu.open();
-      await organizationsMenu.organizationOption(otherName).click();
+      await organizationsMenu.switchTo(otherName);
     });
 
     await test.step(`assert: the account menu shows ${otherName}`, async () => {

@@ -42,9 +42,9 @@ test.describe("sign-in (anonymous)", () => {
     await test.step(`act: sign in as ${customer.credentials.username}`, () =>
       signIn.signIn(customer.credentials.username, customer.credentials.password));
 
-    await test.step("assert: the home page opens with the account button", async () => {
+    await test.step("assert: the home page opens with the account menu button", async () => {
       await expect(page).toHaveURL(new RegExp(`${home.path}$`));
-      await expect(home.topHeader.accountButton).toBeVisible();
+      await expect(home.accountMenu.button).toBeVisible();
     });
   });
 

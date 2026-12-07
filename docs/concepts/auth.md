@@ -16,7 +16,7 @@ Because the password is a `Secret`, credentials are safe to log.
 | Method                 | Does                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------ |
 | `signIn`               | Signs a user in with a password and returns the access token                               |
-| `exchange`             | Exchanges an authorization grant, such as a module's extension grant, for an access token  |
+| `exchange`             | Exchanges another grant, such as a module's extension grant, for a token, or throws        |
 | `refresh`              | Renews a token with its refresh token, or returns `undefined` when the platform rejects it |
 | `revoke`               | Revokes the refresh token of a token; the access token stays valid until it expires        |
 | `requestPasswordGrant` | Sends a sign-in request and returns the response whatever its status, for sign-in tests    |
@@ -27,8 +27,8 @@ The client sends each request once and does not retry a failure. The endpoints a
 The platform returns a 500 status when the same user signs in twice at the same time. Playwright workers are separate
 processes, so `signIn` takes a lock for the user and store in the temporary directory of the system: sign-ins of the
 same user wait for each other, also across workers, while sign-ins of different users run at the same time. A lock
-older than a minute is taken over, because its process ended without releasing it. `requestPasswordGrant` takes no
-lock, so sign-in tests send exactly the requests they mean to.
+older than a minute is taken over, because its process ended without releasing it. `requestPasswordGrant` and
+`exchange` take no lock, so tests send exactly the requests they mean to.
 
 ## The token manager
 

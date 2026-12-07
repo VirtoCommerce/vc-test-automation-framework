@@ -42,7 +42,8 @@ export interface TokenClientOptions {
 }
 
 /**
- * Represents a client for the platform token endpoints: password sign-in, token refresh and token revocation.
+ * Represents a client for the platform token endpoints: password sign-in, other grants, token refresh and token
+ * revocation.
  *
  * @remarks
  * - The client sends each request once and does not retry a failure.
@@ -108,6 +109,20 @@ export class TokenClient {
       form: { grant_type: "refresh_token", refresh_token: refreshToken },
     });
     return response.status === 400 ? undefined : toAuthToken(response, requestedAt);
+  }
+
+  /**
+   * Exchanges a grant of another type, such as an extension grant of a module, for an access token.
+   *
+   * @param grantType - The type of the grant, the `grant_type` field.
+   * @param fields - The other form fields of the grant.
+   * @returns The access token.
+   * @throws {HttpError} The endpoint rejects the grant or returns another error status, or the response is not a token.
+   */
+  async exchange(grantType: string, fields: Readonly<Record<string, string | Secret>> = {}): Promise<AuthToken> {
+    const requestedAt = Date.now();
+    const response = await this.#httpClient.post(this.#tokenPath, { form: { ...fields, grant_type: grantType } });
+    return toAuthToken(response, requestedAt);
   }
 
   /**

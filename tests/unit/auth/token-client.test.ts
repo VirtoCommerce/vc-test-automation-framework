@@ -188,6 +188,27 @@ test.describe("TokenClient.refresh", () => {
   });
 });
 
+test.describe("TokenClient.exchange", () => {
+  test("sends the grant with its fields and returns the token", async () => {
+    planned = [{ status: 200, body: { access_token: "Access-Token-5", token_type: "Bearer", expires_in: 60 } }];
+
+    const token = await client.exchange("custom_grant", { code: Secret.of("Code-1"), grant_type: "password" });
+
+    expect(received[0]?.form).toEqual({ grant_type: "custom_grant", code: "Code-1" });
+    expect(token.accessToken.reveal()).toBe("Access-Token-5");
+    expect(token.refreshToken).toBeUndefined();
+  });
+
+  test("throws without retrying when the grant is rejected", async () => {
+    planned = [{ status: 400, body: { error: "invalid_grant" } }];
+
+    await expect(client.exchange("custom_grant", { code: Secret.of("Code-2") })).rejects.toThrow(
+      expect.objectContaining({ status: 400, body: expect.stringContaining("invalid_grant") }),
+    );
+    expect(received).toHaveLength(1);
+  });
+});
+
 test.describe("TokenClient.revoke", () => {
   test("sends the access token in the Authorization header", async () => {
     await client.revoke(token("Revoked-Token-1"));

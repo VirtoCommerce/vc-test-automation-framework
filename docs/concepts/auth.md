@@ -16,6 +16,7 @@ Because the password is a `Secret`, credentials are safe to log.
 | Method                 | Does                                                                                       |
 | ---------------------- | ------------------------------------------------------------------------------------------ |
 | `signIn`               | Signs a user in with a password and returns the access token                               |
+| `exchange`             | Exchanges a grant of another type, such as a module's extension grant, for an access token |
 | `refresh`              | Renews a token with its refresh token, or returns `undefined` when the platform rejects it |
 | `revoke`               | Revokes the refresh token of a token; the access token stays valid until it expires        |
 | `requestPasswordGrant` | Sends a sign-in request and returns the response whatever its status, for sign-in tests    |

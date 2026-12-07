@@ -127,7 +127,7 @@
       "valueType": "Boolean"
     },
     {
-      "objectId": "${ENV:STORE_ID}",
+      "objectId": "store-acme",
       "objectType": "Store",
       "moduleId": "VirtoCommerce.SiteBuilder",
       "name": "SiteBuilder.Store.PreviewUserIds",

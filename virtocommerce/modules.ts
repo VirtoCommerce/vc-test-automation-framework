@@ -35,6 +35,11 @@ export const MODULES = {
   pricing: { id: "VirtoCommerce.Pricing", minVersion: "3.1010.0" },
   quote: { id: "VirtoCommerce.Quote", minVersion: "3.1008.0" },
   shipping: { id: "VirtoCommerce.Shipping", minVersion: "3.1010.0" },
+  /**
+   * Site builder: previewing the frontend as a customer (3.1002.0, VCST-6950). It cannot be installed next to the page
+   * builder, which this repository's CI deploys.
+   */
+  siteBuilder: { id: "VirtoCommerce.SiteBuilder", minVersion: "3.1002.0" },
   store: { id: "VirtoCommerce.Store", minVersion: "3.1013.0" },
   whiteLabeling: { id: "VirtoCommerce.WhiteLabeling", minVersion: "3.1007.0" },
   /**

@@ -15,10 +15,17 @@ const STOCKED_ID = "product-sodimm-crucial-ddr4-2400-8gb";
 const OUT_OF_STOCK_ID = "product-sodimm-samsung-ddr5-4800-8gb";
 const IN_STOCK = { stocks: [STOCKED_ID] };
 const OUT_OF_STOCK = { lacks: [STOCKED_ID] };
-const PAGE_SIZE = 5;
+const PAGED_CITIES = ["Firstpage", "Secondpage", "Lastpage"];
+const PAGE_SIZE = 2;
 const ALL_LOCATIONS = 100;
 const KEYWORD = "Berlin";
 const AVAILABILITY_ORDER: readonly (string | null | undefined)[] = ["Today", "Transfer", "GlobalTransfer"];
+
+interface PickupPage {
+  readonly keyword: string;
+  readonly first: number;
+  readonly after: string;
+}
 
 const QUANTITY_CASES: readonly {
   readonly title: string;
@@ -92,36 +99,51 @@ test.describe("pickup locations (anonymous)", () => {
   for (const { query, read } of [
     {
       query: "pickup locations of the store",
-      read: async (shopper: Shopper, first: number) => {
+      read: async (shopper: Shopper, page: PickupPage) => {
         const { storeId } = shopper.storeContext;
-        return (await shopper.graphql.execute(PickupLocationsDocument, { storeId, first })).pickupLocations?.items;
+        return (await shopper.graphql.execute(PickupLocationsDocument, { storeId, ...page })).pickupLocations?.items;
       },
     },
     {
       query: "pickup locations of a product",
-      read: async (shopper: Shopper, first: number) => {
+      read: async (shopper: Shopper, page: PickupPage) => {
         const { storeId, cultureName } = shopper.storeContext;
         return (
           await shopper.graphql.execute(ProductPickupLocationsDocument, {
             productId: STOCKED_ID,
             storeId,
             cultureName,
-            first,
+            ...page,
           })
         ).productPickupLocations?.items;
       },
     },
   ]) {
-    test(`page through the ${query}`, async ({ shopper }) => {
-      const [page, all] = await test.step(`act: get the first ${PAGE_SIZE} and then every location`, async () => [
-        requireDefined(await read(shopper, PAGE_SIZE), "Pickup location"),
-        requireDefined(await read(shopper, ALL_LOCATIONS), "Pickup location"),
+    test(`page through the ${query}`, async ({ shopper, arrange }) => {
+      const arranged = await test.step("arrange: three locations that stock the product", () =>
+        arrange.pickup.pickupLocations(
+          PAGED_CITIES.map((city) => ({
+            city,
+            fulfillmentCenterId: findFulfillmentCenter(IN_STOCK),
+            transferFulfillmentCenterIds: [],
+          })),
+        ));
+      await test.step("arrange: wait until the product can be picked up there", () =>
+        arrange.pickup.productPickupLocations(shopper, STOCKED_ID, arranged));
+      const keyword = arranged.namePrefix;
+
+      const [first, second] = await test.step(`act: read the test's locations ${PAGE_SIZE} at a time`, async () => [
+        requireDefined(await read(shopper, { keyword, first: PAGE_SIZE, after: "0" }), "Pickup location"),
+        requireDefined(await read(shopper, { keyword, first: PAGE_SIZE, after: String(PAGE_SIZE) }), "Pickup location"),
       ]);
 
-      await test.step("assert: the page is full, out of more locations, and every location has an address", () => {
-        expect(page).toHaveLength(PAGE_SIZE);
-        expect(all.length).toBeGreaterThan(PAGE_SIZE);
-        for (const location of all) {
+      await test.step("assert: the pages hold every location of the test once, each with an address", () => {
+        expect(first).toHaveLength(PAGE_SIZE);
+        expect(second).toHaveLength(PAGED_CITIES.length - PAGE_SIZE);
+        expect([...first, ...second].map((location) => location.id).sort()).toEqual(
+          arranged.locations.map((location) => location.id).sort(),
+        );
+        for (const location of [...first, ...second]) {
           expect(location.address).toMatchObject({ city: expect.any(String), line1: expect.any(String) });
         }
       });
@@ -183,7 +205,11 @@ test.describe("pickup location administration (anonymous)", () => {
         .poll(
           async () =>
             (
-              await shopper.graphql.execute(PickupLocationsDocument, { storeId, first: ALL_LOCATIONS })
+              await shopper.graphql.execute(PickupLocationsDocument, {
+                storeId,
+                keyword: changes.name,
+                first: ALL_LOCATIONS,
+              })
             ).pickupLocations?.items?.find((found) => found?.id === location.id),
           { timeout: INDEX_LAG_TIMEOUT_MS },
         )
@@ -207,7 +233,11 @@ test.describe("pickup location administration (anonymous)", () => {
         .poll(
           async () =>
             (
-              await shopper.graphql.execute(PickupLocationsDocument, { storeId, first: ALL_LOCATIONS })
+              await shopper.graphql.execute(PickupLocationsDocument, {
+                storeId,
+                keyword: location.name,
+                first: ALL_LOCATIONS,
+              })
             ).pickupLocations?.items?.some((found) => found?.id === location.id),
           { timeout: INDEX_LAG_TIMEOUT_MS },
         )

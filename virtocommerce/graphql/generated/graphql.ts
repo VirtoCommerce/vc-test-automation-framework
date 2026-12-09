@@ -1432,19 +1432,12 @@ export type StoreByDomainQueryVariables = Exact<{
 
 export type StoreByDomainQuery = { store: { storeId: string } | null };
 
-export type GetMeQueryVariables = Exact<{ [key: string]: never; }>;
-
-
-export type GetMeQuery = { me: { id: string, userName: string, email: string | null, emailConfirmed: boolean, isAdministrator: boolean, memberId: string | null, storeId: string | null, roles: Array<{ id: string, name: string, normalizedName: string } | null> | null } | null };
-
-export type GetUserQueryVariables = Exact<{
-  userName?: string | null | undefined;
-  email?: string | null | undefined;
-  id?: string | null | undefined;
+export type GetMeQueryVariables = Exact<{
+  userId?: string | null | undefined;
 }>;
 
 
-export type GetUserQuery = { user: { id: string, userName: string, email: string | null, emailConfirmed: boolean, isAdministrator: boolean, memberId: string | null, storeId: string | null, roles: Array<{ id: string, name: string, normalizedName: string } | null> | null } | null };
+export type GetMeQuery = { me: { id: string, userName: string, email: string | null, emailConfirmed: boolean, isAdministrator: boolean, memberId: string | null, storeId: string | null, roles: Array<{ id: string, name: string, normalizedName: string } | null> | null } | null };
 
 export type InviteUserMutationVariables = Exact<{
   command: InputInviteUserType;
@@ -8485,8 +8478,8 @@ export const StoreByDomainDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<StoreByDomainQuery, StoreByDomainQueryVariables>;
 export const GetMeDocument = new TypedDocumentString(`
-    query GetMe {
-  me {
+    query GetMe($userId: String) {
+  me(userId: $userId) {
     ...User
   }
 }
@@ -8507,29 +8500,6 @@ fragment User on UserType {
     ...Role
   }
 }`) as unknown as TypedDocumentString<GetMeQuery, GetMeQueryVariables>;
-export const GetUserDocument = new TypedDocumentString(`
-    query GetUser($userName: String, $email: String, $id: String) {
-  user(userName: $userName, email: $email, id: $id) {
-    ...User
-  }
-}
-    fragment Role on RoleType {
-  id
-  name
-  normalizedName
-}
-fragment User on UserType {
-  id
-  userName
-  email
-  emailConfirmed
-  isAdministrator
-  memberId
-  storeId
-  roles {
-    ...Role
-  }
-}`) as unknown as TypedDocumentString<GetUserQuery, GetUserQueryVariables>;
 export const InviteUserDocument = new TypedDocumentString(`
     mutation InviteUser($command: InputInviteUserType!) {
   inviteUser(command: $command) {

@@ -99,18 +99,18 @@ and unique, so broken data fails in seconds instead of halfway through a seed.
 
 ## Layout
 
-| Path              | Holds                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `fixtures/`       | `test` and `expect` (`@fixtures`): the framework's fixtures plus the suite's                                                                                 |
-| `arrange/`        | `arrange` (`@arrange`): creates test data and removes it after the test                                                                                      |
-| `builders/`       | `newX()` payloads with unique values                                                                                                                         |
-| `support/`        | Small shared reads and helpers, such as `pollUntil` and `findStoreUnderTest`                                                                                 |
-| `dataset/`        | The seed: `data/` records, `manifest.ts`, `finishers.ts`, the dataset users                                                                                  |
-| `pages/`          | Page objects of the frontend and the admin UI; see [pages/README.md](pages/README.md)                                                                        |
-| `graphql/`        | `.graphql` operations and the generated typed documents                                                                                                      |
-| `rest/generated/` | The generated REST types                                                                                                                                     |
-| `modules.ts`      | The platform modules the suite depends on, with the edge version it is proven on, and `PAGE_BUILDER_REPLACED`, the reason the page builder tests are skipped |
-| `scripts/`        | The REST type generator and the role-permission check                                                                                                        |
+| Path              | Holds                                                                                                                                                           |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fixtures/`       | `test` and `expect` (`@fixtures`): the framework's fixtures plus the suite's                                                                                    |
+| `arrange/`        | `arrange` (`@arrange`): creates test data and removes it after the test                                                                                         |
+| `builders/`       | `newX()` payloads with unique values                                                                                                                            |
+| `support/`        | Small shared reads and helpers, such as `pollUntil` and `findStoreUnderTest`                                                                                    |
+| `dataset/`        | The seed: `data/` records, `manifest.ts`, `finishers.ts`, the dataset users                                                                                     |
+| `pages/`          | Page objects of the frontend and the admin UI; see [pages/README.md](pages/README.md)                                                                           |
+| `graphql/`        | `.graphql` operations and the generated typed documents                                                                                                         |
+| `rest/generated/` | The generated REST types                                                                                                                                        |
+| `modules.ts`      | The platform modules the suite depends on, with the release each used feature needs, and `PAGE_BUILDER_REPLACED`, the reason the page builder tests are skipped |
+| `scripts/`        | The REST type generator and the role-permission check                                                                                                           |
 
 How to write a test, and the rules every test follows, are in [CLAUDE.md](../CLAUDE.md) and the `vc-framework-rules`
 skill (`.claude/skills/vc-framework-rules/SKILL.md`).

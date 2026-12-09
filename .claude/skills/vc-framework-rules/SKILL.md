@@ -283,7 +283,7 @@ repository's values come from its facts, its `CLAUDE.md` and README, and its fil
 
 - `suiteDir` is `virtocommerce`; fixtures entry `virtocommerce/fixtures/index.ts` (`@fixtures`); `testOptions` `user`,
   `shopperAs`, `modules`; module constants `MODULES` in `virtocommerce/modules.ts` (`@modules`), each `minVersion` the
-  edge version the suite is proven on.
+  release of the newest feature the suite uses from that module; no `minVersion` where any version works.
 - Describe identities: `(anonymous)`, `(store administrator)` (its `roleFor.admin`, `user: STORE_ADMINISTRATOR`),
   `(customer of their own)` for `shopperAs: "customer"` or `arrange.customers.customer()`, `(signed-in customer)`
   for a dataset shopper, and `(platform admin)` for the admin UI signed in as `ADMINISTRATOR`.

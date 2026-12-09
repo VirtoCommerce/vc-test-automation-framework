@@ -1,6 +1,7 @@
 import { customerOf } from "@arrange";
 import { newMemberAddress, TEST_ADDRESS } from "@builders/address.ts";
 import { expect, test } from "@fixtures";
+import { FRONTEND } from "@modules";
 
 const PREFERENCES = [
   { name: "currency", value: "EUR", label: "EUR", select: "selectCurrency" },
@@ -14,7 +15,9 @@ const SHIP_TO_PARTS = [
   TEST_ADDRESS.line1,
 ] as const;
 
-test.describe("top header (anonymous)", () => {
+test.describe("preferences menu (anonymous)", () => {
+  test.use({ frontendFeatures: { preferencesMenu: FRONTEND.preferencesMenu } });
+
   for (const { name, value, label, select } of PREFERENCES) {
     test(`switch the ${name}`, async ({ frontend }) => {
       const home = frontend.home();
@@ -28,7 +31,9 @@ test.describe("top header (anonymous)", () => {
       });
     });
   }
+});
 
+test.describe("top header (anonymous)", () => {
   test("add a shipping address from the ship-to selector", async ({ frontend }) => {
     const home = frontend.home();
     const { topHeader } = home;

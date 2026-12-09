@@ -60,6 +60,10 @@ export const MODULES = {
 export const FRONTEND = {
   /** The organizations menu in the header: switching, searching and locked memberships (2.63.0, #2667, VCST-6237). */
   organizationSwitcher: { feature: "organization switcher", minVersion: "2.63.0" },
+  /** The preferences menu of the main menu: currency and language in one panel (2.64.0, #2701, VCST-6235). */
+  preferencesMenu: { feature: "preferences menu", minVersion: "2.64.0" },
+  /** The account menu in the bottom header, with the organization's name in its panel (2.64.0, #2717, VCST-6236). */
+  accountMenu: { feature: "account menu in the bottom header", minVersion: "2.64.0" },
 } as const satisfies Readonly<Record<string, FrontendRequirement>>;
 
 /**

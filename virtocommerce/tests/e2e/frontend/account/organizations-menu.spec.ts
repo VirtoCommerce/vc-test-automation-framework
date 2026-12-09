@@ -15,7 +15,7 @@ test.describe("organizations menu (customer of their own)", () => {
   test.use({
     user: STORE_ADMINISTRATOR,
     shopperAs: "customer",
-    frontendFeatures: { organizationSwitcher: FRONTEND.organizationSwitcher },
+    frontendFeatures: { organizationSwitcher: FRONTEND.organizationSwitcher, accountMenu: FRONTEND.accountMenu },
   });
 
   test("switch the active organization", async ({ api, frontend, shopper, arrange }) => {

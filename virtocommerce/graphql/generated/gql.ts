@@ -132,8 +132,7 @@ type Documents = {
     "mutation RemoveItemsFromShoppingList($command: InputRemoveWishlistItemsType!) {\n  removeWishlistItems(command: $command) {\n    ...ShoppingList\n  }\n}": typeof types.RemoveItemsFromShoppingListDocument,
     "mutation UpdateShoppingListItems($command: InputUpdateWishlistItemsType!) {\n  updateWishListItems(command: $command) {\n    ...ShoppingList\n  }\n}": typeof types.UpdateShoppingListItemsDocument,
     "query StoreByDomain($domain: String!) {\n  store(domain: $domain) {\n    storeId\n  }\n}": typeof types.StoreByDomainDocument,
-    "query GetMe {\n  me {\n    ...User\n  }\n}": typeof types.GetMeDocument,
-    "query GetUser($userName: String, $email: String, $id: String) {\n  user(userName: $userName, email: $email, id: $id) {\n    ...User\n  }\n}": typeof types.GetUserDocument,
+    "query GetMe($userId: String) {\n  me(userId: $userId) {\n    ...User\n  }\n}": typeof types.GetMeDocument,
     "mutation InviteUser($command: InputInviteUserType!) {\n  inviteUser(command: $command) {\n    ...CustomIdentityResult\n  }\n}": typeof types.InviteUserDocument,
     "mutation RegisterByInvitation($command: InputRegisterByInvitationType!) {\n  registerByInvitation(command: $command) {\n    ...CustomIdentityResult\n  }\n}": typeof types.RegisterByInvitationDocument,
     "mutation SendPasswordResetEmail($command: SendPasswordResetEmailCommandType!) {\n  sendPasswordResetEmail(command: $command)\n}": typeof types.SendPasswordResetEmailDocument,
@@ -256,8 +255,7 @@ const documents: Documents = {
     "mutation RemoveItemsFromShoppingList($command: InputRemoveWishlistItemsType!) {\n  removeWishlistItems(command: $command) {\n    ...ShoppingList\n  }\n}": types.RemoveItemsFromShoppingListDocument,
     "mutation UpdateShoppingListItems($command: InputUpdateWishlistItemsType!) {\n  updateWishListItems(command: $command) {\n    ...ShoppingList\n  }\n}": types.UpdateShoppingListItemsDocument,
     "query StoreByDomain($domain: String!) {\n  store(domain: $domain) {\n    storeId\n  }\n}": types.StoreByDomainDocument,
-    "query GetMe {\n  me {\n    ...User\n  }\n}": types.GetMeDocument,
-    "query GetUser($userName: String, $email: String, $id: String) {\n  user(userName: $userName, email: $email, id: $id) {\n    ...User\n  }\n}": types.GetUserDocument,
+    "query GetMe($userId: String) {\n  me(userId: $userId) {\n    ...User\n  }\n}": types.GetMeDocument,
     "mutation InviteUser($command: InputInviteUserType!) {\n  inviteUser(command: $command) {\n    ...CustomIdentityResult\n  }\n}": types.InviteUserDocument,
     "mutation RegisterByInvitation($command: InputRegisterByInvitationType!) {\n  registerByInvitation(command: $command) {\n    ...CustomIdentityResult\n  }\n}": types.RegisterByInvitationDocument,
     "mutation SendPasswordResetEmail($command: SendPasswordResetEmailCommandType!) {\n  sendPasswordResetEmail(command: $command)\n}": types.SendPasswordResetEmailDocument,
@@ -734,11 +732,7 @@ export function graphql(source: "query StoreByDomain($domain: String!) {\n  stor
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "query GetMe {\n  me {\n    ...User\n  }\n}"): typeof import('./graphql.ts').GetMeDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "query GetUser($userName: String, $email: String, $id: String) {\n  user(userName: $userName, email: $email, id: $id) {\n    ...User\n  }\n}"): typeof import('./graphql.ts').GetUserDocument;
+export function graphql(source: "query GetMe($userId: String) {\n  me(userId: $userId) {\n    ...User\n  }\n}"): typeof import('./graphql.ts').GetMeDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -1,5 +1,5 @@
-query GetMe {
-  me {
+query GetMe($userId: String) {
+  me(userId: $userId) {
     ...User
   }
 }

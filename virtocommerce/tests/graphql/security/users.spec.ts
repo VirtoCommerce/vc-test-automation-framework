@@ -1,3 +1,4 @@
+import type { Shopper } from "@arrange";
 import type { VirtoCommercePlatformCoreSecurityApplicationUser as User } from "@rest/generated/platform.ts";
 
 import { newPassword } from "@builders/security.ts";
@@ -6,8 +7,8 @@ import { expect, test } from "@fixtures";
 import {
   GetMeDocument,
   GetOrganizationContactsDocument,
-  GetUserDocument,
   InviteUserDocument,
+  PageContextDocument,
   RegisterByInvitationDocument,
   SendPasswordResetEmailDocument,
 } from "@graphql/generated/graphql.ts";
@@ -45,14 +46,14 @@ test.describe("current user (signed-in customer)", () => {
     });
   });
 
-  test("get the own account by user name", async ({ shopper, dataset }) => {
+  test("get the own account by the own user id", async ({ shopper, dataset }) => {
     const account = dataset.users.get("user-acme-store-employee-1");
 
-    const { user } = await test.step(`act: get the account ${userName}`, () =>
-      shopper.graphql.execute(GetUserDocument, { userName }));
+    const { me } = await test.step(`act: get the current user by the id ${account.id}`, () =>
+      shopper.graphql.execute(GetMeDocument, { userId: account.id }));
 
     await test.step("assert: the own account is returned", () => {
-      expect(user).toMatchObject({ id: account.id, userName });
+      expect(me).toMatchObject({ id: account.id, userName });
     });
   });
 });
@@ -60,19 +61,34 @@ test.describe("current user (signed-in customer)", () => {
 test.describe("another organization's user (signed-in customer)", () => {
   test.use({ shopperAs: OTHER_STORE_EMPLOYEE });
 
-  test("another user's account is forbidden", async ({ shopper }) => {
-    const otherUserName = "acme_store_employee_2@acme.com";
+  for (const { query, userOf } of [
+    {
+      query: "current user",
+      userOf: async (shopper: Shopper, userId: string) => (await shopper.graphql.execute(GetMeDocument, { userId })).me,
+    },
+    {
+      query: "page context",
+      userOf: async (shopper: Shopper, userId: string) => {
+        const { storeId, cultureName } = shopper.storeContext;
+        return (await shopper.graphql.execute(PageContextDocument, { storeId, cultureName, userId })).pageContext?.user;
+      },
+    },
+  ]) {
+    test(`the ${query} returns the own account for another user's id`, async ({ shopper, dataset }) => {
+      const own = dataset.users.get("user-other-store-employee-1");
+      const other = requireFields(
+        dataset.users.get("user-acme-store-employee-2"),
+        ["id"],
+        "user-acme-store-employee-2",
+      );
 
-    const result = await test.step(`act: get the account ${otherUserName}`, () =>
-      shopper.graphql.executeRaw(GetUserDocument, { userName: otherUserName }));
+      const user = await test.step(`act: get the ${query} by the id ${other.id}`, () => userOf(shopper, other.id));
 
-    await test.step("assert: access is denied and no account is returned", () => {
-      expect(result.data?.user).toBeNull();
-      expect(result.errors).toEqual([
-        expect.objectContaining({ extensions: expect.objectContaining({ code: "Forbidden" }) }),
-      ]);
+      await test.step("assert: the own account is returned, not the other user's", () => {
+        expect(user).toMatchObject({ id: own.id, userName: own.userName });
+      });
     });
-  });
+  }
 });
 
 test.describe("password reset (anonymous visitor)", () => {

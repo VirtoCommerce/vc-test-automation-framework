@@ -6,6 +6,7 @@ import {
   AddOrUpdateCartShipmentDocument,
   CreateOrderFromCartDocument,
 } from "@graphql/generated/graphql.ts";
+import { MODULES } from "@modules";
 import { requireFields } from "@virtocommerce/test-automation-framework/core";
 
 const PRODUCT_ID = "product-smartphone-apple-iphone-17-256gb-black";
@@ -13,7 +14,6 @@ const MANUAL_PAYMENT = "DefaultManualPaymentMethod";
 const AUTHORIZE_NET_PAYMENT = "AuthorizeNetPaymentMethod";
 const FIXED_RATE = "FixedRate";
 const WRONG_SHIPPING_PRICE = 1;
-const VALIDATION = "VALIDATION";
 const CHANGED_ADDRESS = { ...TEST_ADDRESS, line1: "Change St 123" };
 const SHIPMENT_PRICES = [
   { method: "BuyOnlinePickupInStore", option: "Pickup", rate: 0 },
@@ -177,20 +177,27 @@ test.describe("cart checkout (customer of their own)", () => {
     });
   }
 
-  test("a shipment priced off its rate is rejected", async ({ shopper, arrange }) => {
-    const cart = await test.step("arrange: cart with a product", () =>
-      arrange.carts.cart(shopper, [{ productId: PRODUCT_ID, quantity: 1 }]));
+  test.describe("with server-owned amounts", () => {
+    test.use({ modules: { xCart: MODULES.xCart } });
 
-    await test.step(`act and assert: ${FIXED_RATE} Ground at ${WRONG_SHIPPING_PRICE} fails validation`, async () => {
-      await expect(
-        shopper.graphql.execute(AddOrUpdateCartShipmentDocument, {
-          command: {
-            ...shopper.storeContext,
-            cartId: cart.id,
-            shipment: { shipmentMethodCode: FIXED_RATE, shipmentMethodOption: "Ground", price: WRONG_SHIPPING_PRICE },
-          },
-        }),
-      ).rejects.toThrow(`[${VALIDATION}]`);
+    test("a shipment is charged its rate whatever price the request gives", async ({ shopper, arrange }) => {
+      const cart = await test.step("arrange: cart with a product", () =>
+        arrange.carts.cart(shopper, [{ productId: PRODUCT_ID, quantity: 1 }]));
+      const rate = fixedRate("Ground");
+
+      const { addOrUpdateCartShipment } =
+        await test.step(`act: select ${FIXED_RATE} Ground at ${WRONG_SHIPPING_PRICE}`, () =>
+          shopper.graphql.execute(AddOrUpdateCartShipmentDocument, {
+            command: {
+              ...shopper.storeContext,
+              cartId: cart.id,
+              shipment: { shipmentMethodCode: FIXED_RATE, shipmentMethodOption: "Ground", price: WRONG_SHIPPING_PRICE },
+            },
+          }));
+
+      await test.step(`assert: the shipping total is the ${rate} rate`, () => {
+        expect(addOrUpdateCartShipment?.shippingTotal?.amount).toBe(rate);
+      });
     });
   });
 });

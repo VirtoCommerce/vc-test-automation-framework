@@ -37,6 +37,11 @@ export const MODULES = {
   shipping: { id: "VirtoCommerce.Shipping", minVersion: "3.1010.0" },
   store: { id: "VirtoCommerce.Store", minVersion: "3.1013.0" },
   whiteLabeling: { id: "VirtoCommerce.WhiteLabeling", minVersion: "3.1007.0" },
+  /**
+   * Cart xAPI: shipment and payment amounts are set by the platform from the selected methods, whatever the request
+   * gives (VCST-7207).
+   */
+  xCart: { id: "VirtoCommerce.XCart", minVersion: "3.1051.0" },
   /** Marketing xAPI: `promotionCoupons` (3.1002.0, VCST-4590) with its `sort` applied (3.1003.0, VCST-5022). */
   xMarketing: { id: "VirtoCommerce.MarketingExperienceApi", minVersion: "3.1006.0" },
   /**

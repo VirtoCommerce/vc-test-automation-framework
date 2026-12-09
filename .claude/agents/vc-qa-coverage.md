@@ -94,7 +94,7 @@ from its facts, its `CLAUDE.md` and README, and its files.
 
 - Installed modules: no file holds them; the `modules` fixture reads them from the platform for each worker, so the
   report says "installed modules not available". `virtocommerce/modules.ts` lists the modules the suite depends
-  on, with the version it is proven on.
+  on, with the minimum version of the features it uses.
 - Generated API schemas: `virtocommerce/graphql/generated/schema.graphql` (xAPI) and
   `virtocommerce/rest/generated/platform.ts` (REST types).
 - Listing a project: `npx --no playwright test --config=virtocommerce --list --reporter=list --project=<name>`.

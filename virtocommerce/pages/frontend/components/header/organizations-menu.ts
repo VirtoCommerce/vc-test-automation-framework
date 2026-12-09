@@ -37,6 +37,15 @@ export class OrganizationsMenu {
     return this.root.locator(`[role='option']:has(${attributeSelector({ "data-organization-name": name })})`);
   }
 
+  /**
+   * Clicks the option of another, unlocked organization and waits for the page to reload: the frontend completes a
+   * switch by reloading, which also closes any open menu.
+   * @param name - Exact name of the organization.
+   */
+  async switchTo(name: string): Promise<void> {
+    await Promise.all([this.root.page().waitForEvent("load"), this.organizationOption(name).click()]);
+  }
+
   /** Types a term into the organization search and clicks search; does not wait for the results. */
   async searchOrganizations(term: string): Promise<void> {
     await this.#searchInput.fill(term);

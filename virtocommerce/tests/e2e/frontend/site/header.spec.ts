@@ -2,9 +2,9 @@ import { customerOf } from "@arrange";
 import { newMemberAddress, TEST_ADDRESS } from "@builders/address.ts";
 import { expect, test } from "@fixtures";
 
-const HEADER_SELECTORS = [
-  { name: "currency", value: "EUR", label: "EUR", selector: "currencySelector" },
-  { name: "language", value: "de-DE", label: "de", selector: "languageSelector" },
+const PREFERENCES = [
+  { name: "currency", value: "EUR", label: "EUR", select: "selectCurrency" },
+  { name: "language", value: "de-DE", label: "DE", select: "selectLanguage" },
 ] as const;
 const SHIP_TO_PARTS = [
   TEST_ADDRESS.city,
@@ -15,16 +15,16 @@ const SHIP_TO_PARTS = [
 ] as const;
 
 test.describe("top header (anonymous)", () => {
-  for (const { name, value, label, selector } of HEADER_SELECTORS) {
+  for (const { name, value, label, select } of PREFERENCES) {
     test(`switch the ${name}`, async ({ frontend }) => {
       const home = frontend.home();
-      const headerSelector = home.topHeader[selector];
+      const { preferencesMenu } = home;
       await test.step("arrange: open the home page", () => home.navigate());
 
-      await test.step(`act: select ${value}`, () => headerSelector.select(value));
+      await test.step(`act: select ${value}`, () => preferencesMenu[select](value));
 
       await test.step(`assert: the current ${name} is ${label}`, async () => {
-        await expect(headerSelector.currentLabel).toHaveText(label);
+        await expect(preferencesMenu.value).toContainText(label);
       });
     });
   }

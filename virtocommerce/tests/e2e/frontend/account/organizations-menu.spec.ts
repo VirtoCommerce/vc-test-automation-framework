@@ -26,20 +26,23 @@ test.describe("organizations menu (customer of their own)", () => {
     await test.step(`arrange: a membership in ${otherName}`, async () =>
       arrange.customers.membership(account, await arrange.customers.organization(otherName)));
     const home = frontend.home();
-    const { topHeader, organizationsMenu } = home;
+    const { accountMenu, organizationsMenu } = home;
 
-    await test.step(`arrange: the header shows ${defaultName}`, async () => {
+    await test.step(`arrange: the account menu shows ${defaultName}`, async () => {
       await home.navigate();
-      await expect(topHeader.organizationNameLabel).toHaveText(defaultName);
+      await accountMenu.open();
+      await expect(accountMenu.organizationNameLabel).toHaveText(defaultName);
+      await accountMenu.close();
     });
 
     await test.step(`act: switch to ${otherName}`, async () => {
       await organizationsMenu.open();
-      await organizationsMenu.organizationOption(otherName).click();
+      await organizationsMenu.switchTo(otherName);
     });
 
-    await test.step(`assert: the header shows ${otherName}`, async () => {
-      await expect(topHeader.organizationNameLabel).toHaveText(otherName);
+    await test.step(`assert: the account menu shows ${otherName}`, async () => {
+      await accountMenu.open();
+      await expect(accountMenu.organizationNameLabel).toHaveText(otherName);
     });
   });
 });
@@ -147,7 +150,7 @@ test.describe("organizations menu with locked memberships (anonymous, then signi
     });
     const signIn = frontend.signIn();
     const home = frontend.home();
-    const { topHeader, organizationsMenu } = home;
+    const { accountMenu, organizationsMenu } = home;
 
     await test.step(`act: sign in as ${customer.credentials.username} and open the organizations menu`, async () => {
       await signIn.navigate();
@@ -165,8 +168,8 @@ test.describe("organizations menu with locked memberships (anonymous, then signi
     });
 
     await test.step("act: open the dashboard from the account menu", async () => {
-      await topHeader.openAccountMenu();
-      await topHeader.accountMenu.dashboardLink.click();
+      await accountMenu.open();
+      await accountMenu.dashboardLink.click();
     });
     await test.step("assert: the dashboard opens", async () => {
       await expect(page).toHaveURL(DASHBOARD_PATH);

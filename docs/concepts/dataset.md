@@ -76,6 +76,12 @@ the seed request see the record with it. A lookup runs for each record, also in 
 large collection sends as many lookups as it has records. The `productInventories` collection of the example below
 finds the identifier of its product by the product's code, and its path uses the identifier found.
 
+A lookup reads what the platform stores at that moment, so it should read the database, not the search index. An
+entity that an earlier collection of the same run created is stored but not yet indexed, the more so when the seed
+turns indexing off. For catalog items, `/api/catalog/listentries` searches the database and lists products and
+categories together, so `where` checks the `type` as well as the code; `/api/catalog/search/products` reads the
+index, and lists its candidates at `items`.
+
 Prefer `fieldsFrom` to a finisher for such a value: it is declared in the manifest, so whoever reads the manifest sees
 every request the seed sends, and its failure names the record. A finisher remains the way to do work the records do
 not describe, such as publishing the pages just seeded.
@@ -188,10 +194,16 @@ export const MANIFEST = {
     key: ["sku", "fulfillmentCenterId"],
     fieldsFrom: {
       productId: {
-        path: "/api/catalog/search/products",
-        body: { keyword: recordPlaceholder("sku"), take: 10 },
+        path: "/api/catalog/listentries",
+        body: {
+          keyword: recordPlaceholder("sku"),
+          responseGroup: "withProducts",
+          searchInChildren: true,
+          searchInVariations: true,
+          take: 20,
+        },
         list: "results",
-        where: { code: recordPlaceholder("sku") },
+        where: { code: recordPlaceholder("sku"), type: "product" },
         value: "id",
       },
     },

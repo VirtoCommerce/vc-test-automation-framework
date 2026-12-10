@@ -81,8 +81,10 @@ never its manifest key (`organizationMemberships`); the contract check refuses a
   - `fieldsFrom` when a record needs a value only the platform knows, such as the id it assigned to a product, a
     price list or an outlet that an earlier collection created: one lookup per field, by the entity's code or outer
     id, with a `where` on that exact key so a keyword search that also finds a near match cannot pick it. The seed
-    fails when the lookup finds none or more than one. Never a finisher for such a value: the manifest then shows
-    every request the seed sends;
+    fails when the lookup finds none or more than one. The lookup must read the database, not the search index:
+    what the seed just created is not indexed yet (for catalog items, `/api/catalog/listentries`, with `type` in the
+    `where`, never `/api/catalog/search/products`). Never a finisher for such a value: the manifest then shows every
+    request the seed sends;
   - a finisher only for work the records do not describe (a status, a password, publishing what was just seeded),
     run right after the collection.
 - **A record**: one JSON file per record in the collection's directory (its name in kebab case), named after the role

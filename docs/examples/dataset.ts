@@ -46,10 +46,16 @@ export const MANIFEST = {
     key: ["sku", "fulfillmentCenterId"],
     fieldsFrom: {
       productId: {
-        path: "/api/catalog/search/products",
-        body: { keyword: recordPlaceholder("sku"), take: 10 },
+        path: "/api/catalog/listentries",
+        body: {
+          keyword: recordPlaceholder("sku"),
+          responseGroup: "withProducts",
+          searchInChildren: true,
+          searchInVariations: true,
+          take: 20,
+        },
         list: "results",
-        where: { code: recordPlaceholder("sku") },
+        where: { code: recordPlaceholder("sku"), type: "product" },
         value: "id",
       },
     },

@@ -59,8 +59,12 @@ fail: prove it, with the script, on a copy.
    `.not` is removed; `toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeUndefined` and `toBeDefined` become their opposites;
    one expected value (`toBe`, `toEqual`, `toHaveText`, `toContain`, `toHaveLength`, …) written as a literal, a name or a
    member chain is replaced by another value; `toEqual`, `toStrictEqual` and `toMatchObject` with an object, an array,
-   `arrayContaining` or `objectContaining` get their first literal changed. Refused, so judge from the assertion and
-   say so: a bound (`toBeGreaterThan`, `toBeLessThan` and their `OrEqual` forms: check that the limit is the oracle's
+   `arrayContaining` or `objectContaining` get their first literal changed; a matcher of a locator that needs the
+   element (`toBeVisible`, `toBeEnabled`, `toBeChecked`, `toHaveText` with a regular expression, …) and has no expected
+   value to change gets the text or name literal of its locator broken (`getByText("<message>")`, `getByRole(<role>,
+   { name })`, `getByLabel`, `hasText`), so no element matches. Refused, so judge from the assertion and say so: a
+   locator from a variable or a page object, or with a regular expression for its text, under such a matcher (the
+   script says nothing on the line can be broken), a bound (`toBeGreaterThan`, `toBeLessThan` and their `OrEqual` forms: check that the limit is the oracle's
    and the tightest), a matcher with a second argument or a key (`toHaveAttribute`, `toHaveCSS`, `toHaveScreenshot`,
    `toBeCloseTo`), a call as the expected value, a line with more than one assertion, an assertion in a hook, one
    inside an `arrange:` step (a guard on the data: never credit a proof on it, by script or by reasoning), and a spec

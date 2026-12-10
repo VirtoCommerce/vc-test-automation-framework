@@ -136,6 +136,49 @@ test.describe("the agents' guard in a suite with configurations", () => {
   }
 });
 
+test.describe("the agents' browser in a suite with configurations", () => {
+  const SECRET = "Very-Secret-Value-1";
+  let top = "";
+
+  test.beforeEach(() => {
+    top = realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-stands-")));
+    project(top, "throwaway", ["paste"]);
+    writeFileSync(join(top, ".env"), `CONFIGURATION=us\nADMIN_PASSWORD=${SECRET}\n`);
+    writeFileSync(join(top, ".env.eu"), `ADMIN_PASSWORD=${SECRET}\n`);
+    mkdirSync(join(top, "configurations"));
+    const stand = (frontend: number, backend: number) =>
+      JSON.stringify({
+        FRONTEND_BASE_URL: `https://localhost:${frontend}`,
+        BACKEND_BASE_URL: `http://localhost:${backend}`,
+      });
+    writeFileSync(join(top, "configurations", "us.json"), stand(3000, 8080));
+    writeFileSync(join(top, "configurations", "eu.json"), stand(3200, 8280));
+    writeFileSync(join(top, "configurations", "broken.json"), "{}");
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  function navigate(url: string): string | undefined {
+    return hookBlockReason(call("vc-qa-planner", "mcp__playwright__browser_navigate", { url }), top);
+  }
+
+  test("opens the stand of the configuration the session runs with and of every other configuration of the suite", () => {
+    expect(navigate("https://localhost:3000/sign-in")).toBeUndefined();
+    expect(navigate("https://localhost:3200/sign-in")).toBeUndefined();
+    expect(navigate("http://localhost:8280/docs")).toBeUndefined();
+  });
+
+  test("opens nothing outside the suite's stands, and names them without a secret", () => {
+    const reason = navigate("https://example.com/");
+
+    expect(reason).toContain("https://localhost:3200");
+    expect(reason).toContain("not https://example.com; blocked");
+    expect(reason).not.toContain(SECRET);
+  });
+});
+
 test.describe("the judge's prove-fails call", () => {
   let top = "";
 

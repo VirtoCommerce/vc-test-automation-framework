@@ -37,7 +37,8 @@ Grep, read them with Read, never with `ls`, `cat` or `grep` in the shell.
 
 The browser is the MCP server registered under the name `playwright` (tools `mcp__playwright__browser_*`). Use no
 other browser and no script to reach the stand; the only shell commands that do are `introspect` and `probe`.
-`node .claude/checks/stand.mts` prints its origins and whether you may sign in. A hook enforces what follows. With
+`node .claude/checks/stand.mts` prints its origins and whether you may sign in; led by `CONFIGURATION=<name>`, those of
+that configuration of the suite, whose stand the browser may open too. A hook enforces what follows. With
 no browser tools (the server is not registered or did not start), a frontend area is `not reached: no browser`; an
 API area goes on with `introspect` and `probe` (`vc-explore-api`). Never stop for want of a browser.
 

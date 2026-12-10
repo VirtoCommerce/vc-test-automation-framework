@@ -40,7 +40,9 @@ and prints the gaps by score, highest first; the report keeps that order and nev
 
 The browser is the MCP server registered under the name `playwright` (tools `mcp__playwright__browser_*`). Run
 `node .claude/checks/stand.mts` first: it prints the stand's origins and whether you may sign in. Open only pages on
-its frontend origin (the hook refuses any other); when it fails, its line is the reason the pages are not available.
+its frontend origin, or of the configuration the run names (`CONFIGURATION=<name> node .claude/checks/stand.mts`; the
+hook refuses any origin that is not a stand of the suite); when it fails, its line is the reason the pages are not
+available.
 Use the browser only to find the frontend's pages the repository does not list: a sitemap, a navigation menu, the
 pages behind them. Look first with `browser_snapshot` and `browser_network_requests`; then click, open menus and
 tabs, fill a search or a filter to reach more pages. Pass each tool only the arguments it needs, never `filename` or

@@ -234,7 +234,12 @@ stale file is left behind. A password that is not set is a warning on stderr, an
 role. The launcher writes nothing else to stdout, which is the channel of the protocol, and it does not stop when
 `.qa/project.json` is unreadable or still the template's: it falls back to the suite's `.env` and warns.
 `node .claude/checks/stand.mts` prints `sign-in: ready` when every variable of `passwordFor` is set in the run's
-variables, and names the ones that are not.
+variables, and names the ones that are not. Its first line names the configuration it read and the suite's other
+configurations: the hook lets the agents' browser open the stand of each of them, since a command picks its
+configuration with `CONFIGURATION=<name>` and a browser call names none, and `CONFIGURATION=<name> node
+.claude/checks/stand.mts` prints that configuration's origins. The server itself starts with the passwords of the
+configuration the session started with, so start Claude Code with `CONFIGURATION=<name>` to sign in on another stand
+whose passwords differ.
 The `browser server` row of `init` and `doctor` starts the launcher, asks the server to open the frontend, and stops it.
 
 The server brings its own Playwright, and needs the `chrome-for-testing` build, which is not the Chromium that

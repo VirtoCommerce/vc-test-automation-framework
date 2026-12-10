@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 
 import { runVariables, signInStatus } from "./browser-secrets.mts";
-import { findProjectDir } from "./project-facts.mts";
+import { findProjectDir, readProjectFactsIn, suiteConfigurations, suiteVariableFiles } from "./project-facts.mts";
 
 const CLI_FILE_NAME = "stand.mts";
 const ORIGINS = [
@@ -47,13 +47,30 @@ export function standMode(vars: Readonly<Record<string, string | undefined>>): S
   return value === undefined || value === "" || value === "throwaway" ? "throwaway" : "shared";
 }
 
+/**
+ * The line that names the configuration of the run and the suite's other configurations, whose stands the agents'
+ * browser may open too: `none` for a suite that keeps its variables in `.env` alone.
+ */
+export function configurationLine(projectDir: string, shell: Readonly<Record<string, string | undefined>>): string {
+  const { suiteDir } = readProjectFactsIn(projectDir);
+  const { configurationPath } = suiteVariableFiles(projectDir, suiteDir, shell);
+  if (configurationPath === undefined) {
+    return "none";
+  }
+  const name = basename(configurationPath, ".json");
+  const others = suiteConfigurations(projectDir, suiteDir).filter((other) => other !== name);
+  return others.length === 0
+    ? name
+    : `${name} (also ${others.join(", ")}: CONFIGURATION=<name> node .claude/checks/stand.mts prints its stand)`;
+}
+
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
   try {
     const projectDir = findProjectDir();
     const vars = runVariables(projectDir);
     const origins = standOrigins(vars);
     process.stdout.write(
-      `frontend: ${origins.frontend}\nbackend: ${origins.backend}\nmode: ${standMode(vars)}\nsign-in: ${signInStatus(projectDir)}\n`,
+      `configuration: ${configurationLine(projectDir, process.env)}\nfrontend: ${origins.frontend}\nbackend: ${origins.backend}\nmode: ${standMode(vars)}\nsign-in: ${signInStatus(projectDir)}\n`,
     );
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);

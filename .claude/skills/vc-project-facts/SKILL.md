@@ -95,7 +95,10 @@ the reader cannot follow), the reader says so in one line on stderr and does not
 - Passwords (optional): `passwordFor["<role name>"]` is the name of the variable that holds that role's password. To
   sign in as the role in the browser, type its account from `roles` and, in the password field, that name, never a
   value: the browser server is started with those variables as secrets and types the value. Sign in only when
-  `node .claude/checks/stand.mts` prints `sign-in: ready`, and never retry a refused sign-in.
+  `node .claude/checks/stand.mts` prints `sign-in: ready`, and never retry a refused sign-in. The server holds the
+  passwords of the configuration the session started with (the `configuration:` line): on the stand of another
+  configuration of the suite, which the browser may open, a sign-in can be refused when that configuration's
+  password differs; start the session with `CONFIGURATION=<name>` to sign in there.
 - Someone else's session: before signing in or naming the account a page was seen as, check the account menu. If
   the browser is already signed in as an account that is not `roles[<the role>]`, never sign it out, switch it or
   sign in over it: it may be a person's own session. Write "not reached: the browser holds another account's

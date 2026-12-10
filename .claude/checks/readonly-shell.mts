@@ -849,12 +849,32 @@ function isShippedExtractor(script: unknown): boolean {
   return typeof script === "string" && EXTRACTORS.includes(script.trim());
 }
 
-function standOriginList(projectDir: string): string[] | string {
+function originsOf(projectDir: string, shell: Readonly<Record<string, string | undefined>>): string[] | string {
   try {
-    return Object.values(standOrigins(runVariables(projectDir)));
+    return Object.values(standOrigins(runVariables(projectDir, shell)));
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
+}
+
+/**
+ * The origins of every stand the suite runs against: the one of the configuration the session runs with (the shell's
+ * `CONFIGURATION`, else the suite's `.env`) and the one of each configuration of the suite, read as the suite reads
+ * them (`configurations/<name>.json` under `.env.<name>`), because a command chooses its configuration with
+ * `CONFIGURATION=<name>` and a browser call names none. A configuration whose origins cannot be read adds none; the
+ * reason why the session's cannot is returned when no stand is known at all. Only origins leave this function.
+ */
+function standOriginList(projectDir: string): string[] | string {
+  const session = originsOf(projectDir, process.env);
+  let names: string[] = [];
+  try {
+    names = suiteConfigurations(projectDir, readProjectFactsIn(projectDir).suiteDir);
+  } catch {
+    names = [];
+  }
+  const each = names.map((name) => originsOf(projectDir, { ...process.env, CONFIGURATION: name }));
+  const origins = [...new Set([session, ...each].flatMap((found) => (typeof found === "string" ? [] : found)))];
+  return origins.length === 0 ? session : origins;
 }
 
 function signInSecretNames(projectDir: string): string[] {
@@ -1223,7 +1243,8 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
  * real path of the project directory (a link that leaves it does not count). The other writing tools are blocked, and
  * so is every `mcp__` tool but the fixed list of `mcp__playwright__browser_*` tools: `browser_evaluate` runs only the
  * shipped page extractor, `browser_type` submits only a password name from `passwordFor` (a sign-in),
- * `browser_navigate` and a new tab open only the stand's origins (`stand.mts`),
+ * `browser_navigate` and a new tab open only the origins of the suite's stands (`stand.mts`: the configuration the
+ * session runs with and every other configuration of the suite),
  * `browser_network_request` is the explorer's only and reads only a response body. The tools that
  * only read pass.
  */

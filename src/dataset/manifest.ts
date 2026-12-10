@@ -21,12 +21,40 @@ export interface StoredIdLookup {
 }
 
 /**
+ * A lookup on the platform that gives a field of a record a value that only the platform knows, such as the identifier
+ * that it assigned to a product an earlier collection of the run created.
+ *
+ * @remarks
+ * The lookup sends `GET path`, or `POST path` with `body` when there is one. The candidates are the list at `list` in
+ * the answer, or, without `list`, the answer itself: a list, or one entity. A 404 status, an empty body and `null` mean
+ * no candidate. The candidates that `where` keeps must be exactly one, and the value is read from it at `value`.
+ *
+ * The path, the strings of the body and the values of `where` can contain `${ENV:key}` and `${RECORD:field}`
+ * placeholders. `list`, `value` and the fields of `where` are paths of fields separated by dots, such as `store.id`.
+ */
+export interface FieldLookup {
+  /** The path of the lookup, such as `/api/catalog/search/products`. */
+  readonly path: UrlPath;
+  /** The body of a search, sent with `POST`. Without it, the lookup is a `GET`. */
+  readonly body?: Readonly<Record<string, unknown>> | undefined;
+  /** The path of the list of candidates in the answer, such as `results`. */
+  readonly list?: string | undefined;
+  /**
+   * The values that a candidate must have, by field, such as `{ code: "${RECORD:sku}" }`. Values are compared as text.
+   * Without it, every candidate is kept.
+   */
+  readonly where?: Readonly<Record<string, string>> | undefined;
+  /** The path of the value in the candidate found, such as `id`. */
+  readonly value: string;
+}
+
+/**
  * Describes how the records of one collection are sent to the platform.
  *
  * @remarks
  * Paths can contain `${ENV:key}` placeholders, filled from the placeholder values of the seed run. `findPath`,
- * `storedIdFrom` and, for collections sent one record at a time, `path` and `ifMatchPath` can also contain
- * `${RECORD:field}` placeholders, filled from the record. Every value is URL-encoded.
+ * `storedIdFrom`, `fieldsFrom` and, for collections sent one record at a time, `path` and `ifMatchPath` can also
+ * contain `${RECORD:field}` placeholders, filled from the record. Every value in a path is URL-encoded.
  */
 export interface CollectionSpec {
   /** The module, with its range of versions, that the collection needs. Without it, the collection is skipped. */
@@ -56,6 +84,13 @@ export interface CollectionSpec {
    * that identifier and replaces the stored copy instead of adding another.
    */
   readonly storedIdFrom?: StoredIdLookup | undefined;
+  /**
+   * Lookups that fill fields of each record before anything else is sent for it, by field, such as the `productId` of
+   * a record that names its product by its code. The lookups run in this order, and each one sees the fields filled
+   * before it. A looked-up value replaces the field of the record, and `findPath`, `storedIdFrom` and the seed request
+   * see the record with it. A lookup that finds no candidate or more than one fails the run.
+   */
+  readonly fieldsFrom?: Readonly<Record<string, FieldLookup>> | undefined;
   /**
    * The field that references a parent record in the same collection, for collections sent one record at a time.
    * Parents are sent before their children.

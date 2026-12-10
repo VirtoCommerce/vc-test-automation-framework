@@ -406,6 +406,268 @@ test.describe("seedDataset stored identifiers", () => {
   });
 });
 
+test.describe("seedDataset looked-up fields", () => {
+  const SEARCH = {
+    path: `/api/stores/${envPlaceholder("STORE")}/products/search`,
+    body: { keyword: recordPlaceholder("sku"), storeId: envPlaceholder("STORE") },
+    list: "results",
+    where: { code: recordPlaceholder("sku") },
+    value: "id",
+  } as const;
+  const MANIFEST = {
+    availabilities: {
+      module: MODULE,
+      method: "POST",
+      path: "/api/availabilities",
+      send: "each",
+      key: "sku",
+      fieldsFrom: { productId: SEARCH },
+    },
+  } as const;
+  const SEARCHED = "POST /api/stores/store%20%22B2B%22/products/search";
+
+  test("sends a record with the value its lookup finds, with the placeholders of the lookup filled in", async () => {
+    replies = {
+      [SEARCHED]: json(200, {
+        results: [
+          { id: "near-match", code: "SKU-1-RED" },
+          { id: "product-guid", code: "SKU-1" },
+        ],
+      }),
+    };
+
+    const summary = await seed(
+      MANIFEST,
+      { availabilities: [{ sku: "SKU-1", isAvailable: true }] },
+      { placeholders: { STORE: 'store "B2B"' } },
+    );
+
+    expect(received).toEqual([
+      { request: SEARCHED, body: { keyword: "SKU-1", storeId: 'store "B2B"' } },
+      { request: "POST /api/availabilities", body: { sku: "SKU-1", isAvailable: true, productId: "product-guid" } },
+    ]);
+    expect(summary.sent).toBe(1);
+  });
+
+  test("reads the value from the one entity that a lookup without a body gets", async () => {
+    const manifest = {
+      schedules: {
+        module: MODULE,
+        method: "PUT",
+        path: "/api/schedules",
+        send: "each",
+        fieldsFrom: { outletId: { path: `/api/outlets/${recordPlaceholder("outletCode")}`, value: "store.id" } },
+      },
+    } as const;
+    replies = { "GET /api/outlets/outlet%201": json(200, { code: "outlet 1", store: { id: "outlet-guid" } }) };
+
+    await seed(manifest, { schedules: [{ outletCode: "outlet 1" }] });
+
+    expect(received).toEqual([
+      { request: "GET /api/outlets/outlet%201" },
+      { request: "PUT /api/schedules", body: { outletCode: "outlet 1", outletId: "outlet-guid" } },
+    ]);
+  });
+
+  test("keeps the candidates of a list answer whose field matches as text", async () => {
+    const manifest = {
+      priorities: {
+        module: MODULE,
+        method: "PUT",
+        path: "/api/priorities",
+        send: "each",
+        fieldsFrom: {
+          pricelistId: { path: "/api/pricelists", where: { priority: recordPlaceholder("rank") }, value: "id" },
+        },
+      },
+    } as const;
+    replies = {
+      "GET /api/pricelists": json(200, [
+        { id: "first", priority: 1 },
+        { id: "second", priority: 2 },
+      ]),
+    };
+
+    await seed(manifest, { priorities: [{ rank: 2 }] });
+
+    expect(received[1]).toEqual({ request: "PUT /api/priorities", body: { rank: 2, pricelistId: "second" } });
+  });
+
+  test("runs the lookups in order, each with the fields filled before it, before the find path", async () => {
+    const manifest = {
+      availabilities: {
+        module: MODULE,
+        method: "POST",
+        path: "/api/availabilities",
+        findPath: `/api/availabilities/${recordPlaceholder("productId")}`,
+        send: "each",
+        fieldsFrom: {
+          productId: { path: `/api/products/${recordPlaceholder("sku")}`, value: "id" },
+          catalogId: { path: `/api/products/${recordPlaceholder("productId")}/catalog`, value: "id" },
+        },
+      },
+    } as const;
+    replies = {
+      "GET /api/products/SKU-1": json(200, { id: "product-guid" }),
+      "GET /api/products/product-guid/catalog": json(200, { id: "catalog-guid" }),
+      "GET /api/availabilities/product-guid": json(200, { productId: "product-guid" }),
+    };
+
+    const summary = await seed(manifest, { availabilities: [{ sku: "SKU-1" }] });
+
+    expect(received.map((entry) => entry.request)).toEqual([
+      "GET /api/products/SKU-1",
+      "GET /api/products/product-guid/catalog",
+      "GET /api/availabilities/product-guid",
+    ]);
+    expect(summary).toMatchObject({ sent: 0, existing: 1 });
+  });
+
+  test("looks up the fields of each record of a collection sent in one request", async () => {
+    const manifest = {
+      availabilities: {
+        module: MODULE,
+        method: "PUT",
+        path: "/api/availabilities",
+        send: "all",
+        fieldsFrom: { productId: { path: `/api/products/${recordPlaceholder("sku")}`, value: "id" } },
+      },
+    } as const;
+    replies = {
+      "GET /api/products/a": json(200, { id: "guid-a" }),
+      "GET /api/products/b": json(200, { id: "guid-b" }),
+    };
+
+    await seed(manifest, { availabilities: [{ sku: "a" }, { sku: "b" }] });
+
+    expect(received.at(-1)).toEqual({
+      request: "PUT /api/availabilities",
+      body: [
+        { sku: "a", productId: "guid-a" },
+        { sku: "b", productId: "guid-b" },
+      ],
+    });
+  });
+
+  const FAILURES = [
+    {
+      title: "nothing when no candidate matches",
+      reply: json(200, { results: [{ id: "near-match", code: "SKU-1-RED" }] }),
+      found: "found nothing",
+    },
+    {
+      title: "nothing when the search finds no candidate",
+      reply: json(200, { results: [] }),
+      found: "found nothing",
+    },
+    {
+      title: "nothing when the lookup is not found",
+      reply: { status: 404 },
+      found: "found nothing",
+    },
+    {
+      title: "every candidate when more than one matches",
+      reply: json(200, {
+        results: [
+          { id: "first", code: "SKU-1" },
+          { id: "second", code: "SKU-1" },
+        ],
+      }),
+      found: "found 2 candidates",
+    },
+    {
+      title: "a candidate without the value",
+      reply: json(200, { results: [{ code: "SKU-1" }] }),
+      found: "found a candidate without id",
+    },
+  ] as const;
+
+  for (const { title, reply, found } of FAILURES) {
+    test(`fails with the collection, the record and the lookup, and sends no record, for ${title}`, async () => {
+      replies = { [SEARCHED]: reply };
+
+      const error = await seed(
+        MANIFEST,
+        { availabilities: [{ sku: "SKU-1" }] },
+        { placeholders: { STORE: 'store "B2B"' } },
+      )
+        .then(() => undefined)
+        .catch((thrown: unknown) => thrown as Error);
+
+      expect(error?.message).toBe(
+        `availabilities record "SKU-1": The lookup of productId ${found}: ` +
+          `${SEARCHED} {"keyword":"SKU-1","storeId":"store \\"B2B\\""} where code = "SKU-1"`,
+      );
+      expect(received.map((entry) => entry.request)).toEqual([SEARCHED]);
+    });
+  }
+
+  test("fails when the answer of a lookup has no list where the lookup reads it", async () => {
+    replies = { [SEARCHED]: json(200, { result: [] }) };
+
+    const error = await seed(
+      MANIFEST,
+      { availabilities: [{ sku: "SKU-1" }] },
+      { placeholders: { STORE: 'store "B2B"' } },
+    )
+      .then(() => undefined)
+      .catch((thrown: unknown) => thrown as Error);
+
+    expect(error?.message).toMatch(
+      /^availabilities record "SKU-1": The answer of the lookup of productId has no results:/,
+    );
+  });
+
+  test("fails when a lookup fails, and masks secrets in the message", async () => {
+    const token = Secret.of("lookup-secret-12345");
+    replies = { [SEARCHED]: json(500, { message: `failed for ${token.reveal()}` }) };
+
+    const error = await seed(
+      MANIFEST,
+      { availabilities: [{ sku: "SKU-1" }] },
+      { placeholders: { STORE: 'store "B2B"' } },
+    )
+      .then(() => undefined)
+      .catch((thrown: unknown) => thrown as Error);
+
+    expect(error?.message).toMatch(/^availabilities record "SKU-1": POST .+ → 500 /);
+    expect(error?.message).not.toContain(token.reveal());
+    expect(error?.cause).toBeInstanceOf(HttpError);
+  });
+
+  test("names the placeholder of a lookup without a value", async () => {
+    const error = await seed(MANIFEST, { availabilities: [{ sku: "SKU-1" }] })
+      .then(() => undefined)
+      .catch((thrown: unknown) => thrown as Error);
+
+    expect(error?.message).toBe(`availabilities record "SKU-1": ${envPlaceholder("STORE")} has no value`);
+    expect(received).toEqual([]);
+  });
+
+  for (const [title, lookup] of [
+    ["an empty value path", { path: "/api/products", value: "" }],
+    ["an empty list path", { path: "/api/products", list: "", value: "id" }],
+    ["an empty field name in where", { path: "/api/products", where: { "store.": "x" }, value: "id" }],
+  ] as const) {
+    test(`rejects a lookup with ${title} before any request`, async () => {
+      const manifest = {
+        availabilities: {
+          module: MODULE,
+          method: "POST",
+          path: "/api/availabilities",
+          send: "each",
+          fieldsFrom: { productId: lookup },
+        },
+      } as const;
+
+      await expect(seed(manifest, { availabilities: [{ sku: "SKU-1" }] })).rejects.toThrow(
+        'The collection availabilities has a lookup of "productId" with an empty field name',
+      );
+      expect(received).toEqual([]);
+    });
+  }
+});
+
 test.describe("seedDataset failures", () => {
   const MANIFEST = {
     users: { module: MODULE, method: "POST", path: "/api/users", send: "each", key: ["storeId", "userName"] },

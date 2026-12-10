@@ -78,13 +78,19 @@ never its manifest key (`organizationMemberships`); the contract check refuses a
     `storedIdFrom` when the platform assigns the id and the record is found by another field, or an endpoint that
     upserts by the source's own key. Seed twice to prove it (Step 7);
   - `parentField` when records of the collection refer to each other, so parents are sent first;
-  - a finisher when the records need work the endpoint does not do (a status, a password, a relation), run right
-    after the collection.
+  - `fieldsFrom` when a record needs a value only the platform knows, such as the id it assigned to a product, a
+    price list or an outlet that an earlier collection created: one lookup per field, by the entity's code or outer
+    id, with a `where` on that exact key so a keyword search that also finds a near match cannot pick it. The seed
+    fails when the lookup finds none or more than one. Never a finisher for such a value: the manifest then shows
+    every request the seed sends;
+  - a finisher only for work the records do not describe (a status, a password, publishing what was just seeded),
+    run right after the collection.
 - **A record**: one JSON file per record in the collection's directory (its name in kebab case), named after the role
   the record plays (`limit-below-stock.json`, `address-weekly-delivery.json`), never after a test or a case id. A
   collection that keeps one file per entity names the file after the entity, as its neighbours do; a new entity
   added for a role is named after that role. A numeric prefix orders files when the order matters.
-- **No identifier the platform assigns.** A record carries the id the dataset gives it or the source's own key. A
+- **No identifier the platform assigns.** A record carries the id the dataset gives it or the source's own key; an
+  id the platform assigned to another entity is filled at seed time by `fieldsFrom`. A
   value that depends on the stand (the store, a URL) or on the day (a delivery date, a validity window) is an
   `${ENV:key}` placeholder, filled by the seed run; a computed value is computed by the suite's dataset code, never
   written as a fixed date that expires.

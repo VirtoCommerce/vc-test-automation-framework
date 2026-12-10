@@ -7,7 +7,7 @@ import { array, looseObject, object, string, unknown } from "zod";
 
 import { errorMessage, maskSecrets } from "@/core";
 
-import { fieldOf, parentsFirst, requestOf, storedIdSearchOf } from "./seed-requests.ts";
+import { fieldOf, fieldSearchOf, lookedUpValue, parentsFirst, requestOf, storedIdSearchOf } from "./seed-requests.ts";
 
 const storedSearchSchema = object({ results: array(looseObject({ id: string().nullish() })).default([]) });
 
@@ -41,7 +41,8 @@ export interface CollectionRun {
  * Seeds the records of one collection, with one request for each record or one request with every record.
  *
  * @remarks
- * A record that the `findPath` of the collection finds is left as it is. The progress is updated as the records are
+ * The `fieldsFrom` lookups of a record run first, and every later step sees the record with the values they found. A
+ * record that the `findPath` of the collection finds is left as it is. The progress is updated as the records are
  * seeded, so it shows how far the collection got when it fails.
  *
  * @param run - The collection, the client and the progress to update.
@@ -82,11 +83,12 @@ async function seedEach(run: CollectionRun, entries: readonly LabeledRecord[]): 
   for (const { record, label } of ordered) {
     progress.subject = label;
     await attempt(name, label, async () => {
-      if (await isFound(run, record)) {
+      const filled = await withLookedUpFields(run, record);
+      if (await isFound(run, filled)) {
         progress.existing += 1;
         return;
       }
-      const body = await withStoredId(run, record);
+      const body = await withStoredId(run, filled);
       await send(http, spec, requestOf(spec, resolve, body, body));
       progress.sent += 1;
     });
@@ -99,10 +101,11 @@ async function seedBatch(run: CollectionRun, entries: readonly LabeledRecord[]):
   for (const { record, label } of entries) {
     progress.subject = label;
     await attempt(name, label, async () => {
-      if (await isFound(run, record)) {
+      const filled = await withLookedUpFields(run, record);
+      if (await isFound(run, filled)) {
         progress.existing += 1;
       } else {
-        toSend.push(await withStoredId(run, record));
+        toSend.push(await withStoredId(run, filled));
       }
     });
   }
@@ -121,6 +124,17 @@ async function isFound({ http, spec, resolve }: CollectionRun, record: object): 
   const response = await http.get(resolve(spec.findPath, record));
   const body = response.parseOptional(unknown(), { allow404: true });
   return body !== undefined && !(Array.isArray(body) && body.length === 0);
+}
+
+async function withLookedUpFields({ http, spec, values }: CollectionRun, record: object): Promise<object> {
+  let filled = record;
+  for (const [field, lookup] of Object.entries(spec.fieldsFrom ?? {})) {
+    const search = fieldSearchOf(field, lookup, filled, values);
+    const response =
+      search.method === "GET" ? await http.get(search.path) : await http.post(search.path, { json: search.body });
+    filled = { ...filled, [field]: lookedUpValue(search, response.optionalJson({ allow404: true })) };
+  }
+  return filled;
 }
 
 async function withStoredId({ http, spec, values }: CollectionRun, record: object): Promise<object> {

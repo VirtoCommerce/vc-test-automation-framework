@@ -48,6 +48,10 @@
     "keyPattern": "^VCST-\\d+$",
     "routes": ["command", "cli", "api", "mcp", "paste"]
   },
+  "codeHost": {
+    "kind": "github",
+    "routes": ["cli", "mcp", "paste"]
+  },
   "docSources": [
     {
       "name": "Virto Commerce documentation",

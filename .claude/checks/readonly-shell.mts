@@ -1,3 +1,5 @@
+import type { ProjectFacts } from "./project-facts.mts";
+
 import { execFileSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -66,9 +68,31 @@ export const CONTRACT_DIR = ".qa/contracts";
 
 const CONTRACT_NAME = /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\.md$/;
 
-/** An Azure DevOps read the planner may run: `az devops invoke` (GET only, no body) or `az repos list|show`. */
-const AZ_READ = /^az (devops invoke|repos (list|show))( |$)/;
+/** A command that reads a code host or a tracker over the `cli` route, and how the planner's block message names it. */
+export type HostRead = { readonly read: RegExp; readonly forbidden: RegExp; readonly shown: string };
+
+const CLI_ROUTE = "cli";
 const AZ_FORBIDDEN = /[;&|`$<>\\\r\n]|--in-file|--out-file|--http-method(?!(=| +)"?GET"?( |$))/i;
+const GITHUB_PR_READ: HostRead = {
+  read: /^gh pr (view|diff|list)( |$)/,
+  forbidden: /[;&|`$<>\\\r\n]|(?:^| )(?:--web|-w)(?:=| |$)/,
+  shown: "gh pr view|diff|list",
+};
+const AZURE_REPOS_READ: HostRead = {
+  read: /^az repos (list|show|pr (list|show))( |$)/,
+  forbidden: AZ_FORBIDDEN,
+  shown: "az repos list|show and az repos pr list|show",
+};
+const AZURE_BOARDS_READ: HostRead = {
+  read: /^az boards work-item show( |$)/,
+  forbidden: AZ_FORBIDDEN,
+  shown: "az boards work-item show",
+};
+const AZURE_DEVOPS_INVOKE: HostRead = {
+  read: /^az devops invoke( |$)/,
+  forbidden: AZ_FORBIDDEN,
+  shown: "az devops invoke (GET, no body file)",
+};
 
 export const COVERAGE_AGENT = "vc-qa-coverage";
 
@@ -655,10 +679,52 @@ function writeRulesOf(agent: string, projectDir: string): WriteRule[] {
   return [];
 }
 
-/** True for a single Azure DevOps read: `az devops invoke` with GET only and no body file, or `az repos list|show`. */
-export function isAzureDevopsRead(command: string): boolean {
+/**
+ * The code host and tracker reads the facts allow the planner over the `cli` route, and nothing for a host they do not
+ * declare: `gh pr view|diff|list` for `codeHost.kind` `github`; `az repos` reads for `azure-repos`;
+ * `az boards work-item show` for `tracker.kind` `azure-boards`; and `az devops invoke` with GET only, also for a wiki of
+ * the same organization, for either Azure DevOps service. Each needs `cli` in its routes.
+ *
+ * @param facts - The tracker and the code host of the project facts.
+ * @returns The reads, in that order.
+ */
+export function hostReadsOf(facts: Pick<ProjectFacts, "tracker" | "codeHost">): HostRead[] {
+  const { codeHost, tracker } = facts;
+  const github = codeHost?.kind === "github" && codeHost.routes.includes(CLI_ROUTE);
+  const repos = codeHost?.kind === "azure-repos" && codeHost.routes.includes(CLI_ROUTE);
+  const boards = tracker?.kind === "azure-boards" && tracker.routes.includes(CLI_ROUTE);
+  return [
+    ...(github ? [GITHUB_PR_READ] : []),
+    ...(repos ? [AZURE_REPOS_READ] : []),
+    ...(boards ? [AZURE_BOARDS_READ] : []),
+    ...(repos || boards ? [AZURE_DEVOPS_INVOKE] : []),
+  ];
+}
+
+/**
+ * True for a single command that one of the reads allows: no other command chained to it and no option that writes or
+ * opens a browser.
+ *
+ * @param command - The command of a Bash call.
+ * @param reads - The reads the facts allow, from {@link hostReadsOf}.
+ */
+export function isHostRead(command: string, reads: readonly HostRead[]): boolean {
   const text = command.trim();
-  return AZ_READ.test(text) && !AZ_FORBIDDEN.test(text);
+  return reads.some((rule) => rule.read.test(text) && !rule.forbidden.test(text));
+}
+
+function hostReadsIn(projectDir: string): HostRead[] {
+  try {
+    return hostReadsOf(readProjectFactsIn(projectDir));
+  } catch {
+    return [];
+  }
+}
+
+function hostReadsShown(reads: readonly HostRead[]): string {
+  return reads.length === 0
+    ? "no code host or tracker command (no codeHost or tracker of the facts has the cli route of a kind the kit reads), "
+    : `${reads.map((rule) => rule.shown).join(", ")}, `;
 }
 
 function plannerBlockReason(agent: string, tool: unknown, toolInput: unknown, projectDir: string): string | undefined {
@@ -679,11 +745,12 @@ function plannerBlockReason(agent: string, tool: unknown, toolInput: unknown, pr
   }
   const command = isRecord(toolInput) ? toolInput["command"] : undefined;
   const config = suiteConfigOf(projectDir);
-  if (typeof command === "string" && (isReadOnlyCommand(command, agent, config) || isAzureDevopsRead(command))) {
+  const reads = hostReadsIn(projectDir);
+  if (typeof command === "string" && (isReadOnlyCommand(command, agent, config) || isHostRead(command, reads))) {
     return undefined;
   }
   const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
-  return `${agent} plans and never runs tests, a seed, a probe or a request that changes the stand (what only a run can tell is an assumed: line or an observed: pending oracle for the explorer); it may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, node ${CHECKS_DIR}/<module>.mts, ${scriptsShown(config)}and az devops invoke (GET) or az repos list|show, one command per call, never on a .env file; blocked: ${shown}`;
+  return `${agent} plans and never runs tests, a seed, a probe or a request that changes the stand (what only a run can tell is an assumed: line or an observed: pending oracle for the explorer); it may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, node ${CHECKS_DIR}/<module>.mts, ${scriptsShown(config)}${hostReadsShown(reads)}one command per call, never on a .env file; blocked: ${shown}`;
 }
 
 function writeBlockReason(agent: string, toolInput: unknown, projectDir: string): string | undefined {
@@ -839,8 +906,9 @@ const TRACKER_ROUTE_MCP = "mcp";
 
 /**
  * Whether the planner may call an MCP tool to read a ticket: a tool of a server other than the browser's, whose name
- * starts with a reading verb (`get_issue`, `searchJiraIssuesUsingJql`), when the facts' `tracker.routes` has `mcp`.
- * Every other MCP tool, such as one that comments on or moves a ticket, stays blocked.
+ * starts with a reading verb (`get_issue`, `get_pull_request`, `searchJiraIssuesUsingJql`), when the facts'
+ * `tracker.routes` or `codeHost.routes` has `mcp`. Every other MCP tool, such as one that comments on or moves a
+ * ticket or merges a pull request, stays blocked.
  */
 function isTrackerRead(tool: string, projectDir: string): boolean {
   if (tool.startsWith(BROWSER_TOOL_PREFIX)) {
@@ -852,7 +920,8 @@ function isTrackerRead(tool: string, projectDir: string): boolean {
     return false;
   }
   try {
-    return readProjectFactsIn(projectDir).tracker?.routes.includes(TRACKER_ROUTE_MCP) === true;
+    const { tracker, codeHost } = readProjectFactsIn(projectDir);
+    return [tracker?.routes, codeHost?.routes].some((routes) => routes?.includes(TRACKER_ROUTE_MCP) === true);
   } catch {
     return false;
   }

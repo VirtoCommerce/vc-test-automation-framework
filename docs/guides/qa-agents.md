@@ -94,6 +94,7 @@ files present.
 | `layout`          | Optional: where specs go (patterns, one spec per owning behaviour) and the directory of each layer          |
 | `testOptions`     | Optional: the `test.use` options the suite declares, what each requires and how a test sets it              |
 | `tracker`         | The tracker kind, its key pattern and the routes to read a ticket by (optional: else pasted text only)      |
+| `codeHost`        | The code host kind (`github`, `azure-repos`) and the routes to read a pull request by (optional: paste)     |
 | `docSources`      | Where the agents look up how the product should behave                                                      |
 | `commands`        | The type check, one test command for each Playwright project plus `unit` and `all`, and the lint (optional) |
 | `critical`        | The flows that coverage ranks first                                                                         |
@@ -297,8 +298,10 @@ runs each role as its own agent:
 
 `/vc-qa-plan`, `/vc-qa-implement`, `/vc-qa-review`, `/vc-qa-heal`, `/vc-qa-explore` and `/vc-qa-coverage` run one role.
 The rules every test follows are in the `vc-framework-rules` skill; the read-only agents and the planner are held to
-their commands by the hook. The hook sees every MCP tool: the planner may use only those of the tracker that read,
-such as `getJiraIssue` or `search_issues`, and only when `tracker.routes` in `.qa/project.json` holds `mcp`. On a
+their commands by the hook. The hook sees every MCP tool: the planner may use only those of the tracker and the code
+host that read, such as `getJiraIssue` or `get_pull_request`, and only when `tracker.routes` or `codeHost.routes` in
+`.qa/project.json` holds `mcp`. Its code host and tracker commands follow the same facts: `gh` reads only for a
+`github` code host with the `cli` route, `az` reads only for an Azure DevOps code host or tracker with it. On a
 shared stand the healer runs no Playwright command, not even `--list`, which loads the files it edits.
 
 ### A shared stand

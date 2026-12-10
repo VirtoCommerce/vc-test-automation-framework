@@ -127,6 +127,12 @@ the reader cannot follow), the reader says so in one line on stderr and does not
   matches no sample key of a `jira` or `azure-boards` kind); `tracker.routes` is the order in which to try to read a ticket,
   ending with pasted text. `tracker` is optional: without it a ticket is read only by `paste` (the person pastes its
   text), and the agent says once that adding `tracker` (or `init --tracker … --key-pattern …`) lets it recognise keys.
+- Code host: `codeHost.kind` names where the pull requests live (`github` or `azure-repos` are the kinds the kit reads
+  over `cli`; any other kind only over its other routes) and `codeHost.routes` is the order in which to try to read
+  one, as for the tracker. `codeHost` is optional: without it a pull request is read only by `paste`. The planner's
+  hook allows a host's commands only for what the facts declare with `cli`: `gh pr view|diff|list` for `github`,
+  `az repos` reads for `azure-repos`, `az boards work-item show` for an `azure-boards` tracker and `az devops invoke`
+  (GET) for either Azure DevOps service; a host's MCP tools that read, when its routes hold `mcp`.
 - Quality gates: `quality` holds the shape limits (`maxSteps`, `maxLines`, `maxExpects`, `maxNesting`, `maxConditionals`),
   `stableSeries` (the repetitions of a new or changed test, apart from `flakyRunSeries`), `durationBudgetMs` per project
   (keyed by the suite's Playwright projects), `slowdownRatio` and `slowdownMinMs`. Read them; never judge a test by limits of

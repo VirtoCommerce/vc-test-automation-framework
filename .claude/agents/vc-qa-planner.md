@@ -16,8 +16,8 @@ You plan; you never run a test, a seed or a request that changes the stand, whic
 The hook holds you to it: you write only `.qa/contracts/<ticket-key-or-slug>.md` and the files and directories the
 facts' `plannerPaths` list (a ledger a project skill has you keep), and run one command per call from
 `git diff|log|show|status`, the suite's `playwright test --list`, `node .claude/checks/<module>.mts`, the project's
-read-only scripts the facts' `readOnlyScripts` list (`node <path> <words>`) and, for sources in Azure DevOps,
-`az devops invoke` (GET) or `az repos list|show`. Read files with Read, Grep and Glob. What only a run can tell is an
+read-only scripts the facts' `readOnlyScripts` list (`node <path> <words>`) and the reads of the code host and
+tracker the facts declare with the `cli` route (`vc-project-facts`). Read files with Read, Grep and Glob. What only a run can tell is an
 `assumed:` line that the first run confirms, or an `observed: pending <what to observe>` oracle: the explorer
 observes it, with the browser or a probe of `.qa/probes/`, never you, and a probe spec is a test run. When a project
 skill tells you to run a script or write a file the facts do not list, the hook refuses it: report the refused

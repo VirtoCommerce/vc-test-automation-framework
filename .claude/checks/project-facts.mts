@@ -43,6 +43,11 @@ export type ProjectFacts = {
   layout?: Layout;
   testOptions: Record<string, TestOption>;
   tracker?: { kind: string; keyPattern: string; acceptanceCriteriaField?: string; routes: Route[] };
+  /**
+   * The code host of the project's pull requests and the routes to read them, in order. The kinds the kit reads over
+   * `cli` are `github` (`gh`) and `azure-repos` (`az repos`); any other kind is read over its other routes.
+   */
+  codeHost?: { kind: string; routes: Route[] };
   docSources: { name: string; route: Route; where: string }[];
   commands: { typecheck: string; lint?: string; seed?: string; test: Record<string, string> };
   critical: string[];
@@ -239,6 +244,19 @@ function parseTracker(value: unknown): NonNullable<ProjectFacts["tracker"]> {
   return field === undefined
     ? { kind, keyPattern, routes }
     : { kind, keyPattern, acceptanceCriteriaField: asString(field, "tracker.acceptanceCriteriaField"), routes };
+}
+
+function parseCodeHost(value: unknown): NonNullable<ProjectFacts["codeHost"]> {
+  const host = asRecord(value, "codeHost");
+  const kind = asString(present(host, "kind", "codeHost.kind"), "codeHost.kind");
+  const routes =
+    host["routes"] === undefined
+      ? [...DEFAULT_CLIENT_ROUTES]
+      : asList(host["routes"], "codeHost.routes").map((item, index) => asRoute(item, `codeHost.routes[${index}]`));
+  if (routes.length === 0) {
+    fail("codeHost.routes", "is empty");
+  }
+  return { kind, routes };
 }
 
 function parseDocSources(value: unknown): ProjectFacts["docSources"] {
@@ -794,6 +812,7 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
     ...(layout === undefined ? {} : { layout: parseLayout(layout, suiteDir) }),
     testOptions: parseTestOptions(root["testOptions"]),
     ...(root["tracker"] === undefined ? {} : { tracker: parseTracker(root["tracker"]) }),
+    ...(root["codeHost"] === undefined ? {} : { codeHost: parseCodeHost(root["codeHost"]) }),
     docSources: parseDocSources(present(root, "docSources", "docSources")),
     commands: parseCommands(present(root, "commands", "commands")),
     critical: asStringList(present(root, "critical", "critical"), "critical"),

@@ -127,3 +127,27 @@ test.describe("the project's judge roles in the facts", () => {
     ]);
   });
 });
+
+test.describe("the code host in the facts", () => {
+  test("reads its kind and routes, with paste when the routes are left out", () => {
+    expect(parseProjectFacts(facts({ codeHost: { kind: "github", routes: ["cli", "mcp"] } })).codeHost).toEqual({
+      kind: "github",
+      routes: ["cli", "mcp"],
+    });
+    expect(parseProjectFacts(facts({ codeHost: { kind: "azure-repos" } })).codeHost).toEqual({
+      kind: "azure-repos",
+      routes: ["paste"],
+    });
+    expect(parseProjectFacts(facts({})).codeHost).toBeUndefined();
+  });
+
+  test("refuses a code host without a kind, with no routes or with a route the kit does not know", () => {
+    expect(() => parseProjectFacts(facts({ codeHost: { routes: ["cli"] } }))).toThrow("codeHost.kind");
+    expect(() => parseProjectFacts(facts({ codeHost: { kind: "github", routes: [] } }))).toThrow(
+      "codeHost.routes is empty",
+    );
+    expect(() => parseProjectFacts(facts({ codeHost: { kind: "github", routes: ["ssh"] } }))).toThrow(
+      "codeHost.routes[0] is not a route",
+    );
+  });
+});

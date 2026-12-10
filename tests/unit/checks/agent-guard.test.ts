@@ -184,6 +184,85 @@ function withFacts(top: string, extra: Record<string, unknown>): void {
   writeFileSync(factsFile, JSON.stringify({ ...JSON.parse(readFileSync(factsFile, "utf8")), ...extra }));
 }
 
+test.describe("the code host and tracker reads the facts declare", () => {
+  let top = "";
+
+  test.beforeEach(() => {
+    top = project(realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-hosts-"))), "throwaway", ["paste"]);
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  function planner(command: string): string | undefined {
+    return hookBlockReason(call("vc-qa-planner", "Bash", { command }), top);
+  }
+
+  test("lets the planner read pull requests with gh when the code host is GitHub over the cli route", () => {
+    withFacts(top, { codeHost: { kind: "github", routes: ["cli", "paste"] } });
+
+    expect(planner("gh pr view 264 --json number,title,state,baseRefName,headRefName,files,url")).toBeUndefined();
+    expect(planner("gh pr diff 264")).toBeUndefined();
+    expect(planner("gh pr list --state open")).toBeUndefined();
+    expect(planner("az repos pr show --id 264")).toContain("gh pr view|diff|list");
+    expect(planner("az devops invoke --area wit --resource workitems --route-parameters id=1")).toContain("blocked");
+  });
+
+  for (const command of [
+    "gh pr merge 264",
+    "gh pr comment 264 --body done",
+    "gh pr view 264 --web",
+    "gh pr view 264 -w",
+    "gh pr view 264; gh pr merge 264",
+    "gh pr diff $(cat .env)",
+    "gh api repos/o/r/pulls/264",
+  ]) {
+    test(`blocks a GitHub command that writes, opens a browser or chains another: ${command}`, () => {
+      withFacts(top, { codeHost: { kind: "github", routes: ["cli"] } });
+
+      expect(planner(command)).toContain("blocked");
+    });
+  }
+
+  test("lets the planner read Azure Repos and Azure Boards when the facts declare them over the cli route", () => {
+    withFacts(top, {
+      codeHost: { kind: "azure-repos", routes: ["cli"] },
+      tracker: { kind: "azure-boards", keyPattern: "^\\d+$", routes: ["cli"] },
+    });
+
+    expect(planner("az repos pr show --id 264")).toBeUndefined();
+    expect(planner("az repos show --repository suite")).toBeUndefined();
+    expect(planner("az boards work-item show --id 42")).toBeUndefined();
+    expect(
+      planner("az devops invoke --area wiki --resource pages --route-parameters wikiIdentifier=docs"),
+    ).toBeUndefined();
+    expect(
+      planner("az devops invoke --area wit --resource workitems --http-method PATCH --in-file body.json"),
+    ).toContain("blocked");
+    expect(planner("gh pr view 264")).toContain("blocked");
+  });
+
+  test("allows no code host command to a project whose facts declare no code host, naming why", () => {
+    const reason = planner("az repos list");
+
+    expect(reason).toContain("no code host or tracker command");
+    expect(planner("gh pr view 264")).toContain("blocked");
+  });
+
+  test("allows no command of a code host read over other routes only", () => {
+    withFacts(top, { codeHost: { kind: "github", routes: ["mcp", "paste"] } });
+
+    expect(planner("gh pr view 264")).toContain("blocked");
+    expect(
+      hookBlockReason(call("vc-qa-planner", "mcp__github__get_pull_request", { pullNumber: 264 }), top),
+    ).toBeUndefined();
+    expect(
+      hookBlockReason(call("vc-qa-planner", "mcp__github__merge_pull_request", { pullNumber: 264 }), top),
+    ).toContain("blocked");
+  });
+});
+
 test.describe("the project's read-only scripts the facts list", () => {
   const SCRIPT = ".claude/skills/migrate/scripts/inventory.mjs";
   let top = "";

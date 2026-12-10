@@ -104,6 +104,7 @@ files present.
 | `quality`         | Limits on the size of a test, the stable series and the time budget of each project                         |
 | `autonomy`        | Whether the healer may apply a fix (`apply`) or only propose it (`propose`), by area                        |
 | `healerPaths`     | The directories the healer may change: page objects and test data, never the specs                          |
+| `readOnlyScripts` | Optional: the project's own Node scripts that only read, which every guarded agent may run                  |
 
 The prompts name no solution: `node .claude/checks/scan-prompts.mts` checks that the shipped files hold none of the
 facts' accounts, role names or hosts, and no path that starts with the facts' `suiteDir`. The examples taken from the

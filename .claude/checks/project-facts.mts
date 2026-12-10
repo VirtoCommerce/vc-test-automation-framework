@@ -66,6 +66,8 @@ export type ProjectFacts = {
   };
   autonomy: Record<string, "apply" | "propose">;
   healerPaths: string[];
+  /** The project's own Node scripts that only read, which every guarded agent may run as `node <path> <arguments>`. */
+  readOnlyScripts?: string[];
 };
 
 export const DEFAULT_CLIENT_ROUTES: readonly Route[] = ["paste"];
@@ -97,6 +99,11 @@ const OPTION_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const TEST_USE = "test.use(";
 
 export const SHORT_NAME_SEGMENT = /~\d/;
+
+const PROJECT_FILE = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
+const SCRIPT_FILE = /\.(mjs|cjs|js|mts|cts|ts)$/;
+const ENV_SEGMENT = /^\.env(\.|$)/;
+const PROJECT_SKILLS = [".claude", "skills"];
 
 function fail(path: string, problem: string): never {
   throw new Error(`project.json: ${path} ${problem}`);
@@ -447,6 +454,35 @@ function isForbiddenHealerSegment(segment: string): boolean {
   );
 }
 
+/**
+ * A file of the project, relative to the repository root, with `extension`: plain segments, none of them `..`, git, qa,
+ * `node_modules`, a `.env` file or a short name. Under `.claude/` only a project skill's own file
+ * (`.claude/skills/<skill>/...`) qualifies, never the kit's checks, hooks or settings.
+ */
+function asProjectFile(value: unknown, path: string, extension: RegExp, what: string): string {
+  const text = asString(value, path);
+  const segments = text.split("/");
+  const inSkill = segments.length > 3 && PROJECT_SKILLS.every((name, index) => segments[index]?.toLowerCase() === name);
+  const checked = inSkill ? segments.slice(PROJECT_SKILLS.length) : segments;
+  if (
+    !PROJECT_FILE.test(text) ||
+    !extension.test(text) ||
+    checked.some((segment) => isForbiddenHealerSegment(segment) || ENV_SEGMENT.test(segment.toLowerCase()))
+  ) {
+    fail(
+      path,
+      `must be ${what}: a plain relative path inside the repository, not under git, qa, node_modules or the kit's .claude files (a project skill's file under .claude/skills/<skill>/ is fine), no .env file and no short name`,
+    );
+  }
+  return text;
+}
+
+function parseReadOnlyScripts(value: unknown): string[] {
+  return asList(value, "readOnlyScripts").map((item, index) =>
+    asProjectFile(item, `readOnlyScripts[${index}]`, SCRIPT_FILE, "a Node script (.mjs, .cjs, .js, .mts, .cts or .ts)"),
+  );
+}
+
 function parseHealerPaths(value: unknown): string[] {
   return asList(value, "healerPaths").map((item, index) => asPlainDirectory(item, `healerPaths[${index}]`));
 }
@@ -736,6 +772,9 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
     quality: parseQuality(present(root, "quality", "quality")),
     autonomy: parseAutonomy(present(root, "autonomy", "autonomy")),
     healerPaths: parseHealerPaths(present(root, "healerPaths", "healerPaths")),
+    ...(root["readOnlyScripts"] === undefined
+      ? {}
+      : { readOnlyScripts: parseReadOnlyScripts(root["readOnlyScripts"]) }),
   };
 }
 

@@ -138,6 +138,12 @@ the reader cannot follow), the reader says so in one line on stderr and does not
   repository root (`<suiteDir>/pages/`); the reader refuses a directory that does not exist, the
   repository root, a leading `/` or `\`, a drive or UNC path, `..`, an 8.3 short name (`~1`) and any segment that
   starts with `.git` or `.qa` or is `qa`, `node_modules` or `.claude`.
+- Read-only scripts (optional): `readOnlyScripts` lists the project's own Node scripts that only read, such as an
+  inventory a project skill runs. Every guarded agent may run each as `node <path> <words>`, with the path exactly as
+  listed and plain words after it (no quoting, chaining, substitution or `.env` file), so pass a path with spaces as a
+  relative one. List only a script that never writes, whatever its arguments: the hook cannot tell. Each is a
+  repository-relative `.mjs`, `.cjs`, `.js`, `.mts`, `.cts` or `.ts` file that exists; under `.claude/` only a project
+  skill's own file (`.claude/skills/<skill>/...`) qualifies.
 
 ## Step 4: Hand-off Paths
 

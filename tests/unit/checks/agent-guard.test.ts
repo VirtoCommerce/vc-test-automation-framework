@@ -179,6 +179,57 @@ test.describe("the agents' browser in a suite with configurations", () => {
   });
 });
 
+function withFacts(top: string, extra: Record<string, unknown>): void {
+  const factsFile = join(top, ".qa", "project.json");
+  writeFileSync(factsFile, JSON.stringify({ ...JSON.parse(readFileSync(factsFile, "utf8")), ...extra }));
+}
+
+test.describe("the project's read-only scripts the facts list", () => {
+  const SCRIPT = ".claude/skills/migrate/scripts/inventory.mjs";
+  let top = "";
+
+  test.beforeEach(() => {
+    top = project(realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-scripts-"))), "throwaway", ["paste"]);
+    withFacts(top, { readOnlyScripts: [SCRIPT] });
+    mkdirSync(join(top, ".claude", "skills", "migrate", "scripts"), { recursive: true });
+    writeFileSync(join(top, SCRIPT), "");
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  function bash(agent: string, command: string): string | undefined {
+    return hookBlockReason(call(agent, "Bash", { command }), top);
+  }
+
+  test("lets every guarded agent run a read-only script the facts list, with plain words", () => {
+    expect(bash("vc-qa-planner", `node ${SCRIPT} ../checkout --scenario PlacingAnOrder`)).toBeUndefined();
+    expect(bash("vc-qa-reviewer", `node ${SCRIPT} ../checkout --json`)).toBeUndefined();
+    expect(bash("vc-qa-healer", `node ${SCRIPT} ../checkout`)).toBeUndefined();
+    expect(bash("vc-qa-judge", `node ${SCRIPT} ../checkout`)).toBeUndefined();
+  });
+
+  for (const command of [
+    "node .claude/skills/migrate/scripts/other.mjs ../checkout",
+    `node ${SCRIPT} .env`,
+    `node ${SCRIPT} ../checkout; rm -rf docs`,
+    `node ${SCRIPT} "$(cat .env)"`,
+    `node --eval x ${SCRIPT}`,
+  ]) {
+    test(`blocks a script the facts do not list, and a listed one with a .env file or shell syntax: ${command}`, () => {
+      expect(bash("vc-qa-planner", command)).toContain("blocked");
+    });
+  }
+
+  test("names the facts' scripts and why a probe is not the planner's when it blocks", () => {
+    const reason = bash("vc-qa-planner", "npx --no playwright test .qa/probes/menu.spec.ts");
+
+    expect(reason).toContain(`node ${SCRIPT} <words>`);
+    expect(reason).toContain("observed: pending oracle for the explorer");
+  });
+});
+
 test.describe("the judge's prove-fails call", () => {
   let top = "";
 

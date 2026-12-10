@@ -1,0 +1,69 @@
+import type { SuiteWorld } from "../../../.claude/checks/facts-consistency.mts";
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { expect, test } from "@playwright/test";
+
+import { crossCheck } from "../../../.claude/checks/facts-consistency.mts";
+import { parseProjectFacts } from "../../../.claude/checks/project-facts.mts";
+
+const TEMPLATE = JSON.parse(
+  readFileSync(join(import.meta.dirname, "..", "..", "..", "templates", "suite", ".qa", "project.json"), "utf8"),
+);
+
+function facts(extra: Record<string, unknown>): unknown {
+  return { ...TEMPLATE, ...extra };
+}
+
+function problemsWith(
+  extra: Record<string, unknown>,
+  files: readonly string[],
+  dirs: readonly string[] = [],
+): string[] {
+  const world: SuiteWorld = {
+    packageDir: ".",
+    scripts: () => new Set(["typecheck", "check", "seed", "test", "test:unit"]),
+    projects: undefined,
+    projectsNote: "not read in this test",
+    hasConfig: true,
+    isDirectory: (path) =>
+      dirs.includes(path) ||
+      TEMPLATE.healerPaths.includes(path) ||
+      Object.values(TEMPLATE.layout.layers).includes(path),
+    isFile: (path) => files.includes(path),
+  };
+  return crossCheck(parseProjectFacts(facts(extra)), world).problems;
+}
+
+test.describe("the project's read-only scripts in the facts", () => {
+  test("reads them, and leaves the field out when the facts do not have it", () => {
+    const scripts = [".claude/skills/migrate/scripts/inventory.mjs", "scripts/list-scenarios.ts"];
+
+    expect(parseProjectFacts(facts({ readOnlyScripts: scripts })).readOnlyScripts).toEqual(scripts);
+    expect(parseProjectFacts(facts({})).readOnlyScripts).toBeUndefined();
+  });
+
+  for (const script of [
+    ".claude/checks/contract.mts",
+    ".claude/hooks/readonly-shell.mts",
+    "../other-repo/run.mjs",
+    "scripts/run.sh",
+    "scripts/.env.mjs",
+    "PROGRA~1/run.mjs",
+  ]) {
+    test(`refuses a script that is not a plain Node script of the project: ${script}`, () => {
+      expect(() => parseProjectFacts(facts({ readOnlyScripts: [script] }))).toThrow(
+        "readOnlyScripts[0] must be a Node script",
+      );
+    });
+  }
+
+  test("names a listed script that the repository does not have", () => {
+    expect(
+      problemsWith({ readOnlyScripts: ["scripts/inventory.mjs", "scripts/missing.mjs"] }, ["scripts/inventory.mjs"]),
+    ).toEqual([
+      'readOnlyScripts[1] "scripts/missing.mjs" is not a file of the repository: fix the path or remove the entry',
+    ]);
+  });
+});

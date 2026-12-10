@@ -22,7 +22,13 @@ import { standMode, standOrigins } from "./stand.mts";
  * cannot be read.
  */
 export type SuiteConfig =
-  | { launcher: readonly string[]; config: readonly string[]; configurations?: readonly string[] }
+  | {
+      launcher: readonly string[];
+      config: readonly string[];
+      configurations?: readonly string[];
+      /** The project's read-only scripts (`readOnlyScripts` of the facts), run as `node <path> <arguments>`. */
+      scripts?: readonly string[];
+    }
   | undefined;
 
 export const READ_ONLY_AGENTS = ["vc-qa-reviewer", "vc-qa-explorer", "vc-qa-coverage", "vc-qa-judge"] as const;
@@ -306,6 +312,19 @@ function isQualityCall(tokens: readonly string[]): boolean {
   return count && args.every(isRepoPath);
 }
 
+/**
+ * A run of one of the project's read-only scripts: `node <path>` exactly as `readOnlyScripts` of the facts lists it,
+ * then plain words, none of them naming a `.env` file. The facts' owner vouches that the script only reads.
+ */
+function isProjectScript(tokens: readonly string[], config: SuiteConfig): boolean {
+  const [command, script = "", ...args] = tokens;
+  return (
+    command === "node" &&
+    config?.scripts?.includes(script) === true &&
+    args.every((token) => !namesEnvFile(token) && !token.startsWith(OUTPUT_VARIABLE))
+  );
+}
+
 function qaModulePatternOf(agent: string | undefined): RegExp {
   const bare = bareName(agent);
   if (bare === JUDGE_AGENT) {
@@ -369,7 +388,8 @@ function withoutOutputAssignment(tokens: readonly string[], agent: string | unde
  * `git diff|log|show|status …`, `node .claude/checks/<module>.mts …` (`test-shape` and `test-duration` only with
  * repository paths and a project name, as 1+ and 2-3 arguments); `vc-qa-judge` also has `judge-verdict` and
  * `prove-fails`, and `vc-qa-explorer` has `introspect` (`graphql` or `rest`) and `probe` (one `.qa/probes/<slug>.graphql|get`
- * file). The launcher is the suite's (`toolLauncher`): `npx --no`, optionally then `--` (npm 12 needs it before a
+ * file), and every guarded agent has the project's own read-only scripts, `node <path> <words>` for each path of
+ * `readOnlyScripts` in the facts. The launcher is the suite's (`toolLauncher`): `npx --no`, optionally then `--` (npm 12 needs it before a
  * tool whose next word is a flag), or `npm exec --prefix <suiteDir> --no --` for a suite that is its own npm project,
  * so npm never fetches a package. Only `vc-qa-reviewer` may lead the listing with
  * `PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/<contract-name>/review-list.<project>.json`, `<contract-name>` not starting
@@ -406,7 +426,7 @@ export function isReadOnlyCommand(command: string, agent: string | undefined, co
   if (tokens[0] === NPX || tokens[0] === NPM) {
     return isPlaywrightList(tokens, config);
   }
-  return isQaModule(tokens, agent);
+  return isQaModule(tokens, agent) || isProjectScript(tokens, config);
 }
 
 function isRepoPath(token: string): boolean {
@@ -637,7 +657,7 @@ function plannerBlockReason(agent: string, tool: unknown, toolInput: unknown, pr
     return undefined;
   }
   const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
-  return `${agent} plans and never runs tests, a seed or a request that changes the stand; it may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, node ${CHECKS_DIR}/<module>.mts and az devops invoke (GET) or az repos list|show, one command per call, never on a .env file; blocked: ${shown}`;
+  return `${agent} plans and never runs tests, a seed, a probe or a request that changes the stand (what only a run can tell is an assumed: line or an observed: pending oracle for the explorer); it may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, node ${CHECKS_DIR}/<module>.mts, ${scriptsShown(config)}and az devops invoke (GET) or az repos list|show, one command per call, never on a .env file; blocked: ${shown}`;
 }
 
 function writeBlockReason(agent: string, toolInput: unknown, projectDir: string): string | undefined {
@@ -688,15 +708,23 @@ function healerPathsOf(projectDir: string): readonly string[] | undefined {
 
 function suiteConfigOf(projectDir: string): SuiteConfig {
   try {
-    const { suiteDir } = readProjectFactsIn(projectDir);
+    const { suiteDir, readOnlyScripts } = readProjectFactsIn(projectDir);
     return {
       launcher: toolLauncher(suitePackageDir(projectDir, suiteDir)),
       config: playwrightConfigArgs(suiteDir),
       configurations: suiteConfigurations(projectDir, suiteDir),
+      scripts: readOnlyScripts ?? [],
     };
   } catch {
     return undefined;
   }
+}
+
+function scriptsShown(config: SuiteConfig): string {
+  const scripts = config?.scripts ?? [];
+  return scripts.length === 0
+    ? "the project's read-only scripts (none: readOnlyScripts of the facts lists none), "
+    : `node ${scripts.join("|")} <words>, `;
 }
 
 function launcherShown(config: SuiteConfig): string {
@@ -1285,5 +1313,5 @@ export function hookBlockReason(input: unknown, projectDir: string = process.cwd
     return undefined;
   }
   const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
-  return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null and node ${CHECKS_DIR}/<module>.mts, each led by CONFIGURATION=<name> only for a configuration of the suite, never on a .env file; blocked: ${shown}`;
+  return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, ${scriptsShown(config)}and node ${CHECKS_DIR}/<module>.mts, each led by CONFIGURATION=<name> only for a configuration of the suite, never on a .env file; blocked: ${shown}`;
 }

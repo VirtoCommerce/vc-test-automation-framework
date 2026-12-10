@@ -29,4 +29,5 @@ export {
   positiveInt,
   secretString,
 } from "./string-schemas.ts";
+export { maskTraceArchive } from "./trace-masking.ts";
 export { uniqueId } from "./unique-id.ts";

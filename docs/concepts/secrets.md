@@ -48,3 +48,24 @@ request. Test code passes `Secret` values and never calls `reveal()` itself.
 
 For code that builds a request in another way, `revealedFields` and `revealedJson` reveal the secrets in fields or a
 JSON body. Call them only where the result is sent, and keep the result out of messages, logs and assertions.
+
+## Traces
+
+A Playwright trace keeps what a test sent and typed: the value of each `locator.fill`, the bodies and headers of the
+requests of the browser and of the API request contexts, the storage state of a new context, and, in every DOM
+snapshot, the value of every input field, password fields included. Playwright has no option to leave them out.
+
+`maskTraceArchive` masks a trace archive in place, and the default reporters call it for each trace (see
+[Reporting](config.md#reporting)). The secrets of a test usually live in its worker, where the reporter cannot see
+them, so besides the registered secrets it masks the credentials the trace itself shows:
+
+- the value of a password field in a DOM snapshot, wherever else it appears, such as in the `Fill` step;
+- a JSON or form field such as `password`, `client_secret`, `access_token` or `refresh_token`, also inside a JSON
+  string such as the token entry of a storage state;
+- an `Authorization`, `Cookie` or `Set-Cookie` header, and a cookie of a storage state with a value of at least 16
+  characters.
+
+What it finds is registered as a secret, so the other files of the run are masked too. Two cases stay unmasked: a
+secret typed into a field that is not a password field, and a secret created in a worker and sent in no field above.
+Type passwords into the password field of the page, and register any other secret in the config, where the main
+process parses it, or keep `trace: "off"` for the tests that send it.

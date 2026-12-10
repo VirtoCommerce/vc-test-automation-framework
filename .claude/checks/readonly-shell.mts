@@ -1082,7 +1082,7 @@ const SHARED = "the stand is shared (STAND_MODE=shared)";
 const UNKNOWN_MODE =
   "the stand may be shared: the run's variables cannot be read, so STAND_MODE is unknown (node .claude/checks/stand.mts says why)";
 const CONFIGURATION_ON_COMMAND =
-  /(?:^|[\s;&|(])(?:\$env:)?CONFIGURATION\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s;&|)"']+))/gi;
+  /(?:^|[\s;&|(])(?:[$][Ee][Nn][Vv]:[Cc][Oo][Nn][Ff][Ii][Gg][Uu][Rr][Aa][Tt][Ii][Oo][Nn]\s*=(?!=)\s*|CONFIGURATION=(?!=))(?:"([^"]*)"|'([^']*)'|([^\s;&|)"']+))/g;
 const LIST_FLAG = "--list";
 const VALUELESS_FLAGS = new Set([
   "--debug",
@@ -1110,7 +1110,9 @@ function standModeReason(projectDir: string, shell: Readonly<Record<string, stri
 
 /**
  * Why the stand of a command counts as shared: `STAND_MODE=shared` in the run's variables of each configuration that
- * the command names with `CONFIGURATION=` or `$env:CONFIGURATION=`, else of the configuration the shell names; or
+ * the command names with `CONFIGURATION=` (upper case, no space, as a POSIX shell assigns it) or `$env:CONFIGURATION =`
+ * (any case, as PowerShell reads it), never `==` or a variable of code such as `configuration === "eu"` in a heredoc,
+ * else of the configuration the shell names; or
  * variables that cannot be read, such as a suite with configurations that names none, so the guard fails closed.
  */
 function sharedStandReason(projectDir: string, command: string): string | undefined {

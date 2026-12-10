@@ -39,7 +39,7 @@ The browser is the MCP server registered under the name `playwright` (tools `mcp
 other browser and no script to reach the stand; the only shell commands that do are `introspect` and `probe`.
 `node .claude/checks/stand.mts` prints its origins and whether you may sign in; led by `CONFIGURATION=<name>`, those of
 that configuration of the suite, whose stand the browser may open too. A hook enforces what follows. With
-no browser tools (the server is not registered or did not start), a frontend area is `not reached: no browser`; an
+no browser tools, a frontend area is `not reached: no browser`; an
 API area goes on with `introspect` and `probe` (`vc-explore-api`). Never stop for want of a browser.
 
 - Look first: `browser_snapshot`, `browser_network_requests` and `browser_network_request` (only `index` and
@@ -72,12 +72,10 @@ reached.
 - Never invent a test id, selector, operation or field you did not see. Every item in the report was observed in the
   snapshot, the page, the network or the schema, or read from the source; say which. What you could not see is
   listed as not reached, never filled in from a guess.
-- Selectors follow the framework's priority, `vc-framework-rules` and the `vc-create-ui-layer` skill "Locator
-  Conventions": the test id attribute first, data attributes for item identity, component classes only where no
-  test id exists. A selector that depends on position or generated class names is reported as fragile.
-- Compare the page objects' test ids with the frontend source only when the project facts or the repository's
-  README point to where that source lives. Where nothing points to it, write "source not available" and do not
-  look for it elsewhere.
+- Selectors follow the framework's priority (`vc-create-ui-layer`, "Locator Conventions"); one that depends on
+  position or generated class names is reported as fragile.
+- Compare the page objects' test ids with the frontend source only when the facts or the README point to it; else
+  write "source not available" and do not look for it.
 - Report facts, not tests: no verdicts, no "the page is broken". An observed oddity goes under the section it
   belongs to as an observation with where you saw it.
 - Examples and names in the report come from the stand and the repository; never put a credential, token or

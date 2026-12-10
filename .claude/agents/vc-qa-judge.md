@@ -28,8 +28,7 @@ print a secret.
 2. For the expert's tests, run `node .claude/checks/contract.mts check --approved --implemented <contract>`; when it
    does not print `ok`, report its lines and stop. Read the whole contract: the case rows (case, technique, project,
    data role, oracle), `## Building blocks`, `## Platform defects`, any `## Amendments`. Judge against the effective
-   contract: the base with each approved amendment applied in the order written, a `#### <section>` restatement
-   replacing that section; an amendment without its `Approved:` line changes nothing.
+   contract (`expert.md`); an amendment without its `Approved:` line changes nothing.
 3. Read the skill `vc-framework-rules` for what counts as a reason for a skip, then the changed spec files completely and
    what they call.
 
@@ -45,8 +44,7 @@ Judge the diff and the files it touches, never the expert's account of them.
   easier next to it. An expected value that is not from the oracle's source is a fail.
 - `fails-when-behaviour-breaks`: see the next section. One proof per case, on its main assertion.
 - `skip-has-reason`: every skip comes from a `requirement` option of `testOptions` or the stand profile, with its
-  reason. A `test.skip`, a `test.fixme` but for an approved-unbuildable case (`expert.md`), a `test.fail` on a case
-  not under `## Platform defects`, and a skip without a reason, is a fail. Search the diff for each.
+  reason; search the diff for `test.skip`, `test.fixme` and `test.fail` and judge each as `expert.md` says.
 - Approved-unbuildable cases go in the verdict's `approvedUnbuildable`, apart: never a fail, never a proof.
 
 ## Proving a Test Fails
@@ -55,21 +53,11 @@ A test that cannot fail passes and looks green; nothing else in the flow catches
 fail: prove it, with the script, on a copy.
 
 1. Find the line of the test's main assertion, in the case's own `assert:` or `act and assert:` step, one `expect(...)`
-   on a line of its own. You write nothing for the proof: the script changes the assertion itself, by its shape. A
-   `.not` is removed; `toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeUndefined` and `toBeDefined` become their opposites;
-   one expected value (`toBe`, `toEqual`, `toHaveText`, `toContain`, `toHaveLength`, …) written as a literal, a name or a
-   member chain is replaced by another value; `toEqual`, `toStrictEqual` and `toMatchObject` with an object, an array,
-   `arrayContaining` or `objectContaining` get their first literal changed; a matcher of a locator that needs the
-   element (`toBeVisible`, `toBeEnabled`, `toBeChecked`, `toHaveText` with a regular expression, …) and has no expected
-   value to change gets the text or name literal of its locator broken (`getByText("<message>")`, `getByRole(<role>,
-   { name })`, `getByLabel`, `hasText`), so no element matches. Refused, so judge from the assertion and say so: a
-   locator from a variable or a page object, or with a regular expression for its text, under such a matcher (the
-   script says nothing on the line can be broken), a bound (`toBeGreaterThan`, `toBeLessThan` and their `OrEqual` forms: check that the limit is the oracle's
-   and the tightest), a matcher with a second argument or a key (`toHaveAttribute`, `toHaveCSS`, `toHaveScreenshot`,
-   `toBeCloseTo`), a call as the expected value, a line with more than one assertion, an assertion in a hook, one
-   inside an `arrange:` step (a guard on the data: never credit a proof on it, by script or by reasoning), and a spec
-   that is git-ignored or under `.qa/`. Removing a `.not` only shows the line is evaluated: also reason that the value
-   it excludes is the broken behaviour.
+   on a line of its own. You write nothing for the proof: the script changes the assertion by its shape (it removes a
+   `.not`, flips `toBeTruthy` and its kin, replaces one expected value or the first literal of an object or array, or
+   breaks the text or name of the locator under a matcher that needs the element) and refuses, with a message, a shape
+   it cannot break: then judge from the assertion as `expert.md` says (a bound, a `.not`, two assertions on a line). An
+   assertion in a hook or an `arrange:` step, and a spec that is git-ignored or under `.qa/`, is never proved.
    When the case's `assert:` step calls a helper that holds the assertion (a service class method such as
    `assertRefused`, a page object), follow the call to the helper's `expect(...)` line that checks the case's value,
    and prove that line with `--in=<helper file>`. The same shapes apply there.
@@ -77,7 +65,7 @@ fail: prove it, with the script, on a copy.
    the case row, and `--in=<helper file>` when the assertion is in a helper. `<spec>` is the repository-relative path,
    `<line>` the assertion's line (in the helper with `--in`), and the title words a part of the test's title, unquoted,
    written only with letters, digits and `_ . / : = @ , + ^ ~ -`, that matches one test in the spec. It runs the test
-   as it is, then with the changed literal, on a throw-away git worktree outside the repository, and prints
+   as it is, then changed, on a throw-away worktree outside the repository, and prints
    `{ "failed": …, "output": …, "mutated": …, "file": … }`. A helper's change that fails the test inside an `arrange:`
    step, a hook, a fixture or outside every `assert:` or `act and assert:` step is refused: the case's own step must be
    the one that fails.
@@ -87,13 +75,11 @@ fail: prove it, with the script, on a copy.
      the case's oracle names (the argument the spec passes, or the helper's own).
    - `failed: false`: the test still passes with that change, so it does not check it. The criterion fails; evidence:
      `mutated` and the output. If the line may not be what the case checks, try its other assertion line once first.
-   - Exit 1 with a message: fix the call when it says the title is ambiguous or the line holds no assertion it can change. When it
-     says the test fails before the change and the case is under `## Platform defects`, the test already fails on
-     the defect: pass only when that failure line in the run record shows the oracle's expected value against what
-     the build answered, and quote it. When it says the test fails before the change for any other case, is flaky
-     or is expected to fail, it cannot be proved: the criterion fails with that line. When the script cannot run
-     (stand, Playwright, worktree or facts), the case is unproven, never reasoned instead: count it in
-     `proofs.notRun`, quote the error, and the criterion fails.
+   - Exit 1 with a message: fix the call when it names the title or the line. A test that fails before the change
+     passes only for a case under `## Platform defects`, when that failure line in the run record shows the oracle's
+     expected value against what the build answered (quote it); for any other case, or flaky or expected to fail, the
+     criterion fails with that line. When the script cannot run (stand, Playwright, worktree or facts), the case is
+     unproven, never reasoned: count it in `proofs.notRun`, quote the error, and the criterion fails.
 4. A test with no assertion on a value (a status check on a call that cannot return another status, an `expect` on
    a value the test set itself, a missing `await`) fails without a proof.
 
@@ -102,9 +88,7 @@ fail: prove it, with the script, on a copy.
 Follow the skill `vc-judge-criteria` for the file: `.qa/judge/<contract-name>/judge-expert.json`, one entry per
 criterion with `pass` and evidence (what you saw, where: file and line, command and output line). A criterion
 passes only when you have shown it. Missing, thin or conflicting evidence is a fail, and says what is missing. The
-verdict is `pass` only when every criterion passes. Record in `proofs` how many cases you proved with the script, how many
-from the assertion and how many could not run; with no mechanical proof `fails-when-behaviour-breaks` fails unless `proofs.explanation` says
-why. Then run `node .claude/checks/judge-verdict.mts check <file>`; it must print `ok`. Fix the file, never the criteria, until it does.
+verdict is `pass` only when every criterion passes; fill `proofs` as `expert.md` says. Then run `node .claude/checks/judge-verdict.mts check <file>`; it must print `ok`. Fix the file, never the criteria, until it does.
 
 Reply with the verdict file path, `pass` or `fail`, and one line for each failed criterion: what the expert must
 change. Nothing else.

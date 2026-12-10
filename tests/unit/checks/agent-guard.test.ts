@@ -230,6 +230,42 @@ test.describe("the project's read-only scripts the facts list", () => {
   });
 });
 
+test.describe("the planner's paths the facts list", () => {
+  let top = "";
+
+  test.beforeEach(() => {
+    top = project(realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-planner-"))), "throwaway", ["paste"]);
+    withFacts(top, { plannerPaths: ["docs/migration/ledger.json", "docs/decisions/"] });
+    mkdirSync(join(top, "docs", "migration"), { recursive: true });
+    mkdirSync(join(top, "docs", "decisions"), { recursive: true });
+    writeFileSync(join(top, "docs", "migration", "ledger.json"), "[]");
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  function write(file: string): string | undefined {
+    return hookBlockReason(call("vc-qa-planner", "Write", { file_path: join(top, file), content: "{}" }), top);
+  }
+
+  test("lets the planner write a file or inside a directory the facts list, besides its contract", () => {
+    expect(write(".qa/contracts/ABC-1.md")).toBeUndefined();
+    expect(write("docs/migration/ledger.json")).toBeUndefined();
+    expect(write("docs/decisions/ABC-1.md")).toBeUndefined();
+  });
+
+  test("blocks the planner's other writes and names the paths it may write", () => {
+    const reason = write("docs/migration/waves.json");
+
+    expect(reason).toContain("docs/migration/ledger.json");
+    expect(reason).toContain("docs/decisions/");
+    expect(reason).toContain("blocked");
+    expect(write("docs/decisions/.env")).toContain("blocked");
+    expect(write("tests/a.spec.ts")).toContain("blocked");
+  });
+});
+
 test.describe("the judge's prove-fails call", () => {
   let top = "";
 

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { passwordNames, runVariables } from "./browser-secrets.mts";
 import { EXTRACTORS } from "./explore-extractors.mts";
@@ -591,7 +591,32 @@ function isProbeFile(segments: readonly string[]): boolean {
   return segments.length === 1 && PROBE_NAME.test(segments[0] ?? "");
 }
 
-function writeRulesOf(agent: string): WriteRule[] {
+function plannerPathsOf(projectDir: string): readonly string[] {
+  try {
+    return readProjectFactsIn(projectDir).plannerPaths ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The rule of one `plannerPaths` entry: inside it, for a directory, every file whose path is clean (no git, `.claude`,
+ * `.env` or short name); for a file, that file alone.
+ */
+function plannerPathRule(projectDir: string, entry: string): WriteRule {
+  const path = entry.replace(/\/+$/, "");
+  if (exists(join(projectDir, path)) && lstatSync(join(projectDir, path)).isDirectory()) {
+    return { dir: path, allows: (segments) => cleanHealerSegments(segments) !== undefined, shown: `${path}/` };
+  }
+  const name = basename(path);
+  return {
+    dir: dirname(path),
+    allows: (segments) => segments.length === 1 && segments[0] === name,
+    shown: path,
+  };
+}
+
+function writeRulesOf(agent: string, projectDir: string): WriteRule[] {
   const bare = bareName(agent);
   if (bare === JUDGE_AGENT) {
     return [
@@ -624,6 +649,7 @@ function writeRulesOf(agent: string): WriteRule[] {
         allows: (segments) => segments.length === 1 && CONTRACT_NAME.test(segments[0] ?? ""),
         shown: `${CONTRACT_DIR}/<ticket-key-or-slug>.md`,
       },
+      ...plannerPathsOf(projectDir).map((entry) => plannerPathRule(projectDir, entry)),
     ];
   }
   return [];
@@ -661,7 +687,7 @@ function plannerBlockReason(agent: string, tool: unknown, toolInput: unknown, pr
 }
 
 function writeBlockReason(agent: string, toolInput: unknown, projectDir: string): string | undefined {
-  const rules = writeRulesOf(agent);
+  const rules = writeRulesOf(agent, projectDir);
   if (rules.length === 0) {
     return `${agent} is read-only and may not write files; blocked`;
   }

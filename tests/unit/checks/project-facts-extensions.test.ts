@@ -67,3 +67,34 @@ test.describe("the project's read-only scripts in the facts", () => {
     ]);
   });
 });
+
+test.describe("the planner's paths in the facts", () => {
+  test("reads files and directories, and leaves the field out when the facts do not have it", () => {
+    const paths = ["docs/migration/ledger.json", "docs/decisions/"];
+
+    expect(parseProjectFacts(facts({ plannerPaths: paths })).plannerPaths).toEqual(paths);
+    expect(parseProjectFacts(facts({})).plannerPaths).toBeUndefined();
+  });
+
+  for (const [path, message] of [
+    ["tests/cart/cart.spec.ts", "plannerPaths[0] must not be a spec"],
+    ["docs/.env.local", "plannerPaths[0] must not be a spec, a test file or a .env file"],
+    [".qa/runs/", "plannerPaths[0] must be a plain directory"],
+  ] as const) {
+    test(`refuses a spec, a .env file and the kit's own directories: ${path}`, () => {
+      expect(() => parseProjectFacts(facts({ plannerPaths: [path] }))).toThrow(message);
+    });
+  }
+
+  test("names a listed path that the repository does not have", () => {
+    expect(
+      problemsWith(
+        { plannerPaths: ["docs/ledger.json", "docs/decisions/", "docs/missing.json"] },
+        ["docs/ledger.json"],
+        ["docs/decisions/"],
+      ),
+    ).toEqual([
+      'plannerPaths[2] "docs/missing.json" is not a file or directory of the repository: create it or remove the entry',
+    ]);
+  });
+});

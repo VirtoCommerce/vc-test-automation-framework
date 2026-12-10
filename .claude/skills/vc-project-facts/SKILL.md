@@ -144,6 +144,10 @@ the reader cannot follow), the reader says so in one line on stderr and does not
   relative one. List only a script that never writes, whatever its arguments: the hook cannot tell. Each is a
   repository-relative `.mjs`, `.cjs`, `.js`, `.mts`, `.cts` or `.ts` file that exists; under `.claude/` only a project
   skill's own file (`.claude/skills/<skill>/...`) qualifies.
+- Planner paths (optional): `plannerPaths` lists the files and directories the planner may write besides its
+  contract, such as a ledger that a project skill has it keep. Same rules as `healerPaths`, and each may also be an
+  existing file; never a spec, a test file or a `.env` file. A project skill that hands the planner another file must
+  have it listed here, or the hook refuses the write.
 
 ## Step 4: Hand-off Paths
 

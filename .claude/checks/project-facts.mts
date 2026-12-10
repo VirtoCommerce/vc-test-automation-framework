@@ -68,6 +68,8 @@ export type ProjectFacts = {
   healerPaths: string[];
   /** The project's own Node scripts that only read, which every guarded agent may run as `node <path> <arguments>`. */
   readOnlyScripts?: string[];
+  /** The files and directories the planner may write besides its contract, such as a ledger a project skill keeps. */
+  plannerPaths?: string[];
 };
 
 export const DEFAULT_CLIENT_ROUTES: readonly Route[] = ["paste"];
@@ -102,6 +104,7 @@ export const SHORT_NAME_SEGMENT = /~\d/;
 
 const PROJECT_FILE = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
 const SCRIPT_FILE = /\.(mjs|cjs|js|mts|cts|ts)$/;
+const TEST_FILE = /\.(spec|test)\.[cm]?[jt]sx?$/;
 const ENV_SEGMENT = /^\.env(\.|$)/;
 const PROJECT_SKILLS = [".claude", "skills"];
 
@@ -483,6 +486,16 @@ function parseReadOnlyScripts(value: unknown): string[] {
   );
 }
 
+function parsePlannerPaths(value: unknown): string[] {
+  return asList(value, "plannerPaths").map((item, index) => {
+    const path = asPlainDirectory(item, `plannerPaths[${index}]`);
+    if (TEST_FILE.test(path) || path.split("/").some((segment) => ENV_SEGMENT.test(segment.toLowerCase()))) {
+      fail(`plannerPaths[${index}]`, "must not be a spec, a test file or a .env file: the planner writes no test code");
+    }
+    return path;
+  });
+}
+
 function parseHealerPaths(value: unknown): string[] {
   return asList(value, "healerPaths").map((item, index) => asPlainDirectory(item, `healerPaths[${index}]`));
 }
@@ -775,6 +788,7 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
     ...(root["readOnlyScripts"] === undefined
       ? {}
       : { readOnlyScripts: parseReadOnlyScripts(root["readOnlyScripts"]) }),
+    ...(root["plannerPaths"] === undefined ? {} : { plannerPaths: parsePlannerPaths(root["plannerPaths"]) }),
   };
 }
 

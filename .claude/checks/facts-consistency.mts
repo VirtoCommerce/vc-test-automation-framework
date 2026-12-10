@@ -181,7 +181,7 @@ function projectProblems(facts: ProjectFacts, commands: readonly Command[], proj
  * against (of its `--prefix` directory, else of the suite when it is its own npm project, else of the root); every key of
  * `commands.test` (except `unit` and `all`), every key of `quality.durationBudgetMs` and every `--project` a command
  * passes is a project of the suite's Playwright config; every `healerPaths` entry and every `layout.layers` directory
- * is an existing directory; every `readOnlyScripts` entry is an existing file and every
+ * is an existing directory; every `readOnlyScripts` entry and `judgeRoles` criteria file is an existing file and every
  * `plannerPaths` entry an existing file or directory. What could not be read is a note, not a problem.
  */
 export function crossCheck(facts: ProjectFacts, world: SuiteWorld): Consistency {
@@ -216,6 +216,11 @@ export function crossCheck(facts: ProjectFacts, world: SuiteWorld): Consistency 
       );
     }
   });
+  for (const [role, path] of Object.entries(facts.judgeRoles ?? {})) {
+    if (!world.isFile(path)) {
+      problems.push(`judgeRoles["${role}"] "${path}" is not a file of the repository: fix the path or remove the role`);
+    }
+  }
   for (const [key, path] of Object.entries(facts.layout?.layers ?? {})) {
     if (!world.isDirectory(path)) {
       problems.push(

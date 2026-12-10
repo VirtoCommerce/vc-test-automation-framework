@@ -148,6 +148,11 @@ the reader cannot follow), the reader says so in one line on stderr and does not
   contract, such as a ledger that a project skill has it keep. Same rules as `healerPaths`, and each may also be an
   existing file; never a spec, a test file or a `.env` file. A project skill that hands the planner another file must
   have it listed here, or the hook refuses the write.
+- Judge roles (optional): `judgeRoles["<role>"]` is the criteria file of a judge role the project adds, such as a
+  wave judge of a migration, which `judge-verdict.mts check` then accepts. The role is lower-case letters, digits and
+  `-`, and not one of the kit's (`planner`, `expert`, `explorer`, `healer`, `coverage`); the file is a Markdown file of
+  the repository with the same rules as `readOnlyScripts`, whose criteria are its `- \`name\`` lines (under its
+  `## Criteria` heading when it has one).
 
 ## Step 4: Hand-off Paths
 

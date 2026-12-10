@@ -70,6 +70,8 @@ export type ProjectFacts = {
   readOnlyScripts?: string[];
   /** The files and directories the planner may write besides its contract, such as a ledger a project skill keeps. */
   plannerPaths?: string[];
+  /** The judge roles the project adds to the kit's, each with the file that lists its criteria. */
+  judgeRoles?: Record<string, string>;
 };
 
 export const DEFAULT_CLIENT_ROUTES: readonly Route[] = ["paste"];
@@ -102,10 +104,15 @@ const TEST_USE = "test.use(";
 
 export const SHORT_NAME_SEGMENT = /~\d/;
 
+/** The judge roles of the kit, each with a criteria file of `vc-judge-criteria`. */
+export const KIT_JUDGE_ROLES = ["planner", "expert", "explorer", "healer", "coverage"] as const;
+
 const PROJECT_FILE = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
 const SCRIPT_FILE = /\.(mjs|cjs|js|mts|cts|ts)$/;
+const CRITERIA_FILE = /\.md$/;
 const TEST_FILE = /\.(spec|test)\.[cm]?[jt]sx?$/;
 const ENV_SEGMENT = /^\.env(\.|$)/;
+const JUDGE_ROLE = /^[a-z][a-z0-9-]*$/;
 const PROJECT_SKILLS = [".claude", "skills"];
 
 function fail(path: string, problem: string): never {
@@ -496,6 +503,21 @@ function parsePlannerPaths(value: unknown): string[] {
   });
 }
 
+function parseJudgeRoles(value: unknown): Record<string, string> {
+  const roles = asRecord(value, "judgeRoles");
+  return Object.fromEntries(
+    Object.entries(roles).map(([role, file]) => {
+      if (!JUDGE_ROLE.test(role) || KIT_JUDGE_ROLES.some((kit) => kit === role)) {
+        fail(
+          `judgeRoles["${role}"]`,
+          `must be named in lower case letters, digits and -, and not be a role of the kit (${KIT_JUDGE_ROLES.join(", ")})`,
+        );
+      }
+      return [role, asProjectFile(file, `judgeRoles["${role}"]`, CRITERIA_FILE, "a Markdown file of criteria")];
+    }),
+  );
+}
+
 function parseHealerPaths(value: unknown): string[] {
   return asList(value, "healerPaths").map((item, index) => asPlainDirectory(item, `healerPaths[${index}]`));
 }
@@ -789,6 +811,7 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
       ? {}
       : { readOnlyScripts: parseReadOnlyScripts(root["readOnlyScripts"]) }),
     ...(root["plannerPaths"] === undefined ? {} : { plannerPaths: parsePlannerPaths(root["plannerPaths"]) }),
+    ...(root["judgeRoles"] === undefined ? {} : { judgeRoles: parseJudgeRoles(root["judgeRoles"]) }),
   };
 }
 

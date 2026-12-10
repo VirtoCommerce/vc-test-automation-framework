@@ -98,3 +98,32 @@ test.describe("the planner's paths in the facts", () => {
     ]);
   });
 });
+
+test.describe("the project's judge roles in the facts", () => {
+  test("reads each role with its criteria file, and leaves the field out when the facts do not have it", () => {
+    const roles = { "migration-wave": ".claude/skills/migration-judge/SKILL.md" };
+
+    expect(parseProjectFacts(facts({ judgeRoles: roles })).judgeRoles).toEqual(roles);
+    expect(parseProjectFacts(facts({})).judgeRoles).toBeUndefined();
+  });
+
+  for (const [roles, message] of [
+    [{ expert: "docs/expert.md" }, 'judgeRoles["expert"] must be named'],
+    [{ "Wave Judge": "docs/wave.md" }, 'judgeRoles["Wave Judge"] must be named'],
+    [{ wave: "docs/wave.txt" }, 'judgeRoles["wave"] must be a Markdown file'],
+  ] as const) {
+    test(`refuses a role of the kit, a role name that is not plain and a criteria file that is not Markdown: ${JSON.stringify(roles)}`, () => {
+      expect(() => parseProjectFacts(facts({ judgeRoles: roles }))).toThrow(message);
+    });
+  }
+
+  test("names a criteria file that the repository does not have", () => {
+    expect(
+      problemsWith({ judgeRoles: { wave: "docs/wave-criteria.md", other: "docs/missing.md" } }, [
+        "docs/wave-criteria.md",
+      ]),
+    ).toEqual([
+      'judgeRoles["other"] "docs/missing.md" is not a file of the repository: fix the path or remove the role',
+    ]);
+  });
+});

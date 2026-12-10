@@ -37,6 +37,8 @@ export type SuiteWorld = {
   hasConfig: boolean;
   /** Whether a repository-relative path is a directory. */
   isDirectory: (path: string) => boolean;
+  /** Whether a repository-relative path is a file. */
+  isFile: (path: string) => boolean;
 };
 
 export type Consistency = { problems: string[]; notes: string[] };
@@ -179,7 +181,8 @@ function projectProblems(facts: ProjectFacts, commands: readonly Command[], proj
  * against (of its `--prefix` directory, else of the suite when it is its own npm project, else of the root); every key of
  * `commands.test` (except `unit` and `all`), every key of `quality.durationBudgetMs` and every `--project` a command
  * passes is a project of the suite's Playwright config; every `healerPaths` entry and every `layout.layers` directory
- * is an existing directory. What could not be read is a note, not a problem.
+ * is an existing directory; every `readOnlyScripts` entry and `judgeRoles` criteria file is an existing file and every
+ * `plannerPaths` entry an existing file or directory. What could not be read is a note, not a problem.
  */
 export function crossCheck(facts: ProjectFacts, world: SuiteWorld): Consistency {
   const commands = commandsOf(facts);
@@ -199,6 +202,25 @@ export function crossCheck(facts: ProjectFacts, world: SuiteWorld): Consistency 
       );
     }
   });
+  (facts.readOnlyScripts ?? []).forEach((path, index) => {
+    if (!world.isFile(path)) {
+      problems.push(
+        `readOnlyScripts[${index}] "${path}" is not a file of the repository: fix the path or remove the entry`,
+      );
+    }
+  });
+  (facts.plannerPaths ?? []).forEach((path, index) => {
+    if (!world.isFile(path) && !world.isDirectory(path)) {
+      problems.push(
+        `plannerPaths[${index}] "${path}" is not a file or directory of the repository: create it or remove the entry`,
+      );
+    }
+  });
+  for (const [role, path] of Object.entries(facts.judgeRoles ?? {})) {
+    if (!world.isFile(path)) {
+      problems.push(`judgeRoles["${role}"] "${path}" is not a file of the repository: fix the path or remove the role`);
+    }
+  }
   for (const [key, path] of Object.entries(facts.layout?.layers ?? {})) {
     if (!world.isDirectory(path)) {
       problems.push(
@@ -313,6 +335,11 @@ function readScripts(projectDir: string, dir: string): ReadonlySet<string> | und
   }
 }
 
+function isFileIn(projectDir: string, path: string): boolean {
+  const full = join(projectDir, path);
+  return existsSync(full) && statSync(full).isFile();
+}
+
 function isDirectoryIn(projectDir: string, path: string): boolean {
   const full = join(projectDir, path);
   return existsSync(full) && statSync(full).isDirectory();
@@ -338,5 +365,6 @@ export async function readSuiteWorld(
     projectsNote: typeof found === "string" ? found : "",
     hasConfig: config !== undefined,
     isDirectory: (path) => isDirectoryIn(projectDir, path),
+    isFile: (path) => isFileIn(projectDir, path),
   };
 }

@@ -47,3 +47,13 @@ framework rules allow; they are counted apart, never as a failure and never as a
 contract does not approve. Leave the field out when there is none. `verdict` is `pass` only when every criterion
 passes, and `fail` otherwise. Then run
 `node .claude/checks/judge-verdict.mts check <file>`; it must print `ok`. Fix the file, not the criteria, until it does.
+
+## A Project's Own Roles
+
+A project that adds a judge of its own, such as a wave judge of a migration, registers its role in `.qa/project.json`:
+`"judgeRoles": { "<role>": "<criteria file>" }` (`vc-project-facts`). The check then accepts a verdict with that
+`role` and holds it to the same shape: every criterion of the file answered once, by name, with `pass` and evidence,
+and no other, and `verdict` `pass` exactly when each passes. `proofs` and `approvedUnbuildable` stay the expert's. The
+criteria are the file's `- \`name\`` lines, in the section under its heading that starts with `Criteria` when it has
+one (`## Criteria` of a project skill), else the whole file. A role that is neither the kit's nor registered is refused
+with the roles the check knows.

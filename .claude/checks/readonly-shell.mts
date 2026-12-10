@@ -1,7 +1,9 @@
+import type { ProjectFacts } from "./project-facts.mts";
+
 import { execFileSync } from "node:child_process";
 import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { passwordNames, runVariables } from "./browser-secrets.mts";
 import { EXTRACTORS } from "./explore-extractors.mts";
@@ -22,7 +24,13 @@ import { standMode, standOrigins } from "./stand.mts";
  * cannot be read.
  */
 export type SuiteConfig =
-  | { launcher: readonly string[]; config: readonly string[]; configurations?: readonly string[] }
+  | {
+      launcher: readonly string[];
+      config: readonly string[];
+      configurations?: readonly string[];
+      /** The project's read-only scripts (`readOnlyScripts` of the facts), run as `node <path> <arguments>`. */
+      scripts?: readonly string[];
+    }
   | undefined;
 
 export const READ_ONLY_AGENTS = ["vc-qa-reviewer", "vc-qa-explorer", "vc-qa-coverage", "vc-qa-judge"] as const;
@@ -60,9 +68,31 @@ export const CONTRACT_DIR = ".qa/contracts";
 
 const CONTRACT_NAME = /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\.md$/;
 
-/** An Azure DevOps read the planner may run: `az devops invoke` (GET only, no body) or `az repos list|show`. */
-const AZ_READ = /^az (devops invoke|repos (list|show))( |$)/;
+/** A command that reads a code host or a tracker over the `cli` route, and how the planner's block message names it. */
+export type HostRead = { readonly read: RegExp; readonly forbidden: RegExp; readonly shown: string };
+
+const CLI_ROUTE = "cli";
 const AZ_FORBIDDEN = /[;&|`$<>\\\r\n]|--in-file|--out-file|--http-method(?!(=| +)"?GET"?( |$))/i;
+const GITHUB_PR_READ: HostRead = {
+  read: /^gh pr (view|diff|list)( |$)/,
+  forbidden: /[;&|`$<>\\\r\n]|(?:^| )(?:--web|-w)(?:=| |$)/,
+  shown: "gh pr view|diff|list",
+};
+const AZURE_REPOS_READ: HostRead = {
+  read: /^az repos (list|show|pr (list|show))( |$)/,
+  forbidden: AZ_FORBIDDEN,
+  shown: "az repos list|show and az repos pr list|show",
+};
+const AZURE_BOARDS_READ: HostRead = {
+  read: /^az boards work-item show( |$)/,
+  forbidden: AZ_FORBIDDEN,
+  shown: "az boards work-item show",
+};
+const AZURE_DEVOPS_INVOKE: HostRead = {
+  read: /^az devops invoke( |$)/,
+  forbidden: AZ_FORBIDDEN,
+  shown: "az devops invoke (GET, no body file)",
+};
 
 export const COVERAGE_AGENT = "vc-qa-coverage";
 
@@ -306,6 +336,19 @@ function isQualityCall(tokens: readonly string[]): boolean {
   return count && args.every(isRepoPath);
 }
 
+/**
+ * A run of one of the project's read-only scripts: `node <path>` exactly as `readOnlyScripts` of the facts lists it,
+ * then plain words, none of them naming a `.env` file. The facts' owner vouches that the script only reads.
+ */
+function isProjectScript(tokens: readonly string[], config: SuiteConfig): boolean {
+  const [command, script = "", ...args] = tokens;
+  return (
+    command === "node" &&
+    config?.scripts?.includes(script) === true &&
+    args.every((token) => !namesEnvFile(token) && !token.startsWith(OUTPUT_VARIABLE))
+  );
+}
+
 function qaModulePatternOf(agent: string | undefined): RegExp {
   const bare = bareName(agent);
   if (bare === JUDGE_AGENT) {
@@ -369,7 +412,8 @@ function withoutOutputAssignment(tokens: readonly string[], agent: string | unde
  * `git diff|log|show|status …`, `node .claude/checks/<module>.mts …` (`test-shape` and `test-duration` only with
  * repository paths and a project name, as 1+ and 2-3 arguments); `vc-qa-judge` also has `judge-verdict` and
  * `prove-fails`, and `vc-qa-explorer` has `introspect` (`graphql` or `rest`) and `probe` (one `.qa/probes/<slug>.graphql|get`
- * file). The launcher is the suite's (`toolLauncher`): `npx --no`, optionally then `--` (npm 12 needs it before a
+ * file), and every guarded agent has the project's own read-only scripts, `node <path> <words>` for each path of
+ * `readOnlyScripts` in the facts. The launcher is the suite's (`toolLauncher`): `npx --no`, optionally then `--` (npm 12 needs it before a
  * tool whose next word is a flag), or `npm exec --prefix <suiteDir> --no --` for a suite that is its own npm project,
  * so npm never fetches a package. Only `vc-qa-reviewer` may lead the listing with
  * `PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/<contract-name>/review-list.<project>.json`, `<contract-name>` not starting
@@ -406,7 +450,7 @@ export function isReadOnlyCommand(command: string, agent: string | undefined, co
   if (tokens[0] === NPX || tokens[0] === NPM) {
     return isPlaywrightList(tokens, config);
   }
-  return isQaModule(tokens, agent);
+  return isQaModule(tokens, agent) || isProjectScript(tokens, config);
 }
 
 function isRepoPath(token: string): boolean {
@@ -571,7 +615,32 @@ function isProbeFile(segments: readonly string[]): boolean {
   return segments.length === 1 && PROBE_NAME.test(segments[0] ?? "");
 }
 
-function writeRulesOf(agent: string): WriteRule[] {
+function plannerPathsOf(projectDir: string): readonly string[] {
+  try {
+    return readProjectFactsIn(projectDir).plannerPaths ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The rule of one `plannerPaths` entry: inside it, for a directory, every file whose path is clean (no git, `.claude`,
+ * `.env` or short name); for a file, that file alone.
+ */
+function plannerPathRule(projectDir: string, entry: string): WriteRule {
+  const path = entry.replace(/\/+$/, "");
+  if (exists(join(projectDir, path)) && lstatSync(join(projectDir, path)).isDirectory()) {
+    return { dir: path, allows: (segments) => cleanHealerSegments(segments) !== undefined, shown: `${path}/` };
+  }
+  const name = basename(path);
+  return {
+    dir: dirname(path),
+    allows: (segments) => segments.length === 1 && segments[0] === name,
+    shown: path,
+  };
+}
+
+function writeRulesOf(agent: string, projectDir: string): WriteRule[] {
   const bare = bareName(agent);
   if (bare === JUDGE_AGENT) {
     return [
@@ -604,15 +673,58 @@ function writeRulesOf(agent: string): WriteRule[] {
         allows: (segments) => segments.length === 1 && CONTRACT_NAME.test(segments[0] ?? ""),
         shown: `${CONTRACT_DIR}/<ticket-key-or-slug>.md`,
       },
+      ...plannerPathsOf(projectDir).map((entry) => plannerPathRule(projectDir, entry)),
     ];
   }
   return [];
 }
 
-/** True for a single Azure DevOps read: `az devops invoke` with GET only and no body file, or `az repos list|show`. */
-export function isAzureDevopsRead(command: string): boolean {
+/**
+ * The code host and tracker reads the facts allow the planner over the `cli` route, and nothing for a host they do not
+ * declare: `gh pr view|diff|list` for `codeHost.kind` `github`; `az repos` reads for `azure-repos`;
+ * `az boards work-item show` for `tracker.kind` `azure-boards`; and `az devops invoke` with GET only, also for a wiki of
+ * the same organization, for either Azure DevOps service. Each needs `cli` in its routes.
+ *
+ * @param facts - The tracker and the code host of the project facts.
+ * @returns The reads, in that order.
+ */
+export function hostReadsOf(facts: Pick<ProjectFacts, "tracker" | "codeHost">): HostRead[] {
+  const { codeHost, tracker } = facts;
+  const github = codeHost?.kind === "github" && codeHost.routes.includes(CLI_ROUTE);
+  const repos = codeHost?.kind === "azure-repos" && codeHost.routes.includes(CLI_ROUTE);
+  const boards = tracker?.kind === "azure-boards" && tracker.routes.includes(CLI_ROUTE);
+  return [
+    ...(github ? [GITHUB_PR_READ] : []),
+    ...(repos ? [AZURE_REPOS_READ] : []),
+    ...(boards ? [AZURE_BOARDS_READ] : []),
+    ...(repos || boards ? [AZURE_DEVOPS_INVOKE] : []),
+  ];
+}
+
+/**
+ * True for a single command that one of the reads allows: no other command chained to it and no option that writes or
+ * opens a browser.
+ *
+ * @param command - The command of a Bash call.
+ * @param reads - The reads the facts allow, from {@link hostReadsOf}.
+ */
+export function isHostRead(command: string, reads: readonly HostRead[]): boolean {
   const text = command.trim();
-  return AZ_READ.test(text) && !AZ_FORBIDDEN.test(text);
+  return reads.some((rule) => rule.read.test(text) && !rule.forbidden.test(text));
+}
+
+function hostReadsIn(projectDir: string): HostRead[] {
+  try {
+    return hostReadsOf(readProjectFactsIn(projectDir));
+  } catch {
+    return [];
+  }
+}
+
+function hostReadsShown(reads: readonly HostRead[]): string {
+  return reads.length === 0
+    ? "no code host or tracker command (no codeHost or tracker of the facts has the cli route of a kind the kit reads), "
+    : `${reads.map((rule) => rule.shown).join(", ")}, `;
 }
 
 function plannerBlockReason(agent: string, tool: unknown, toolInput: unknown, projectDir: string): string | undefined {
@@ -633,15 +745,16 @@ function plannerBlockReason(agent: string, tool: unknown, toolInput: unknown, pr
   }
   const command = isRecord(toolInput) ? toolInput["command"] : undefined;
   const config = suiteConfigOf(projectDir);
-  if (typeof command === "string" && (isReadOnlyCommand(command, agent, config) || isAzureDevopsRead(command))) {
+  const reads = hostReadsIn(projectDir);
+  if (typeof command === "string" && (isReadOnlyCommand(command, agent, config) || isHostRead(command, reads))) {
     return undefined;
   }
   const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
-  return `${agent} plans and never runs tests, a seed or a request that changes the stand; it may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, node ${CHECKS_DIR}/<module>.mts and az devops invoke (GET) or az repos list|show, one command per call, never on a .env file; blocked: ${shown}`;
+  return `${agent} plans and never runs tests, a seed, a probe or a request that changes the stand (what only a run can tell is an assumed: line or an observed: pending oracle for the explorer); it may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, node ${CHECKS_DIR}/<module>.mts, ${scriptsShown(config)}${hostReadsShown(reads)}one command per call, never on a .env file; blocked: ${shown}`;
 }
 
 function writeBlockReason(agent: string, toolInput: unknown, projectDir: string): string | undefined {
-  const rules = writeRulesOf(agent);
+  const rules = writeRulesOf(agent, projectDir);
   if (rules.length === 0) {
     return `${agent} is read-only and may not write files; blocked`;
   }
@@ -688,15 +801,23 @@ function healerPathsOf(projectDir: string): readonly string[] | undefined {
 
 function suiteConfigOf(projectDir: string): SuiteConfig {
   try {
-    const { suiteDir } = readProjectFactsIn(projectDir);
+    const { suiteDir, readOnlyScripts } = readProjectFactsIn(projectDir);
     return {
       launcher: toolLauncher(suitePackageDir(projectDir, suiteDir)),
       config: playwrightConfigArgs(suiteDir),
       configurations: suiteConfigurations(projectDir, suiteDir),
+      scripts: readOnlyScripts ?? [],
     };
   } catch {
     return undefined;
   }
+}
+
+function scriptsShown(config: SuiteConfig): string {
+  const scripts = config?.scripts ?? [];
+  return scripts.length === 0
+    ? "the project's read-only scripts (none: readOnlyScripts of the facts lists none), "
+    : `node ${scripts.join("|")} <words>, `;
 }
 
 function launcherShown(config: SuiteConfig): string {
@@ -785,8 +906,9 @@ const TRACKER_ROUTE_MCP = "mcp";
 
 /**
  * Whether the planner may call an MCP tool to read a ticket: a tool of a server other than the browser's, whose name
- * starts with a reading verb (`get_issue`, `searchJiraIssuesUsingJql`), when the facts' `tracker.routes` has `mcp`.
- * Every other MCP tool, such as one that comments on or moves a ticket, stays blocked.
+ * starts with a reading verb (`get_issue`, `get_pull_request`, `searchJiraIssuesUsingJql`), when the facts'
+ * `tracker.routes` or `codeHost.routes` has `mcp`. Every other MCP tool, such as one that comments on or moves a
+ * ticket or merges a pull request, stays blocked.
  */
 function isTrackerRead(tool: string, projectDir: string): boolean {
   if (tool.startsWith(BROWSER_TOOL_PREFIX)) {
@@ -798,7 +920,8 @@ function isTrackerRead(tool: string, projectDir: string): boolean {
     return false;
   }
   try {
-    return readProjectFactsIn(projectDir).tracker?.routes.includes(TRACKER_ROUTE_MCP) === true;
+    const { tracker, codeHost } = readProjectFactsIn(projectDir);
+    return [tracker?.routes, codeHost?.routes].some((routes) => routes?.includes(TRACKER_ROUTE_MCP) === true);
   } catch {
     return false;
   }
@@ -849,12 +972,32 @@ function isShippedExtractor(script: unknown): boolean {
   return typeof script === "string" && EXTRACTORS.includes(script.trim());
 }
 
-function standOriginList(projectDir: string): string[] | string {
+function originsOf(projectDir: string, shell: Readonly<Record<string, string | undefined>>): string[] | string {
   try {
-    return Object.values(standOrigins(runVariables(projectDir)));
+    return Object.values(standOrigins(runVariables(projectDir, shell)));
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
+}
+
+/**
+ * The origins of every stand the suite runs against: the one of the configuration the session runs with (the shell's
+ * `CONFIGURATION`, else the suite's `.env`) and the one of each configuration of the suite, read as the suite reads
+ * them (`configurations/<name>.json` under `.env.<name>`), because a command chooses its configuration with
+ * `CONFIGURATION=<name>` and a browser call names none. A configuration whose origins cannot be read adds none; the
+ * reason why the session's cannot is returned when no stand is known at all. Only origins leave this function.
+ */
+function standOriginList(projectDir: string): string[] | string {
+  const session = originsOf(projectDir, process.env);
+  let names: string[] = [];
+  try {
+    names = suiteConfigurations(projectDir, readProjectFactsIn(projectDir).suiteDir);
+  } catch {
+    names = [];
+  }
+  const each = names.map((name) => originsOf(projectDir, { ...process.env, CONFIGURATION: name }));
+  const origins = [...new Set([session, ...each].flatMap((found) => (typeof found === "string" ? [] : found)))];
+  return origins.length === 0 ? session : origins;
 }
 
 function signInSecretNames(projectDir: string): string[] {
@@ -1082,7 +1225,7 @@ const SHARED = "the stand is shared (STAND_MODE=shared)";
 const UNKNOWN_MODE =
   "the stand may be shared: the run's variables cannot be read, so STAND_MODE is unknown (node .claude/checks/stand.mts says why)";
 const CONFIGURATION_ON_COMMAND =
-  /(?:^|[\s;&|(])(?:\$env:)?CONFIGURATION\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s;&|)"']+))/gi;
+  /(?:^|[\s;&|(])(?:[$][Ee][Nn][Vv]:[Cc][Oo][Nn][Ff][Ii][Gg][Uu][Rr][Aa][Tt][Ii][Oo][Nn]\s*=(?!=)\s*|CONFIGURATION=(?!=))(?:"([^"]*)"|'([^']*)'|([^\s;&|)"']+))/g;
 const LIST_FLAG = "--list";
 const VALUELESS_FLAGS = new Set([
   "--debug",
@@ -1110,7 +1253,9 @@ function standModeReason(projectDir: string, shell: Readonly<Record<string, stri
 
 /**
  * Why the stand of a command counts as shared: `STAND_MODE=shared` in the run's variables of each configuration that
- * the command names with `CONFIGURATION=` or `$env:CONFIGURATION=`, else of the configuration the shell names; or
+ * the command names with `CONFIGURATION=` (upper case, no space, as a POSIX shell assigns it) or `$env:CONFIGURATION =`
+ * (any case, as PowerShell reads it), never `==` or a variable of code such as `configuration === "eu"` in a heredoc,
+ * else of the configuration the shell names; or
  * variables that cannot be read, such as a suite with configurations that names none, so the guard fails closed.
  */
 function sharedStandReason(projectDir: string, command: string): string | undefined {
@@ -1221,7 +1366,8 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
  * real path of the project directory (a link that leaves it does not count). The other writing tools are blocked, and
  * so is every `mcp__` tool but the fixed list of `mcp__playwright__browser_*` tools: `browser_evaluate` runs only the
  * shipped page extractor, `browser_type` submits only a password name from `passwordFor` (a sign-in),
- * `browser_navigate` and a new tab open only the stand's origins (`stand.mts`),
+ * `browser_navigate` and a new tab open only the origins of the suite's stands (`stand.mts`: the configuration the
+ * session runs with and every other configuration of the suite),
  * `browser_network_request` is the explorer's only and reads only a response body. The tools that
  * only read pass.
  */
@@ -1262,5 +1408,5 @@ export function hookBlockReason(input: unknown, projectDir: string = process.cwd
     return undefined;
   }
   const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
-  return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null and node ${CHECKS_DIR}/<module>.mts, each led by CONFIGURATION=<name> only for a configuration of the suite, never on a .env file; blocked: ${shown}`;
+  return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, ${scriptsShown(config)}and node ${CHECKS_DIR}/<module>.mts, each led by CONFIGURATION=<name> only for a configuration of the suite, never on a .env file; blocked: ${shown}`;
 }

@@ -43,6 +43,11 @@ export type ProjectFacts = {
   layout?: Layout;
   testOptions: Record<string, TestOption>;
   tracker?: { kind: string; keyPattern: string; acceptanceCriteriaField?: string; routes: Route[] };
+  /**
+   * The code host of the project's pull requests and the routes to read them, in order. The kinds the kit reads over
+   * `cli` are `github` (`gh`) and `azure-repos` (`az repos`); any other kind is read over its other routes.
+   */
+  codeHost?: { kind: string; routes: Route[] };
   docSources: { name: string; route: Route; where: string }[];
   commands: { typecheck: string; lint?: string; seed?: string; test: Record<string, string> };
   critical: string[];
@@ -66,6 +71,12 @@ export type ProjectFacts = {
   };
   autonomy: Record<string, "apply" | "propose">;
   healerPaths: string[];
+  /** The project's own Node scripts that only read, which every guarded agent may run as `node <path> <arguments>`. */
+  readOnlyScripts?: string[];
+  /** The files and directories the planner may write besides its contract, such as a ledger a project skill keeps. */
+  plannerPaths?: string[];
+  /** The judge roles the project adds to the kit's, each with the file that lists its criteria. */
+  judgeRoles?: Record<string, string>;
 };
 
 export const DEFAULT_CLIENT_ROUTES: readonly Route[] = ["paste"];
@@ -97,6 +108,17 @@ const OPTION_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 const TEST_USE = "test.use(";
 
 export const SHORT_NAME_SEGMENT = /~\d/;
+
+/** The judge roles of the kit, each with a criteria file of `vc-judge-criteria`. */
+export const KIT_JUDGE_ROLES = ["planner", "expert", "explorer", "healer", "coverage"] as const;
+
+const PROJECT_FILE = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
+const SCRIPT_FILE = /\.(mjs|cjs|js|mts|cts|ts)$/;
+const CRITERIA_FILE = /\.md$/;
+const TEST_FILE = /\.(spec|test)\.[cm]?[jt]sx?$/;
+const ENV_SEGMENT = /^\.env(\.|$)/;
+const JUDGE_ROLE = /^[a-z][a-z0-9-]*$/;
+const PROJECT_SKILLS = [".claude", "skills"];
 
 function fail(path: string, problem: string): never {
   throw new Error(`project.json: ${path} ${problem}`);
@@ -222,6 +244,19 @@ function parseTracker(value: unknown): NonNullable<ProjectFacts["tracker"]> {
   return field === undefined
     ? { kind, keyPattern, routes }
     : { kind, keyPattern, acceptanceCriteriaField: asString(field, "tracker.acceptanceCriteriaField"), routes };
+}
+
+function parseCodeHost(value: unknown): NonNullable<ProjectFacts["codeHost"]> {
+  const host = asRecord(value, "codeHost");
+  const kind = asString(present(host, "kind", "codeHost.kind"), "codeHost.kind");
+  const routes =
+    host["routes"] === undefined
+      ? [...DEFAULT_CLIENT_ROUTES]
+      : asList(host["routes"], "codeHost.routes").map((item, index) => asRoute(item, `codeHost.routes[${index}]`));
+  if (routes.length === 0) {
+    fail("codeHost.routes", "is empty");
+  }
+  return { kind, routes };
 }
 
 function parseDocSources(value: unknown): ProjectFacts["docSources"] {
@@ -444,6 +479,60 @@ function isForbiddenHealerSegment(segment: string): boolean {
     name.startsWith(".qa") ||
     FORBIDDEN_HEALER_SEGMENTS.includes(name) ||
     SHORT_NAME_SEGMENT.test(name)
+  );
+}
+
+/**
+ * A file of the project, relative to the repository root, with `extension`: plain segments, none of them `..`, git, qa,
+ * `node_modules`, a `.env` file or a short name. Under `.claude/` only a project skill's own file
+ * (`.claude/skills/<skill>/...`) qualifies, never the kit's checks, hooks or settings.
+ */
+function asProjectFile(value: unknown, path: string, extension: RegExp, what: string): string {
+  const text = asString(value, path);
+  const segments = text.split("/");
+  const inSkill = segments.length > 3 && PROJECT_SKILLS.every((name, index) => segments[index]?.toLowerCase() === name);
+  const checked = inSkill ? segments.slice(PROJECT_SKILLS.length) : segments;
+  if (
+    !PROJECT_FILE.test(text) ||
+    !extension.test(text) ||
+    checked.some((segment) => isForbiddenHealerSegment(segment) || ENV_SEGMENT.test(segment.toLowerCase()))
+  ) {
+    fail(
+      path,
+      `must be ${what}: a plain relative path inside the repository, not under git, qa, node_modules or the kit's .claude files (a project skill's file under .claude/skills/<skill>/ is fine), no .env file and no short name`,
+    );
+  }
+  return text;
+}
+
+function parseReadOnlyScripts(value: unknown): string[] {
+  return asList(value, "readOnlyScripts").map((item, index) =>
+    asProjectFile(item, `readOnlyScripts[${index}]`, SCRIPT_FILE, "a Node script (.mjs, .cjs, .js, .mts, .cts or .ts)"),
+  );
+}
+
+function parsePlannerPaths(value: unknown): string[] {
+  return asList(value, "plannerPaths").map((item, index) => {
+    const path = asPlainDirectory(item, `plannerPaths[${index}]`);
+    if (TEST_FILE.test(path) || path.split("/").some((segment) => ENV_SEGMENT.test(segment.toLowerCase()))) {
+      fail(`plannerPaths[${index}]`, "must not be a spec, a test file or a .env file: the planner writes no test code");
+    }
+    return path;
+  });
+}
+
+function parseJudgeRoles(value: unknown): Record<string, string> {
+  const roles = asRecord(value, "judgeRoles");
+  return Object.fromEntries(
+    Object.entries(roles).map(([role, file]) => {
+      if (!JUDGE_ROLE.test(role) || KIT_JUDGE_ROLES.some((kit) => kit === role)) {
+        fail(
+          `judgeRoles["${role}"]`,
+          `must be named in lower case letters, digits and -, and not be a role of the kit (${KIT_JUDGE_ROLES.join(", ")})`,
+        );
+      }
+      return [role, asProjectFile(file, `judgeRoles["${role}"]`, CRITERIA_FILE, "a Markdown file of criteria")];
+    }),
   );
 }
 
@@ -723,6 +812,7 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
     ...(layout === undefined ? {} : { layout: parseLayout(layout, suiteDir) }),
     testOptions: parseTestOptions(root["testOptions"]),
     ...(root["tracker"] === undefined ? {} : { tracker: parseTracker(root["tracker"]) }),
+    ...(root["codeHost"] === undefined ? {} : { codeHost: parseCodeHost(root["codeHost"]) }),
     docSources: parseDocSources(present(root, "docSources", "docSources")),
     commands: parseCommands(present(root, "commands", "commands")),
     critical: asStringList(present(root, "critical", "critical"), "critical"),
@@ -736,6 +826,11 @@ export function parseProjectFacts(json: unknown): ProjectFacts {
     quality: parseQuality(present(root, "quality", "quality")),
     autonomy: parseAutonomy(present(root, "autonomy", "autonomy")),
     healerPaths: parseHealerPaths(present(root, "healerPaths", "healerPaths")),
+    ...(root["readOnlyScripts"] === undefined
+      ? {}
+      : { readOnlyScripts: parseReadOnlyScripts(root["readOnlyScripts"]) }),
+    ...(root["plannerPaths"] === undefined ? {} : { plannerPaths: parsePlannerPaths(root["plannerPaths"]) }),
+    ...(root["judgeRoles"] === undefined ? {} : { judgeRoles: parseJudgeRoles(root["judgeRoles"]) }),
   };
 }
 

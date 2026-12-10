@@ -227,6 +227,24 @@ test.describe("sharedStandBlockReason with configurations", () => {
     );
   });
 
+  test("reads no configuration from code that compares or assigns a variable named configuration", () => {
+    writeFileSync(join(top, SUITE_DIR, ".env"), "CONFIGURATION=local\n");
+    const heredoc = [
+      "cat > notes.md <<'EOF'",
+      'if (configuration === "eu") { configuration = "us"; }',
+      "npm --prefix suite test",
+      "EOF",
+    ].join("\n");
+
+    expect(sharedStandBlockReason(bash(heredoc), top)).toBeUndefined();
+    expect(sharedStandBlockReason(bash("CONFIGURATION=client_shared npm --prefix suite test"), top)).toContain(
+      "STAND_MODE=shared",
+    );
+    expect(
+      sharedStandBlockReason(bash("$Env:configuration = 'client_shared'; npm --prefix suite test"), top),
+    ).toContain("STAND_MODE=shared");
+  });
+
   test("counts the stand as shared for a configuration that does not exist", () => {
     expect(sharedStandBlockReason(bash("CONFIGURATION=missing npm --prefix suite test"), top)).toContain(
       "the stand may be shared",

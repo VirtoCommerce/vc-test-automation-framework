@@ -95,7 +95,10 @@ the reader cannot follow), the reader says so in one line on stderr and does not
 - Passwords (optional): `passwordFor["<role name>"]` is the name of the variable that holds that role's password. To
   sign in as the role in the browser, type its account from `roles` and, in the password field, that name, never a
   value: the browser server is started with those variables as secrets and types the value. Sign in only when
-  `node .claude/checks/stand.mts` prints `sign-in: ready`, and never retry a refused sign-in.
+  `node .claude/checks/stand.mts` prints `sign-in: ready`, and never retry a refused sign-in. The server holds the
+  passwords of the configuration the session started with (the `configuration:` line): on the stand of another
+  configuration of the suite, which the browser may open, a sign-in can be refused when that configuration's
+  password differs; start the session with `CONFIGURATION=<name>` to sign in there.
 - Someone else's session: before signing in or naming the account a page was seen as, check the account menu. If
   the browser is already signed in as an account that is not `roles[<the role>]`, never sign it out, switch it or
   sign in over it: it may be a person's own session. Write "not reached: the browser holds another account's
@@ -124,6 +127,12 @@ the reader cannot follow), the reader says so in one line on stderr and does not
   matches no sample key of a `jira` or `azure-boards` kind); `tracker.routes` is the order in which to try to read a ticket,
   ending with pasted text. `tracker` is optional: without it a ticket is read only by `paste` (the person pastes its
   text), and the agent says once that adding `tracker` (or `init --tracker … --key-pattern …`) lets it recognise keys.
+- Code host: `codeHost.kind` names where the pull requests live (`github` or `azure-repos` are the kinds the kit reads
+  over `cli`; any other kind only over its other routes) and `codeHost.routes` is the order in which to try to read
+  one, as for the tracker. `codeHost` is optional: without it a pull request is read only by `paste`. The planner's
+  hook allows a host's commands only for what the facts declare with `cli`: `gh pr view|diff|list` for `github`,
+  `az repos` reads for `azure-repos`, `az boards work-item show` for an `azure-boards` tracker and `az devops invoke`
+  (GET) for either Azure DevOps service; a host's MCP tools that read, when its routes hold `mcp`.
 - Quality gates: `quality` holds the shape limits (`maxSteps`, `maxLines`, `maxExpects`, `maxNesting`, `maxConditionals`),
   `stableSeries` (the repetitions of a new or changed test, apart from `flakyRunSeries`), `durationBudgetMs` per project
   (keyed by the suite's Playwright projects), `slowdownRatio` and `slowdownMinMs`. Read them; never judge a test by limits of
@@ -135,6 +144,21 @@ the reader cannot follow), the reader says so in one line on stderr and does not
   repository root (`<suiteDir>/pages/`); the reader refuses a directory that does not exist, the
   repository root, a leading `/` or `\`, a drive or UNC path, `..`, an 8.3 short name (`~1`) and any segment that
   starts with `.git` or `.qa` or is `qa`, `node_modules` or `.claude`.
+- Read-only scripts (optional): `readOnlyScripts` lists the project's own Node scripts that only read, such as an
+  inventory a project skill runs. Every guarded agent may run each as `node <path> <words>`, with the path exactly as
+  listed and plain words after it (no quoting, chaining, substitution or `.env` file), so pass a path with spaces as a
+  relative one. List only a script that never writes, whatever its arguments: the hook cannot tell. Each is a
+  repository-relative `.mjs`, `.cjs`, `.js`, `.mts`, `.cts` or `.ts` file that exists; under `.claude/` only a project
+  skill's own file (`.claude/skills/<skill>/...`) qualifies.
+- Planner paths (optional): `plannerPaths` lists the files and directories the planner may write besides its
+  contract, such as a ledger that a project skill has it keep. Same rules as `healerPaths`, and each may also be an
+  existing file; never a spec, a test file or a `.env` file. A project skill that hands the planner another file must
+  have it listed here, or the hook refuses the write.
+- Judge roles (optional): `judgeRoles["<role>"]` is the criteria file of a judge role the project adds, such as a
+  wave judge of a migration, which `judge-verdict.mts check` then accepts. The role is lower-case letters, digits and
+  `-`, and not one of the kit's (`planner`, `expert`, `explorer`, `healer`, `coverage`); the file is a Markdown file of
+  the repository with the same rules as `readOnlyScripts`, whose criteria are its `- \`name\`` lines (under its
+  `## Criteria` heading when it has one).
 
 ## Step 4: Hand-off Paths
 

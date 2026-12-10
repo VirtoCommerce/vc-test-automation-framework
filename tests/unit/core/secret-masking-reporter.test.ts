@@ -1,3 +1,5 @@
+import type { TestCase, TestResult } from "@playwright/test/reporter";
+
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,9 +8,17 @@ import { expect, test } from "@playwright/test";
 
 import { Secret, SecretMaskingReporter } from "@/core";
 
+import { textsOf, zipOf } from "./zip-file.ts";
+
 const MASKED = "[SECRET]";
 
 const VALUE = 'masking-Pa"ssword-42';
+
+const testCase = {} as TestCase;
+
+function resultWith(attachments: TestResult["attachments"]): TestResult {
+  return { attachments } as TestResult;
+}
 
 test.describe("SecretMaskingReporter", () => {
   let dir: string;
@@ -73,6 +83,48 @@ test.describe("SecretMaskingReporter", () => {
     reporter.onEnd();
 
     expect(readFileSync(context, "utf8")).toBe(`typed ${MASKED}`);
+  });
+
+  test("masks the trace a test attached as the test ends, with the option for traces", () => {
+    const trace = join(dir, "trace.zip");
+    writeFileSync(trace, zipOf({ "trace.trace": JSON.stringify({ params: { value: VALUE } }) }));
+    const reporter = new SecretMaskingReporter({ dirs: [dir], traces: true });
+
+    reporter.onTestEnd(testCase, resultWith([{ name: "trace", contentType: "application/zip", path: trace }]));
+
+    expect(textsOf(readFileSync(trace))["trace.trace"]).toBe(JSON.stringify({ params: { value: MASKED } }));
+  });
+
+  test("masks nothing when the run ends, with the option for traces", () => {
+    const result = join(dir, "a-result.json");
+    writeFileSync(result, `"${VALUE}"`);
+
+    new SecretMaskingReporter({ dirs: [dir], traces: true }).onEnd();
+
+    expect(readFileSync(result, "utf8")).toBe(`"${VALUE}"`);
+  });
+
+  test("masks no trace as a test ends, without the option for traces", () => {
+    const trace = join(dir, "trace.zip");
+    const archive = zipOf({ "trace.trace": JSON.stringify({ params: { value: VALUE } }) });
+    writeFileSync(trace, archive);
+
+    new SecretMaskingReporter({ dirs: [] }).onTestEnd(
+      testCase,
+      resultWith([{ name: "trace", contentType: "application/zip", path: trace }]),
+    );
+
+    expect(readFileSync(trace).equals(archive)).toBe(true);
+  });
+
+  test("masks the trace archives in the directories when the run ends", () => {
+    mkdirSync(join(dir, "nested"));
+    const trace = join(dir, "nested", "trace.zip");
+    writeFileSync(trace, zipOf({ "trace.trace": JSON.stringify({ params: { value: VALUE } }) }));
+
+    new SecretMaskingReporter({ dirs: [dir] }).onEnd();
+
+    expect(textsOf(readFileSync(trace))["trace.trace"]).toBe(JSON.stringify({ params: { value: MASKED } }));
   });
 
   test("leaves a file without secrets untouched", () => {

@@ -136,6 +136,215 @@ test.describe("the agents' guard in a suite with configurations", () => {
   }
 });
 
+test.describe("the agents' browser in a suite with configurations", () => {
+  const SECRET = "Very-Secret-Value-1";
+  let top = "";
+
+  test.beforeEach(() => {
+    top = realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-stands-")));
+    project(top, "throwaway", ["paste"]);
+    writeFileSync(join(top, ".env"), `CONFIGURATION=us\nADMIN_PASSWORD=${SECRET}\n`);
+    writeFileSync(join(top, ".env.eu"), `ADMIN_PASSWORD=${SECRET}\n`);
+    mkdirSync(join(top, "configurations"));
+    const stand = (frontend: number, backend: number) =>
+      JSON.stringify({
+        FRONTEND_BASE_URL: `https://localhost:${frontend}`,
+        BACKEND_BASE_URL: `http://localhost:${backend}`,
+      });
+    writeFileSync(join(top, "configurations", "us.json"), stand(3000, 8080));
+    writeFileSync(join(top, "configurations", "eu.json"), stand(3200, 8280));
+    writeFileSync(join(top, "configurations", "broken.json"), "{}");
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  function navigate(url: string): string | undefined {
+    return hookBlockReason(call("vc-qa-planner", "mcp__playwright__browser_navigate", { url }), top);
+  }
+
+  test("opens the stand of the configuration the session runs with and of every other configuration of the suite", () => {
+    expect(navigate("https://localhost:3000/sign-in")).toBeUndefined();
+    expect(navigate("https://localhost:3200/sign-in")).toBeUndefined();
+    expect(navigate("http://localhost:8280/docs")).toBeUndefined();
+  });
+
+  test("opens nothing outside the suite's stands, and names them without a secret", () => {
+    const reason = navigate("https://example.com/");
+
+    expect(reason).toContain("https://localhost:3200");
+    expect(reason).toContain("not https://example.com; blocked");
+    expect(reason).not.toContain(SECRET);
+  });
+});
+
+function withFacts(top: string, extra: Record<string, unknown>): void {
+  const factsFile = join(top, ".qa", "project.json");
+  writeFileSync(factsFile, JSON.stringify({ ...JSON.parse(readFileSync(factsFile, "utf8")), ...extra }));
+}
+
+test.describe("the code host and tracker reads the facts declare", () => {
+  let top = "";
+
+  test.beforeEach(() => {
+    top = project(realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-hosts-"))), "throwaway", ["paste"]);
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  function planner(command: string): string | undefined {
+    return hookBlockReason(call("vc-qa-planner", "Bash", { command }), top);
+  }
+
+  test("lets the planner read pull requests with gh when the code host is GitHub over the cli route", () => {
+    withFacts(top, { codeHost: { kind: "github", routes: ["cli", "paste"] } });
+
+    expect(planner("gh pr view 264 --json number,title,state,baseRefName,headRefName,files,url")).toBeUndefined();
+    expect(planner("gh pr diff 264")).toBeUndefined();
+    expect(planner("gh pr list --state open")).toBeUndefined();
+    expect(planner("az repos pr show --id 264")).toContain("gh pr view|diff|list");
+    expect(planner("az devops invoke --area wit --resource workitems --route-parameters id=1")).toContain("blocked");
+  });
+
+  for (const command of [
+    "gh pr merge 264",
+    "gh pr comment 264 --body done",
+    "gh pr view 264 --web",
+    "gh pr view 264 -w",
+    "gh pr view 264; gh pr merge 264",
+    "gh pr diff $(cat .env)",
+    "gh api repos/o/r/pulls/264",
+  ]) {
+    test(`blocks a GitHub command that writes, opens a browser or chains another: ${command}`, () => {
+      withFacts(top, { codeHost: { kind: "github", routes: ["cli"] } });
+
+      expect(planner(command)).toContain("blocked");
+    });
+  }
+
+  test("lets the planner read Azure Repos and Azure Boards when the facts declare them over the cli route", () => {
+    withFacts(top, {
+      codeHost: { kind: "azure-repos", routes: ["cli"] },
+      tracker: { kind: "azure-boards", keyPattern: "^\\d+$", routes: ["cli"] },
+    });
+
+    expect(planner("az repos pr show --id 264")).toBeUndefined();
+    expect(planner("az repos show --repository suite")).toBeUndefined();
+    expect(planner("az boards work-item show --id 42")).toBeUndefined();
+    expect(
+      planner("az devops invoke --area wiki --resource pages --route-parameters wikiIdentifier=docs"),
+    ).toBeUndefined();
+    expect(
+      planner("az devops invoke --area wit --resource workitems --http-method PATCH --in-file body.json"),
+    ).toContain("blocked");
+    expect(planner("gh pr view 264")).toContain("blocked");
+  });
+
+  test("allows no code host command to a project whose facts declare no code host, naming why", () => {
+    const reason = planner("az repos list");
+
+    expect(reason).toContain("no code host or tracker command");
+    expect(planner("gh pr view 264")).toContain("blocked");
+  });
+
+  test("allows no command of a code host read over other routes only", () => {
+    withFacts(top, { codeHost: { kind: "github", routes: ["mcp", "paste"] } });
+
+    expect(planner("gh pr view 264")).toContain("blocked");
+    expect(
+      hookBlockReason(call("vc-qa-planner", "mcp__github__get_pull_request", { pullNumber: 264 }), top),
+    ).toBeUndefined();
+    expect(
+      hookBlockReason(call("vc-qa-planner", "mcp__github__merge_pull_request", { pullNumber: 264 }), top),
+    ).toContain("blocked");
+  });
+});
+
+test.describe("the project's read-only scripts the facts list", () => {
+  const SCRIPT = ".claude/skills/migrate/scripts/inventory.mjs";
+  let top = "";
+
+  test.beforeEach(() => {
+    top = project(realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-scripts-"))), "throwaway", ["paste"]);
+    withFacts(top, { readOnlyScripts: [SCRIPT] });
+    mkdirSync(join(top, ".claude", "skills", "migrate", "scripts"), { recursive: true });
+    writeFileSync(join(top, SCRIPT), "");
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  function bash(agent: string, command: string): string | undefined {
+    return hookBlockReason(call(agent, "Bash", { command }), top);
+  }
+
+  test("lets every guarded agent run a read-only script the facts list, with plain words", () => {
+    expect(bash("vc-qa-planner", `node ${SCRIPT} ../checkout --scenario PlacingAnOrder`)).toBeUndefined();
+    expect(bash("vc-qa-reviewer", `node ${SCRIPT} ../checkout --json`)).toBeUndefined();
+    expect(bash("vc-qa-healer", `node ${SCRIPT} ../checkout`)).toBeUndefined();
+    expect(bash("vc-qa-judge", `node ${SCRIPT} ../checkout`)).toBeUndefined();
+  });
+
+  for (const command of [
+    "node .claude/skills/migrate/scripts/other.mjs ../checkout",
+    `node ${SCRIPT} .env`,
+    `node ${SCRIPT} ../checkout; rm -rf docs`,
+    `node ${SCRIPT} "$(cat .env)"`,
+    `node --eval x ${SCRIPT}`,
+  ]) {
+    test(`blocks a script the facts do not list, and a listed one with a .env file or shell syntax: ${command}`, () => {
+      expect(bash("vc-qa-planner", command)).toContain("blocked");
+    });
+  }
+
+  test("names the facts' scripts and why a probe is not the planner's when it blocks", () => {
+    const reason = bash("vc-qa-planner", "npx --no playwright test .qa/probes/menu.spec.ts");
+
+    expect(reason).toContain(`node ${SCRIPT} <words>`);
+    expect(reason).toContain("observed: pending oracle for the explorer");
+  });
+});
+
+test.describe("the planner's paths the facts list", () => {
+  let top = "";
+
+  test.beforeEach(() => {
+    top = project(realpathSync(mkdtempSync(join(tmpdir(), "vc-agent-guard-planner-"))), "throwaway", ["paste"]);
+    withFacts(top, { plannerPaths: ["docs/migration/ledger.json", "docs/decisions/"] });
+    mkdirSync(join(top, "docs", "migration"), { recursive: true });
+    mkdirSync(join(top, "docs", "decisions"), { recursive: true });
+    writeFileSync(join(top, "docs", "migration", "ledger.json"), "[]");
+  });
+
+  test.afterEach(() => {
+    rmSync(top, { recursive: true, force: true });
+  });
+
+  function write(file: string): string | undefined {
+    return hookBlockReason(call("vc-qa-planner", "Write", { file_path: join(top, file), content: "{}" }), top);
+  }
+
+  test("lets the planner write a file or inside a directory the facts list, besides its contract", () => {
+    expect(write(".qa/contracts/ABC-1.md")).toBeUndefined();
+    expect(write("docs/migration/ledger.json")).toBeUndefined();
+    expect(write("docs/decisions/ABC-1.md")).toBeUndefined();
+  });
+
+  test("blocks the planner's other writes and names the paths it may write", () => {
+    const reason = write("docs/migration/waves.json");
+
+    expect(reason).toContain("docs/migration/ledger.json");
+    expect(reason).toContain("docs/decisions/");
+    expect(reason).toContain("blocked");
+    expect(write("docs/decisions/.env")).toContain("blocked");
+    expect(write("tests/a.spec.ts")).toContain("blocked");
+  });
+});
+
 test.describe("the judge's prove-fails call", () => {
   let top = "";
 

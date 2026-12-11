@@ -19,7 +19,9 @@ copy itself.
 - `fails-when-behaviour-breaks`: each test fails when that behaviour breaks. Prove it where the script can change the
   assertion, in the spec or, with `--in=<file>`, in a helper the case's step calls (evidence: the `prove-fails` output
   with `failed: true`, the file and the line it changed); where the script refuses
-  the assertion's shape, say why and reason from the assertion. Where the script cannot run at all (the stand is not
+  the assertion's shape, say why and reason from the assertion. An expected value that starts on a later line than its
+  `expect(...)` is proved on the line where the value starts: a refusal that names that line is no refusal of the
+  shape, so run the script again with that line before reasoning. Where the script cannot run at all (the stand is not
   reachable, Playwright, the worktree or the facts fail), the case is unproven, never reasoned instead: count it in
   `proofs.notRun`, quote the error, and the criterion fails. A proof on an arrange guard, an assertion inside an `arrange:` step, is never credited,
   by the script or by reasoning: the case's own `assert:` step is what must fail. A `.not` assertion the script proved

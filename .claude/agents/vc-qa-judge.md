@@ -59,10 +59,15 @@ fail: prove it, with the script, on a copy.
 
 1. Find the line of the test's main assertion, in the case's own `assert:` or `act and assert:` step, one `expect(...)`
    on a line of its own. You write nothing for the proof: the script changes the assertion itself, by its shape. A
-   `.not` is removed; `toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeUndefined` and `toBeDefined` become their opposites;
-   one expected value (`toBe`, `toEqual`, `toHaveText`, `toContain`, `toHaveLength`, …) written as a literal, a name or a
-   member chain is replaced by another value; `toEqual`, `toStrictEqual` and `toMatchObject` with an object, an array,
-   `arrayContaining` or `objectContaining` get their first literal changed. Refused, so judge from the assertion and
+   `.not` is removed; `toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeUndefined` and `toBeDefined`, and the locator states
+   `toBeDisabled`, `toBeEnabled`, `toBeVisible` and `toBeHidden`, become their opposites; the other locator states
+   (`toBeChecked`, `toBeEditable`, `toBeEmpty`, `toBeAttached`, `toBeFocused`, `toBeInViewport`), and any of them with
+   only its options, get a `.not`; one expected value (`toBe`, `toEqual`, `toHaveText`, `toContain`, `toHaveLength`, …)
+   written as a literal, a name or a member chain is replaced by another value; `toEqual`, `toStrictEqual` and
+   `toMatchObject` with an object, an array, `arrayContaining` or `objectContaining` get their first literal changed.
+   When the expected value starts on a line after the `expect(...)` (`toEqual(` with its object on the next line), give
+   the line where the value starts: the script changes it there, and names that line when given the `expect` line.
+   Refused, so judge from the assertion and
    say so: a bound (`toBeGreaterThan`, `toBeLessThan` and their `OrEqual` forms: check that the limit is the oracle's
    and the tightest), a matcher with a second argument or a key (`toHaveAttribute`, `toHaveCSS`, `toHaveScreenshot`,
    `toBeCloseTo`), a call as the expected value, a line with more than one assertion, an assertion in a hook, one

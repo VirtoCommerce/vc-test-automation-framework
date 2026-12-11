@@ -124,6 +124,25 @@ test.describe("the agents' guard in a suite with configurations", () => {
     ).toBeUndefined();
   });
 
+  test("lets the reviewer name its listing after the project and the configuration the listing uses", () => {
+    for (const command of [
+      "PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/core-sign-in/review-list.ui.local.json CONFIGURATION=local npx --no playwright test --list --reporter=json --project=ui tests/a.spec.ts",
+      "CONFIGURATION=local PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/core-sign-in/review-list.ui.local.json npx --no playwright test --list --reporter=json --project=ui tests/a.spec.ts",
+    ]) {
+      expect(hookBlockReason(call("vc-qa-reviewer", "Bash", { command }), top), command).toBeUndefined();
+    }
+  });
+
+  for (const command of [
+    "PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/core-sign-in/review-list.ui.local.json npx --no playwright test --list --reporter=json --project=ui tests/a.spec.ts",
+    "PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/core-sign-in/review-list.ui.pa.json CONFIGURATION=local npx --no playwright test --list --reporter=json --project=ui tests/a.spec.ts",
+    "PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/core-sign-in/review-list.ui.local.extra.json CONFIGURATION=local npx --no playwright test --list --reporter=json --project=ui tests/a.spec.ts",
+  ]) {
+    test(`blocks a reviewer's listing named after a configuration the command does not use: ${command}`, () => {
+      expect(hookBlockReason(call("vc-qa-reviewer", "Bash", { command }), top)).toContain("blocked");
+    });
+  }
+
   for (const command of [
     "CONFIGURATION=pa node .claude/checks/contract.mts check .qa/contracts/core-sign-in.md",
     "CONFIGURATION=local CONFIGURATION=local node .claude/checks/contract.mts check .qa/contracts/core-sign-in.md",

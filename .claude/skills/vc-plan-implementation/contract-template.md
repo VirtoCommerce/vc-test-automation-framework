@@ -80,6 +80,9 @@ platform defect, never both. -->
 
 - <the typecheck, lint (when the facts have one) and test commands from the facts, then the commands that run the new specs>
 
+<!-- The run command names each spec file the contract adds or changes, never only its folder or a `--grep`: the check
+refuses a Verification that names no spec file, because `--implemented` finds the contract's tests in those files. -->
+
 <!-- Cases that change state on an account other specs of the suite also use run with `--workers=1`, in a series that includes those neighbouring specs: write the flag in the command here (`vc-framework-rules`, Shared Accounts). `reconcile-run` compares the run with the flags written here. -->
 
 <!-- ## Approval

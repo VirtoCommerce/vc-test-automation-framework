@@ -103,3 +103,30 @@ test.describe("contract check --implemented", () => {
     ]);
   });
 });
+
+const NO_SPEC_FILE =
+  "contract: ## Verification names no spec file: its run command names each spec file the contract adds or changes (a folder or a --grep does not count), so --implemented can find this contract's tests";
+
+test.describe("contract check: the Verification run command", () => {
+  const folder = CONTRACT.replace(`suite/${SPEC}`, "suite/tests/graphql/cart");
+
+  test("that runs a folder is refused when the contract is written, not only once it is implemented", () => {
+    expect(checkContract(folder)).toEqual([NO_SPEC_FILE]);
+    expect(checkContract(folder, { requireImplemented: true, listedTests: TESTS, cases: "" })).toEqual([NO_SPEC_FILE]);
+  });
+
+  test("that names the spec file passes", () => {
+    expect(checkContract(CONTRACT)).toEqual([]);
+  });
+
+  test("still holding the template's placeholder is reported for the placeholder alone", () => {
+    const template = CONTRACT.replace(
+      `- npm run test:vc -- --project=graphql --no-deps suite/${SPEC}`,
+      "- <the commands that run the new specs>",
+    );
+
+    expect(checkContract(template)).toEqual([
+      "contract: ## Verification still holds the template's <the commands that run the new specs>: write the command it stands for",
+    ]);
+  });
+});

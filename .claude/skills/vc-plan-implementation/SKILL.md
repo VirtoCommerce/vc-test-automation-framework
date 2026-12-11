@@ -58,7 +58,10 @@ fill every section:
   question. The contract's approval approves the section. Its test is written and marked `test.fixme`
   (`vc-framework-rules`, Failing Loudly); the judge counts it as approved-unbuildable. A case is not buildable or a
   platform defect, never both.
-- **Verification**: the typecheck, lint (when the facts have one) and test commands from the facts, then the commands that run the new specs.
+- **Verification**: the typecheck, lint (when the facts have one) and test commands from the facts, then the commands
+  that run the new specs. The run command names each spec file the contract adds or changes
+  (`tests/ui/orders/order-history.spec.ts`), never only a folder or a `--grep`: `--implemented` finds the contract's
+  tests in those files, and the check refuses a Verification that names none.
 
 ## Step 3: Order the Building Blocks
 

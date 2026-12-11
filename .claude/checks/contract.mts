@@ -563,14 +563,28 @@ function checkPreconditions(lines: string[] | undefined, rows: CaseRow[]): strin
   return problems;
 }
 
-/** Each command of `## Verification` can run: none still holds a `<…>` placeholder of the template. */
-function checkVerification(lines: string[] | undefined): string[] {
-  return (lines ?? [])
+/**
+ * Each command of `## Verification` can run: none still holds a `<…>` placeholder of the template. Its run command
+ * names the spec files, so `--implemented` can find the contract's tests: checked when the contract is written, not
+ * first by the judge after the implementation.
+ */
+function checkVerification(lines: string[] | undefined, markdown: string): string[] {
+  const placeholders = (lines ?? [])
     .map((line) => TEMPLATE_PLACEHOLDER.exec(line)?.[0])
     .filter((placeholder) => placeholder !== undefined)
     .map((placeholder) =>
       problem(`## ${VERIFICATION_SECTION} still holds the template's ${placeholder}: write the command it stands for`),
     );
+  if (placeholders.length > 0 || lines === undefined || !hasText(lines)) {
+    return placeholders;
+  }
+  return contractSeries(markdown).some((series) => series.specs.length > 0)
+    ? []
+    : [
+        problem(
+          `## ${VERIFICATION_SECTION} names no spec file: its run command names each spec file the contract adds or changes (a folder or a --grep does not count), so --implemented can find this contract's tests`,
+        ),
+      ];
 }
 
 function checkAmendments(heading: string, lines: string[]): string[] {
@@ -620,11 +634,8 @@ function checkTestsExist(
 ): string[] {
   const specs = contractSeries(markdown).flatMap((series) => series.specs);
   if (specs.length === 0) {
-    return [
-      problem(
-        "## Verification names no spec file: write the command that runs the new specs, so --implemented can find this contract's tests",
-      ),
-    ];
+    // checkVerification reports a Verification that names no spec file, with or without --implemented.
+    return [];
   }
   const titles = tests.filter((test) => specs.some((spec) => sameSpec(spec, test.file))).map((test) => test.title);
   const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "").filter((caseId) => caseId !== "");
@@ -742,7 +753,7 @@ export function checkContract(markdown: string, checks: ContractChecks = {}): st
     ...checkObservedOnly(sections.get("Observed only"), checked.rows),
     ...checkNotBuildable(effective, checked.rows),
     ...checkPreconditions(sections.get(PRECONDITIONS_SECTION), checked.rows),
-    ...checkVerification(sections.get(VERIFICATION_SECTION)),
+    ...checkVerification(sections.get(VERIFICATION_SECTION), markdown),
     ...(requireImplemented && checks.listedTests !== undefined
       ? checkTestsExist(
           checked.rows,

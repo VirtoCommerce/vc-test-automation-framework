@@ -39,6 +39,7 @@ another, such as a category that references its catalog, comes after it.
 | `findPath`     | A path that finds a stored record. A stored record is left as it is; see below                    |
 | `ifMatchPath`  | The path whose `ETag` is sent as `If-Match`, for endpoints that need the current version          |
 | `storedIdFrom` | A search that finds the stored copy of a record whose identifier the platform assigns             |
+| `fieldsFrom`   | Lookups that fill fields of a record with values found on the platform; see below                 |
 | `parentField`  | The field that references a parent in the same collection. Parents are sent before their children |
 
 A `findPath` that answers with a 404 status, an empty body, `null` or an empty array means that the record is not
@@ -51,17 +52,57 @@ When the `ifMatchPath` is not found or has no `ETag`, the request is sent withou
 A collection sent in one request (`all`) cannot have a `parentField`, and its `path` and `ifMatchPath` cannot have
 record placeholders. The seeder checks the collections in scope before it sends the first request.
 
+## Values found on the platform
+
+A record sometimes needs a value that only the platform knows, such as the identifier it assigned to a product that
+an earlier collection of the same run created, while the record knows the product only by its code. `fieldsFrom` fills
+such fields, by field name, with a lookup for each:
+
+| Field   | Meaning                                                                                                   |
+| ------- | --------------------------------------------------------------------------------------------------------- |
+| `path`  | The path of the lookup                                                                                    |
+| `body`  | The body of a search, an object or an array, sent with `POST`. Without it, the lookup is a `GET`          |
+| `list`  | Where the candidates are in the answer, such as `results`. Without it, the answer is a list or one entity |
+| `where` | The values a candidate must have, by field, compared as text. Without it, every candidate is kept         |
+| `value` | Where the value is in the candidate found, such as `id`                                                   |
+
+`list`, `value` and the fields of `where` can reach into nested objects with dots, such as `store.id`. A 404 status,
+an empty body and `null` mean no candidate. Exactly one candidate must be kept: none, or more than one, fails the run
+with the collection, the record and the lookup, so a search that matches by keyword needs a `where` on the exact code.
+
+The lookups of a record run before anything else is sent for it, in the order of `fieldsFrom`, and each one sees the
+fields the earlier ones filled. A looked-up value replaces the field of the record, and `findPath`, `storedIdFrom` and
+the seed request see the record with it. A lookup runs for each record, also in a collection sent in one request, so a
+large collection sends as many lookups as it has records. The `productInventories` collection of the example below
+finds the identifier of its product by the product's code, and its path uses the identifier found.
+
+A lookup reads what the platform stores at that moment, so it should read the database, not the search index. An
+entity that an earlier collection of the same run created is stored but not yet indexed, the more so when the seed
+turns indexing off. For products, `POST /api/catalog/{catalogId}/products-by-codes` with the codes as an array body,
+such as `[recordPlaceholder("sku")]`, reads the database by the exact code and answers a list. Without the catalog,
+`/api/catalog/listentries` searches the database by keyword and lists products and categories together, so `where`
+checks the `type` as well as the code. `/api/catalog/search/products` reads the index, and lists its candidates at
+`items`.
+
+Every looked-up field is sent with the record. A value that only another lookup needs, such as the catalog of the
+store in the path of `products-by-codes`, is better a `${ENV:key}` placeholder of the run than a lookup of its own,
+which would add a field the endpoint does not take.
+
+Prefer `fieldsFrom` to a finisher for such a value: it is declared in the manifest, so whoever reads the manifest sees
+every request the seed sends, and its failure names the record. A finisher remains the way to do work the records do
+not describe, such as publishing the pages just seeded.
+
 ## Placeholders
 
 Paths and data files can contain placeholders:
 
 - `${ENV:key}` is filled from the `placeholders` that the test suite passes, such as a store identifier or a password.
   A `Secret` value is revealed where it is filled in, and masked in errors.
-- `${RECORD:field}` is filled from the record, in `findPath` and `storedIdFrom` of any collection, and in `path` and
-  `ifMatchPath` of a collection sent one record at a time.
+- `${RECORD:field}` is filled from the record, in `findPath`, `storedIdFrom` and `fieldsFrom` of any collection, and
+  in `path` and `ifMatchPath` of a collection sent one record at a time.
 
-Values in paths are URL-encoded, and values in data files are escaped as JSON string content. A placeholder without a
-value is an error.
+Values in paths are URL-encoded, values in data files and in the strings of a search body are escaped as JSON string
+content, and values in `where` are used as they are. A placeholder without a value is an error.
 
 In TypeScript, `envPlaceholder("STORE_ID")` and `recordPlaceholder("code")` return the placeholders, and compose into
 paths, such as `` `/api/inventory/products/${recordPlaceholder("productId")}` ``. They keep the placeholder syntax in
@@ -127,6 +168,7 @@ import { InstalledModules } from "@virtocommerce/test-automation-framework/modul
 
 const CATALOG = { id: "VirtoCommerce.Catalog", minVersion: "3.1051.0" };
 const SHIPPING = { id: "VirtoCommerce.Shipping", minVersion: "3.1010.0" };
+const INVENTORY = { id: "VirtoCommerce.Inventory" };
 
 export const MANIFEST = {
   catalogs: { module: CATALOG, method: "POST", path: "/api/catalog/catalogs", send: "each" },
@@ -148,6 +190,28 @@ export const MANIFEST = {
       searchPath: "/api/shipping/search",
       criteria: { storeId: envPlaceholder("STORE_ID"), codes: [recordPlaceholder("code")] },
       match: "code",
+    },
+  },
+  productInventories: {
+    module: INVENTORY,
+    method: "PUT",
+    path: `/api/inventory/products/${recordPlaceholder("productId")}`,
+    send: "each",
+    key: ["sku", "fulfillmentCenterId"],
+    fieldsFrom: {
+      productId: {
+        path: "/api/catalog/listentries",
+        body: {
+          keyword: recordPlaceholder("sku"),
+          responseGroup: "withProducts",
+          searchInChildren: true,
+          searchInVariations: true,
+          take: 20,
+        },
+        list: "results",
+        where: { code: recordPlaceholder("sku"), type: "product" },
+        value: "id",
+      },
     },
   },
 } as const satisfies Manifest;

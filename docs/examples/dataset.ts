@@ -14,6 +14,7 @@ import { InstalledModules } from "@virtocommerce/test-automation-framework/modul
 
 const CATALOG = { id: "VirtoCommerce.Catalog", minVersion: "3.1051.0" };
 const SHIPPING = { id: "VirtoCommerce.Shipping", minVersion: "3.1010.0" };
+const INVENTORY = { id: "VirtoCommerce.Inventory" };
 
 export const MANIFEST = {
   catalogs: { module: CATALOG, method: "POST", path: "/api/catalog/catalogs", send: "each" },
@@ -35,6 +36,28 @@ export const MANIFEST = {
       searchPath: "/api/shipping/search",
       criteria: { storeId: envPlaceholder("STORE_ID"), codes: [recordPlaceholder("code")] },
       match: "code",
+    },
+  },
+  productInventories: {
+    module: INVENTORY,
+    method: "PUT",
+    path: `/api/inventory/products/${recordPlaceholder("productId")}`,
+    send: "each",
+    key: ["sku", "fulfillmentCenterId"],
+    fieldsFrom: {
+      productId: {
+        path: "/api/catalog/listentries",
+        body: {
+          keyword: recordPlaceholder("sku"),
+          responseGroup: "withProducts",
+          searchInChildren: true,
+          searchInVariations: true,
+          take: 20,
+        },
+        list: "results",
+        where: { code: recordPlaceholder("sku"), type: "product" },
+        value: "id",
+      },
     },
   },
 } as const satisfies Manifest;

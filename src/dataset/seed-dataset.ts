@@ -72,6 +72,8 @@ type Notify = (event: SeedEvent) => void;
  *   range of versions. Collections without records are skipped too.
  * - The manifest entries of the collections in the run are checked before the first request. A collection sent in one
  *   request cannot have a `parentField` or `${RECORD:field}` placeholders in its `path` and `ifMatchPath`.
+ * - The `fieldsFrom` lookups of a record fill its fields first; one that finds no candidate or more than one fails
+ *   the run.
  * - A record that the `findPath` of its collection finds is left as it is.
  * - The finisher of a collection runs right after the collection.
  * - The first failure stops the run. A success status with `succeeded: false` in the body also counts as a failure,

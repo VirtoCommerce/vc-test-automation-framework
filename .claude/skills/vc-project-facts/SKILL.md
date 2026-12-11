@@ -148,6 +148,11 @@ The roles and the commands hand work to each other through fixed paths. Use exac
   (the test's own title, without describe titles; one line per row of a table-driven test), the only link between a
   case and its tests. The reviewer writes its own `review-list.<project>.json` there; the healer's runs go to
   `.qa/runs/heal-<slug>/`.
+- When the contract's Verification runs one project on more than one configuration (`CONFIGURATION=<name>`), each of
+  those runs has its own files, named with the project and then the configuration: `report.<project>.<configuration>.json`,
+  `list.<project>.<configuration>.json` and the reviewer's `review-list.<project>.<configuration>.json`, every command
+  of that run led by the same `CONFIGURATION=<name>`. Wherever a role names `<project>` in a run record's file, it
+  reads `<project>.<configuration>` then. A project run on one configuration keeps `<project>` alone.
 - The judge's verdict is `.qa/judge/<contract-name>/judge-expert.json`. Before the first expert dispatch of a run the
   dispatcher renames an existing one to `judge-expert.previous.json`. The expert reads the verdict only when its
   dispatch says `judge re-dispatch`; any other time it ignores the file.
@@ -168,6 +173,12 @@ For example, for `restapi` in a suite at the repository root whose `commands.tes
 PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/KEY-1234/report.restapi.json npm test -- --project=restapi --no-deps tests/restapi/security/api-keys.spec.ts --repeat-each=3 --retries=0 --reporter=list,json
 PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/KEY-1234/list.restapi.json npx --no playwright test --list --no-deps --reporter=json --project=restapi --repeat-each=3 tests/restapi/security/api-keys.spec.ts
 node .claude/checks/reconcile-run.mts .qa/runs/KEY-1234/list.restapi.json .qa/runs/KEY-1234/report.restapi.json --contract=.qa/contracts/KEY-1234.md
+```
+
+The same project on a second configuration, `<name>`, when the Verification runs it on two:
+
+```shell
+CONFIGURATION=<name> PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/KEY-1234/report.restapi.<name>.json npm test -- --project=restapi --no-deps tests/restapi/security/api-keys.spec.ts --repeat-each=3 --retries=0 --reporter=list,json
 ```
 
 Set the variable the way the shell does it. For an npm script pass the arguments after `--`, once: a command that

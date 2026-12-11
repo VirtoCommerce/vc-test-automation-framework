@@ -45,9 +45,12 @@ Judge the diff and the files it touches, never the expert's account of them.
   easier next to it. An expected value that is not from the oracle's source is a fail.
 - `fails-when-behaviour-breaks`: see the next section. One proof per case, on its main assertion.
 - `skip-has-reason`: every skip comes from a `requirement` option of `testOptions` or the stand profile, with its
-  reason. A `test.skip`, a `test.fixme` but for an approved-unbuildable case (`expert.md`), a `test.fail` on a case
-  not under `## Platform defects`, and a skip without a reason, is a fail. Search the diff for each.
-- Approved-unbuildable cases go in the verdict's `approvedUnbuildable`, apart: never a fail, never a proof.
+  reason. A `test.skip`, a `test.fixme` but for an approved-unbuildable case or a parked defect (`expert.md`), a
+  `test.fail` on a case not under `## Platform defects`, and a skip without a reason, is a fail. Search the diff for
+  each.
+- Approved-unbuildable cases go in the verdict's `approvedUnbuildable`, and parked defects (a case under the effective
+  `## Platform defects` whose test is parked with `test.fixme`) in `parkedDefects`, apart: never a fail, never a
+  proof.
 
 ## Proving a Test Fails
 
@@ -56,10 +59,15 @@ fail: prove it, with the script, on a copy.
 
 1. Find the line of the test's main assertion, in the case's own `assert:` or `act and assert:` step, one `expect(...)`
    on a line of its own. You write nothing for the proof: the script changes the assertion itself, by its shape. A
-   `.not` is removed; `toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeUndefined` and `toBeDefined` become their opposites;
-   one expected value (`toBe`, `toEqual`, `toHaveText`, `toContain`, `toHaveLength`, …) written as a literal, a name or a
-   member chain is replaced by another value; `toEqual`, `toStrictEqual` and `toMatchObject` with an object, an array,
-   `arrayContaining` or `objectContaining` get their first literal changed. Refused, so judge from the assertion and
+   `.not` is removed; `toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeUndefined` and `toBeDefined`, and the locator states
+   `toBeDisabled`, `toBeEnabled`, `toBeVisible` and `toBeHidden`, become their opposites; the other locator states
+   (`toBeChecked`, `toBeEditable`, `toBeEmpty`, `toBeAttached`, `toBeFocused`, `toBeInViewport`), and any of them with
+   only its options, get a `.not`; one expected value (`toBe`, `toEqual`, `toHaveText`, `toContain`, `toHaveLength`, …)
+   written as a literal, a name or a member chain is replaced by another value; `toEqual`, `toStrictEqual` and
+   `toMatchObject` with an object, an array, `arrayContaining` or `objectContaining` get their first literal changed.
+   When the expected value starts on a line after the `expect(...)` (`toEqual(` with its object on the next line), give
+   the line where the value starts: the script changes it there, and names that line when given the `expect` line.
+   Refused, so judge from the assertion and
    say so: a bound (`toBeGreaterThan`, `toBeLessThan` and their `OrEqual` forms: check that the limit is the oracle's
    and the tightest), a matcher with a second argument or a key (`toHaveAttribute`, `toHaveCSS`, `toHaveScreenshot`,
    `toBeCloseTo`), a call as the expected value, a line with more than one assertion, an assertion in a hook, one

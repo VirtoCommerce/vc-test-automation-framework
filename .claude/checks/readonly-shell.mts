@@ -133,9 +133,9 @@ const OUTPUT_VARIABLE = "PLAYWRIGHT_JSON_OUTPUT_FILE=";
 const CONFIGURATION_VARIABLE = "CONFIGURATION=";
 const REVIEWER_AGENT = "vc-qa-reviewer";
 const REVIEWER_OUTPUT =
-  /^PLAYWRIGHT_JSON_OUTPUT_FILE=\.qa\/runs\/(?![Hh][Ee][Aa][Ll]-)[\w-]+\/review-list\.[\w-]+\.json$/;
+  /^PLAYWRIGHT_JSON_OUTPUT_FILE=\.qa\/runs\/(?![Hh][Ee][Aa][Ll]-)[\w-]+\/review-list\.[\w-]+(?:\.(?<configuration>[\w-]+))?\.json$/;
 const HEALER_REVIEW_OUTPUT =
-  /^PLAYWRIGHT_JSON_OUTPUT_FILE=\.qa\/runs\/heal-[a-z0-9]+(-[a-z0-9]+)*\/review-list\.[\w-]+\.json$/;
+  /^PLAYWRIGHT_JSON_OUTPUT_FILE=\.qa\/runs\/heal-[a-z0-9]+(-[a-z0-9]+)*\/review-list\.[\w-]+(?:\.(?<configuration>[\w-]+))?\.json$/;
 const NPX = "npx";
 const NPM = "npm";
 const NPX_NO_INSTALL = "--no";
@@ -354,12 +354,32 @@ function withoutConfiguration(tokens: readonly string[], config: SuiteConfig): r
   return known && rest[index]?.startsWith(CONFIGURATION_VARIABLE) !== true ? rest : undefined;
 }
 
-function withoutOutputAssignment(tokens: readonly string[], agent: string | undefined): readonly string[] | undefined {
+/**
+ * The words without the output file that leads a listing, when the agent may write it: `review-list.<project>.json`,
+ * or `review-list.<project>.<configuration>.json` only when `configuration` is the one the command names, so a run
+ * record keeps one listing per project and configuration and never names a configuration the listing did not use.
+ */
+function withoutOutputAssignment(
+  tokens: readonly string[],
+  agent: string | undefined,
+  configuration: string | undefined,
+): readonly string[] | undefined {
   const [first = ""] = tokens;
   if (!first.startsWith(OUTPUT_VARIABLE)) {
     return tokens;
   }
-  return outputPatternOf(agent)?.test(first) === true ? tokens.slice(1) : undefined;
+  const match = outputPatternOf(agent)?.exec(first);
+  const named = match?.groups?.["configuration"];
+  return match !== null && match !== undefined && (named === undefined || named === configuration)
+    ? tokens.slice(1)
+    : undefined;
+}
+
+/** The configuration a command names with `CONFIGURATION=<name>`, once {@link withoutConfiguration} accepted it. */
+function configurationOf(words: readonly string[], tokens: readonly string[]): string | undefined {
+  return words.length === tokens.length
+    ? undefined
+    : words.find((word) => word.startsWith(CONFIGURATION_VARIABLE))?.slice(CONFIGURATION_VARIABLE.length);
 }
 
 /**
@@ -373,7 +393,8 @@ function withoutOutputAssignment(tokens: readonly string[], agent: string | unde
  * tool whose next word is a flag), or `npm exec --prefix <suiteDir> --no --` for a suite that is its own npm project,
  * so npm never fetches a package. Only `vc-qa-reviewer` may lead the listing with
  * `PLAYWRIGHT_JSON_OUTPUT_FILE=.qa/runs/<contract-name>/review-list.<project>.json`, `<contract-name>` not starting
- * with `heal-`, and `vc-qa-healer` only with the directory `heal-<slug>`. Any of these may be led, or the listing's
+ * with `heal-`, and `vc-qa-healer` only with the directory `heal-<slug>`; the file is
+ * `review-list.<project>.<configuration>.json` only in a command that names that configuration. Any of these may be led, or the listing's
  * output file followed, by one `CONFIGURATION=<name>` that names a configuration of the suite
  * (`<suiteDir>/configurations/<name>.json`). No chaining, substitution, redirection, quoting, globbing or variable
  * expansion.
@@ -393,7 +414,7 @@ export function isReadOnlyCommand(command: string, agent: string | undefined, co
   if (tokens === undefined) {
     return false;
   }
-  const bare = withoutOutputAssignment(tokens, agent);
+  const bare = withoutOutputAssignment(tokens, agent, configurationOf(words, tokens));
   if (bare === undefined) {
     return false;
   }

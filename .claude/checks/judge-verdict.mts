@@ -1,3 +1,5 @@
+import type { ContractReferences } from "./contract.mts";
+
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -14,6 +16,7 @@ const PROOF_ROLE: JudgeRole = "expert";
 const PROOF_CRITERION = "fails-when-behaviour-breaks";
 const PROOF_KINDS = ["mechanical", "reasoned"] as const;
 const UNBUILDABLE_FIELD = "approvedUnbuildable";
+const PARKED_FIELD = "parkedDefects";
 const NOT_RUN = "notRun";
 
 function problem(text: string): string {
@@ -52,7 +55,8 @@ export function criteriaOf(role: JudgeRole, directory: string = DEFAULT_CRITERIA
  * The expert's verdict records how its cases were proved: `proofs` holds the whole numbers `mechanical` (cases proved
  * with `prove-fails`) and `reasoned` (cases judged from the assertion), at least one case in all. Without a single
  * mechanical proof the criterion `fails-when-behaviour-breaks` may pass only with a non-empty `proofs.explanation` of why none
- * could be. A verdict whose every case is approved-unbuildable proves none. `notRun`, when present, counts the cases whose
+ * could be. A verdict whose every case is approved-unbuildable or a parked defect proves none: neither kind is counted
+ * here, because its test never runs. `notRun`, when present, counts the cases whose
  * proof `prove-fails` could not run (the stand, Playwright, the worktree or the facts failed, not a refusal of the
  * assertion's shape): such a case is unproven, never reasoned instead, so the criterion cannot pass while it is above 0.
  */
@@ -110,50 +114,77 @@ function readTextFile(path: string): string | undefined {
   }
 }
 
+/** A list of the expert's verdict of cases whose test never runs, and where the contract must name each of them. */
+type NeverRun = {
+  field: string;
+  approved: (references: ContractReferences) => string[];
+  refusal: string;
+};
+
 /**
- * The expert's `approvedUnbuildable`, when present, lists distinct case ids, each one the contract (the verdict's
- * `subject`) approves as not buildable yet. A `test.fixme` of any other case is a failure, never counted here.
+ * The expert's cases whose test never runs, each list checked against the contract (the verdict's `subject`):
+ * `approvedUnbuildable`, the cases it approves as not buildable yet, and `parkedDefects`, the cases it lists under its
+ * effective `## Platform defects` whose test is parked (`test.fixme`) as the framework's rules or the repository's own
+ * override of "Platform Defects" allow. A `test.fixme` of any other case is a failure, never counted here.
  */
-function unbuildableProblems(
+const NEVER_RUN: readonly NeverRun[] = [
+  {
+    field: UNBUILDABLE_FIELD,
+    approved: (references) => references.notBuildable,
+    refusal: "the contract does not approve as not buildable yet",
+  },
+  {
+    field: PARKED_FIELD,
+    approved: (references) => references.platformDefects,
+    refusal: `the contract does not list under ## Platform defects`,
+  },
+];
+
+function neverRunProblems(
   json: Record<string, unknown>,
   readContract: (path: string) => string | undefined,
 ): { problems: string[]; coversEveryCase: boolean } {
-  const listed = json[UNBUILDABLE_FIELD];
-  if (listed === undefined) {
-    return { problems: [], coversEveryCase: false };
-  }
-  if (!Array.isArray(listed) || listed.some((id) => typeof id !== "string" || id.trim() === "")) {
-    return { problems: [problem(`${UNBUILDABLE_FIELD} is not a list of case ids`)], coversEveryCase: false };
-  }
-  const ids = listed.map(String);
-  const repeated = ids.find((id, index) => ids.indexOf(id) !== index);
-  if (repeated !== undefined) {
-    return { problems: [problem(`${UNBUILDABLE_FIELD} lists ${repeated} twice`)], coversEveryCase: false };
-  }
-  if (ids.length === 0) {
-    return { problems: [], coversEveryCase: false };
-  }
-  const subject = typeof json["subject"] === "string" ? json["subject"] : "";
-  const contract = subject === "" ? undefined : readContract(subject);
-  if (contract === undefined) {
-    return {
-      problems: [
-        problem(`${UNBUILDABLE_FIELD} needs the contract as subject, and ${JSON.stringify(subject)} cannot be read`),
-      ],
-      coversEveryCase: false,
-    };
-  }
-  const references = contractReferences(contract);
-  const approved = references.notBuildable;
-  const liveCases = references.caseIds.filter((id) => !references.dropped.includes(id));
-  const problems = ids
-    .filter((id) => !approved.includes(id))
-    .map((id) =>
-      problem(
-        `${UNBUILDABLE_FIELD} names ${id}, which the contract does not approve as not buildable yet: its test.fixme is a failure`,
-      ),
+  const problems: string[] = [];
+  const named: string[] = [];
+  let references: ContractReferences | undefined;
+  for (const { field, approved, refusal } of NEVER_RUN) {
+    const listed = json[field];
+    if (listed === undefined) {
+      continue;
+    }
+    if (!Array.isArray(listed) || listed.some((id) => typeof id !== "string" || id.trim() === "")) {
+      problems.push(problem(`${field} is not a list of case ids`));
+      continue;
+    }
+    const ids = listed.map(String);
+    const repeated = ids.find((id, index) => ids.indexOf(id) !== index);
+    if (repeated !== undefined) {
+      problems.push(problem(`${field} lists ${repeated} twice`));
+      continue;
+    }
+    if (ids.length === 0) {
+      continue;
+    }
+    const subject = typeof json["subject"] === "string" ? json["subject"] : "";
+    const contract = subject === "" ? undefined : readContract(subject);
+    if (contract === undefined) {
+      problems.push(problem(`${field} needs the contract as subject, and ${JSON.stringify(subject)} cannot be read`));
+      continue;
+    }
+    references ??= contractReferences(contract);
+    const allowed = approved(references);
+    problems.push(
+      ...ids
+        .filter((id) => !allowed.includes(id))
+        .map((id) => problem(`${field} names ${id}, which ${refusal}: its test.fixme is a failure`)),
     );
-  return { problems, coversEveryCase: liveCases.length > 0 && liveCases.every((id) => ids.includes(id)) };
+    named.push(...ids);
+  }
+  const liveCases = references?.caseIds.filter((id) => !references?.dropped.includes(id)) ?? [];
+  return {
+    problems,
+    coversEveryCase: problems.length === 0 && liveCases.length > 0 && liveCases.every((id) => named.includes(id)),
+  };
 }
 
 type Criterion = { name: string; pass: boolean | undefined; evidence: unknown };
@@ -194,7 +225,8 @@ function criteriaProblems(entries: readonly unknown[], expected: readonly string
  * Checks a judge's verdict file against its role's criteria file: the role matches, the subject is named, every
  * criterion of the role answered once with true or false and non-empty evidence, no other criterion, the verdict is
  * `pass` exactly when every criterion passes, and, for the expert, the `proofs` record of `proofProblems` and the
- * `approvedUnbuildable` cases of `unbuildableProblems`. Returns one line per problem; an empty list is a good file.
+ * `approvedUnbuildable` and `parkedDefects` cases of `neverRunProblems`. Returns one line per problem; an empty list is
+ * a good file.
  *
  * @throws Error when the role's criteria file cannot be read or lists no criteria.
  */
@@ -226,10 +258,12 @@ export function checkJudgeVerdict(
   }
   problems.push(...criteriaProblems(criteria, criteriaOf(role, directory), role));
   if (role === PROOF_ROLE) {
-    const unbuildable = unbuildableProblems(json, readContract);
-    problems.push(...unbuildable.problems, ...proofProblems(json, criteria, unbuildable.coversEveryCase));
-  } else if (json[UNBUILDABLE_FIELD] !== undefined) {
-    problems.push(problem(`${UNBUILDABLE_FIELD} belongs only to the expert's verdict`));
+    const neverRun = neverRunProblems(json, readContract);
+    problems.push(...neverRun.problems, ...proofProblems(json, criteria, neverRun.coversEveryCase));
+  } else {
+    for (const { field } of NEVER_RUN.filter(({ field: name }) => json[name] !== undefined)) {
+      problems.push(problem(`${field} belongs only to the expert's verdict`));
+    }
   }
   const answers = criteria.flatMap((entry) => (isRecord(entry) && typeof entry["pass"] === "boolean" ? [entry] : []));
   const failed = answers.find((entry) => entry["pass"] === false);

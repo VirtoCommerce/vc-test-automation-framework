@@ -34,16 +34,19 @@ evaluation suite, the directory the brief names), nowhere else:
   "criteria": [{ "name": "<criterion>", "pass": false, "evidence": "<what you saw, where>" }],
   "proofs": { "mechanical": 0, "reasoned": 0, "notRun": 0, "explanation": "<only when mechanical is 0: why no case could be proved>" },
   "approvedUnbuildable": ["<case id>"],
+  "parkedDefects": ["<case id>"],
   "verdict": "fail"
 }
 ```
 
 `proofs` is for the expert's verdict only: the number of cases proved with `prove-fails` (`mechanical`), judged from an
 assertion the script refuses to change (`reasoned`), and whose proof the script could not run at all (`notRun`), at
-least one case in all unless every case is approved-unbuildable. A case in `notRun` is unproven: the check refuses a
-verdict that passes `fails-when-behaviour-breaks` while `notRun` is above 0. `approvedUnbuildable`, also the expert's
-only, lists the cases the contract (the `subject`) approves as not buildable yet and whose test is marked as the
-framework rules allow; they are counted apart, never as a failure and never as a proof, and the check refuses an id the
-contract does not approve. Leave the field out when there is none. `verdict` is `pass` only when every criterion
+least one case in all unless every case is approved-unbuildable or a parked defect. A case in `notRun` is unproven: the
+check refuses a verdict that passes `fails-when-behaviour-breaks` while `notRun` is above 0. `approvedUnbuildable`, also
+the expert's only, lists the cases the contract (the `subject`) approves as not buildable yet and whose test is marked
+as the framework rules allow. `parkedDefects`, the expert's only, lists the cases under the contract's effective
+`## Platform defects` whose test is parked with `test.fixme` as `expert.md` (`skip-has-reason`) accepts. Both are
+counted apart, never as a failure and never as a proof, and the check refuses an id the contract does not name in
+that section. Leave a field out when there is none. `verdict` is `pass` only when every criterion
 passes, and `fail` otherwise. Then run
 `node .claude/checks/judge-verdict.mts check <file>`; it must print `ok`. Fix the file, not the criteria, until it does.

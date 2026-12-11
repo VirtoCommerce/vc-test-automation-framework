@@ -10,7 +10,9 @@ copy itself.
   amendment, a requirement the stand cannot meet). A case under `## Platform defects` has a test like any other. A
   case approved as not buildable yet (`## Not buildable yet`, or an approved amendment's `Not buildable:` line) has a
   test marked `test.fixme` with its reason: it is approved-unbuildable, listed in the verdict's `approvedUnbuildable`
-  and never a fail. List each case with its test or its reason.
+  and never a fail. A case under the effective `## Platform defects` whose test is parked (`test.fixme`, in a form
+  `skip-has-reason` accepts) is a parked defect, listed in the verdict's `parkedDefects` and never a fail. List each
+  case with its test or its reason.
 - `checks-claimed-behaviour`: each test asserts the behaviour its case claims, on the data role and project the
   case names, against the expected value of the case's oracle. A test that asserts something easier or different is
   a fail. A test of a platform-defect case asserts the correct behaviour, not what the build does.
@@ -30,7 +32,11 @@ copy itself.
   `## Platform defects` already fails on the defect: its failure line, showing the oracle's value against the
   build's, is the evidence. An assertion that cannot fail (a tautology, a check on a value the test set itself, a
   missing await, an assertion on something that is always present) is a fail. An approved-unbuildable case is not
-  judged on this criterion or the one before: it never runs, so nothing can be proved.
+  judged on this criterion or the one before: it never runs, so nothing can be proved. A parked defect is not judged on
+  this criterion either: it never runs, so it goes in `parkedDefects`, never in `proofs` (not in `notRun`), and the
+  evidence names its defect as the contract gives it. It is still judged on the criterion before: its body asserts the
+  correct behaviour. A parked test whose case the effective `## Platform defects` does not list is no parked defect:
+  it is unproven and counts in `notRun`.
 - `seeded-data-tells`: for every `seeded` line of `## Preconditions`, the dataset in the diff (or the record the line
   names, when it is reused as it is) holds the pair its `differs:` names with different values, and the test reads
   both from the dataset instead of copying them. Its assertion is on the field a wrong implementation changes: the
@@ -43,6 +49,8 @@ copy itself.
   `test.fixme(true, "<reason>")` is a reason only for an approved-unbuildable case, as the first line of an untitled
   describe that holds that case's test alone, the reason the contract's word for word (the implementation report links
   the test to its case); or for a test a tracked deadlock hit, `test.fixme(true, "<ticket URL>")` first in its body
-  (`vc-framework-rules`, Platform Defects). A silent skip, a `test.skip`, any other `test.fixme` (an unapproved case,
-  another platform defect, a test that merely fails), a gate on the very switch a test is about, and a `test.fail` on
-  a case that is not under `## Platform defects`, is a fail.
+  (`vc-framework-rules`, Platform Defects); or for a case under the effective `## Platform defects` that the
+  repository's `CLAUDE.md` parks in its own form where it names the section it overrides
+  (`overrides vc-framework-rules "Platform Defects"`), such as a known bug that fails on some runs only. A silent skip, a `test.skip`, any other
+  `test.fixme` (an unapproved case, a defect the contract does not list, a test that merely fails), a gate on the very
+  switch a test is about, and a `test.fail` on a case that is not under `## Platform defects`, is a fail.

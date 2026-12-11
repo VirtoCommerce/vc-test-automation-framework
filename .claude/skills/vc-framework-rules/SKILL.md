@@ -248,6 +248,10 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
     …
   });
   ```
+- A parked test never runs, so its case cannot be proved to fail. The judge counts it as a parked defect, apart from
+  the proofs, only when the case is under `## Platform defects` of the effective contract (an approved amendment may
+  restate that section). The same holds for a test parked in a repository's own form where its `CLAUDE.md` overrides
+  this section. A parked test whose case the contract does not list there is unproven.
 - `test.fail` is never used for anything else, and only the expert adds it, for a confirmed defect; the healer never
   does.
 

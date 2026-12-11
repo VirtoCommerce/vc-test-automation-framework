@@ -45,9 +45,12 @@ Judge the diff and the files it touches, never the expert's account of them.
   easier next to it. An expected value that is not from the oracle's source is a fail.
 - `fails-when-behaviour-breaks`: see the next section. One proof per case, on its main assertion.
 - `skip-has-reason`: every skip comes from a `requirement` option of `testOptions` or the stand profile, with its
-  reason. A `test.skip`, a `test.fixme` but for an approved-unbuildable case (`expert.md`), a `test.fail` on a case
-  not under `## Platform defects`, and a skip without a reason, is a fail. Search the diff for each.
-- Approved-unbuildable cases go in the verdict's `approvedUnbuildable`, apart: never a fail, never a proof.
+  reason. A `test.skip`, a `test.fixme` but for an approved-unbuildable case or a parked defect (`expert.md`), a
+  `test.fail` on a case not under `## Platform defects`, and a skip without a reason, is a fail. Search the diff for
+  each.
+- Approved-unbuildable cases go in the verdict's `approvedUnbuildable`, and parked defects (a case under the effective
+  `## Platform defects` whose test is parked with `test.fixme`) in `parkedDefects`, apart: never a fail, never a
+  proof.
 
 ## Proving a Test Fails
 

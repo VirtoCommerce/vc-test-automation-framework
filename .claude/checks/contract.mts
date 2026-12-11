@@ -792,6 +792,8 @@ export type ContractReferences = {
   approved: boolean;
   /** The cases approved as not buildable yet: `## Not buildable yet` and approved amendments' `Not buildable:` lines. */
   notBuildable: string[];
+  /** The cases of the effective `## Platform defects` (an approved amendment may restate it): `- <case id>: …` entries. */
+  platformDefects: string[];
 };
 
 /**
@@ -809,18 +811,23 @@ export function contractReferences(markdown: string): ContractReferences {
   const effective = effectiveSections(parsed);
   const cases = sectionLines(effective, "Cases");
   const rows = hasText(cases) ? checkCases(cases, undefined, undefined).rows : [];
+  const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "").filter((caseId) => caseId !== "");
+  const platformDefects = sectionLines(effective, PLATFORM_DEFECTS_SECTION)
+    .map((line) => NOT_BUILDABLE_ENTRY.exec(line.trim())?.[1] ?? "")
+    .filter((caseId) => caseIds.includes(caseId));
   const observedReports = rows
     .flatMap((row) => sourceParts(row.oracle))
     .filter((part) => part.text.startsWith(OBSERVED))
     .map((part) => RECORDED.exec(part.text.slice(OBSERVED.length).trim())?.[2]?.trim() ?? "")
     .filter((path) => REPORT_PATH.test(path));
   return {
-    caseIds: rows.map((row) => row.name.split(/\s+/)[0] ?? "").filter((caseId) => caseId !== ""),
+    caseIds,
     dropped: droppedCases(parsed),
     observedReports: [...new Set(observedReports)],
     sourceFiles: [...new Set(sectionLines(parsed, "Source").flatMap(localStateFiles))],
     approved: parsed.some((section) => section.heading === APPROVAL_SECTION),
     notBuildable: [...new Set(notBuildableCases(effective).map(({ caseId }) => caseId))].filter((id) => id !== ""),
+    platformDefects: [...new Set(platformDefects)],
   };
 }
 

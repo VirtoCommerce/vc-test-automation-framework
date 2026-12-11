@@ -81,9 +81,12 @@ that changes (from and to), a `Drops:` line with the cases no test will cover wh
 changes the text of a section (`## Verification`, `## Platform defects`, `## Stand needs`, `## Cases`,
 `## Building blocks`, `## Preconditions`, `## Not buildable yet`, `## Observed only`, the scope sections) restates the
 whole section after the reason, under a `#### <section>` subheading, up to the next subheading or the approval line;
-`## Source`, `## Approval` and the amendments themselves are never restated. Every check, the judge and the reviewer
-read the effective contract: the base with each approved amendment's restatements applied in the order written, the
-later of two winning. It
+`## Source`, `## Approval` and the amendments themselves are never restated. A case that cannot be built yet is added
+by the `Not buildable:` line alone: a `#### Not buildable yet` restatement changes only the entries the section already
+lists, and never names a case a `Not buildable:` line adds (the check fails a case counted twice). Every check, the
+judge and the reviewer read the effective contract: the base with each approved amendment's restatements applied in
+the order written, the later of two winning; its cases not buildable yet are the effective `## Not buildable yet`
+entries and the approved amendments' `Not buildable:` lines. It
 counts only with an `Approved: <who>, <date>` line; an unapproved amendment, or one without `Cases:` and `Changes:`,
 fails the check. The base contract's approval is
 one such line under `## Approval`. Either line may end `(relayed: "<the person's words>")`. Only a person writes it,

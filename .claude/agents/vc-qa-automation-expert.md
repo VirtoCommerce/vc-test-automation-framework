@@ -57,7 +57,9 @@ changes>` entry to `## Amendments` as `vc-plan-implementation` Step 5 shows: `Ca
 `Drops: <case ids>` when no test will cover a case, `Not buildable: <case id>: <reason>` for one that cannot be built
 yet, then why. When it changes the text of a section (the Verification command, the platform defects, the stand
 needs, a case row), restate that whole section after the reason under `#### <section>`: the checks read the base with
-the approved restatements, never your prose. Write no `Approved:` line: a person writes it, or the
+the approved restatements, never your prose. The `Not buildable:` line alone adds a case that cannot be built yet:
+never list that case in a `#### Not buildable yet` restatement too, or the check counts it twice and fails. Write no
+`Approved:` line: a person writes it, or the
 dispatching `/vc-qa` or `/vc-qa-implement` session quoting them; an unapproved amendment fails the contract check. Report
 it. While it is pending, implement and run what the cases it does not name allow, report the named ones as blocked by
 it, and the run as partial, never done.

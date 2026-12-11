@@ -321,7 +321,8 @@ nothing.
 A case that cannot be built yet, such as one that needs an endpoint that does not exist, a live integration the stand
 lacks or data the stand cannot hold, is decided by you: the planner asks, and on your yes lists it under
 `## Not buildable yet` with the reason, which your approval of the contract approves (during implementation, an
-amendment with a `Not buildable: <case id>: <reason>` line does the same). Its test is written and marked
+amendment with a `Not buildable: <case id>: <reason>` line does the same, and that line alone adds the case: the
+amendment does not also list it in a restated `## Not buildable yet`). Its test is written and marked
 `test.fixme(true, "<the contract's reason>")` in its own untitled describe, and the judge counts it as approved-unbuildable,
 never as a failure. A test that a tracked platform deadlock hit, such as a SQL Server deadlock on concurrent deletes,
 is marked `test.fixme(true, "<ticket URL>")` in its body on your word; any other `test.fixme` is a failure. When

@@ -448,30 +448,42 @@ function notBuildableCases(sections: Section[]): NotBuildable[] {
 
 /**
  * Each case approved as not buildable yet names a case of `## Cases` once, with a reason, and is not also a platform
- * defect: a defect's test runs and fails, an unbuildable case's test is never run.
+ * defect: a defect's test runs and fails, an unbuildable case's test is never run. An amendment adds a case with its
+ * `Not buildable:` line alone: the effective `## Not buildable yet` (the base's, or an approved `#### Not buildable yet`
+ * restatement) never lists a case such a line adds, or the case would be counted twice.
  */
 function checkNotBuildable(sections: Section[], rows: CaseRow[]): string[] {
   const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "");
   const defects = sections
     .filter(({ heading }) => heading === PLATFORM_DEFECTS_SECTION)
     .flatMap(({ lines }) => lines.map((line) => NOT_BUILDABLE_ENTRY.exec(line.trim())?.[1] ?? ""));
+  const listed = `## ${NOT_BUILDABLE_SECTION}`;
   const problems: string[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   for (const { caseId, reason, where } of notBuildableCases(sections)) {
+    const first = seen.get(caseId);
     if (caseId === "") {
       problems.push(problem(`${where} line "${reason}" is not - <case id>: <why it cannot be built yet>`));
     } else if (!caseIds.includes(caseId)) {
       problems.push(problem(`${where} names ${caseId}, which is not a case of ## Cases`));
     } else if (reason === "") {
       problems.push(problem(`${where} gives ${caseId} no reason: say why it cannot be built yet`));
-    } else if (seen.has(caseId)) {
+    } else if (first === listed && where !== listed) {
+      problems.push(
+        problem(
+          `${where} adds ${caseId} with its Not buildable: line, and ${listed} already lists it: an amendment adds a case with that line alone and never lists it in a #### ${NOT_BUILDABLE_SECTION} restatement`,
+        ),
+      );
+    } else if (first !== undefined) {
       problems.push(problem(`${where} names ${caseId} again: a case is not buildable once, for one reason`));
     } else if (defects.includes(caseId)) {
       problems.push(
         problem(`${where} names ${caseId}, which is also under ## ${PLATFORM_DEFECTS_SECTION}: it is one or the other`),
       );
     }
-    seen.add(caseId);
+    if (first === undefined) {
+      seen.set(caseId, where);
+    }
   }
   const section = sections.find(({ heading }) => heading === NOT_BUILDABLE_SECTION);
   if (section !== undefined && !hasText(section.lines)) {

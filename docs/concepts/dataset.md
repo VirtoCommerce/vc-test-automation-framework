@@ -61,7 +61,7 @@ such fields, by field name, with a lookup for each:
 | Field   | Meaning                                                                                                   |
 | ------- | --------------------------------------------------------------------------------------------------------- |
 | `path`  | The path of the lookup                                                                                    |
-| `body`  | The body of a search, sent with `POST`. Without it, the lookup is a `GET`                                 |
+| `body`  | The body of a search, an object or an array, sent with `POST`. Without it, the lookup is a `GET`          |
 | `list`  | Where the candidates are in the answer, such as `results`. Without it, the answer is a list or one entity |
 | `where` | The values a candidate must have, by field, compared as text. Without it, every candidate is kept         |
 | `value` | Where the value is in the candidate found, such as `id`                                                   |
@@ -78,9 +78,15 @@ finds the identifier of its product by the product's code, and its path uses the
 
 A lookup reads what the platform stores at that moment, so it should read the database, not the search index. An
 entity that an earlier collection of the same run created is stored but not yet indexed, the more so when the seed
-turns indexing off. For catalog items, `/api/catalog/listentries` searches the database and lists products and
-categories together, so `where` checks the `type` as well as the code; `/api/catalog/search/products` reads the
-index, and lists its candidates at `items`.
+turns indexing off. For products, `POST /api/catalog/{catalogId}/products-by-codes` with the codes as an array body,
+such as `[recordPlaceholder("sku")]`, reads the database by the exact code and answers a list. Without the catalog,
+`/api/catalog/listentries` searches the database by keyword and lists products and categories together, so `where`
+checks the `type` as well as the code. `/api/catalog/search/products` reads the index, and lists its candidates at
+`items`.
+
+Every looked-up field is sent with the record. A value that only another lookup needs, such as the catalog of the
+store in the path of `products-by-codes`, is better a `${ENV:key}` placeholder of the run than a lookup of its own,
+which would add a field the endpoint does not take.
 
 Prefer `fieldsFrom` to a finisher for such a value: it is declared in the manifest, so whoever reads the manifest sees
 every request the seed sends, and its failure names the record. A finisher remains the way to do work the records do

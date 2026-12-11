@@ -82,9 +82,13 @@ never its manifest key (`organizationMemberships`); the contract check refuses a
     price list or an outlet that an earlier collection created: one lookup per field, by the entity's code or outer
     id, with a `where` on that exact key so a keyword search that also finds a near match cannot pick it. The seed
     fails when the lookup finds none or more than one. The lookup must read the database, not the search index:
-    what the seed just created is not indexed yet (for catalog items, `/api/catalog/listentries`, with `type` in the
-    `where`, never `/api/catalog/search/products`). Never a finisher for such a value: the manifest then shows every
-    request the seed sends;
+    what the seed just created is not indexed yet (for products, `POST /api/catalog/{catalogId}/products-by-codes`
+    with the codes as an array body, or `/api/catalog/listentries` with `type` in the `where`; never
+    `/api/catalog/search/products`). A value only the lookup needs, such as the store's catalog, is an `${ENV:key}`
+    placeholder, not a lookup of its own, because every looked-up field is sent with the record. Never a finisher
+    for such a value: the manifest then shows every request the seed sends. When the seed creates the entity through
+    an endpoint that takes the id, give the record its id in the dataset instead and reference it directly; a lookup
+    is for ids the platform or an integration assigns;
   - a finisher only for work the records do not describe (a status, a password, publishing what was just seeded),
     run right after the collection.
 - **A record**: one JSON file per record in the collection's directory (its name in kebab case), named after the role

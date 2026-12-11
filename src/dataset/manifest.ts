@@ -35,8 +35,11 @@ export interface StoredIdLookup {
 export interface FieldLookup {
   /** The path of the lookup, such as `/api/catalog/search/products`. */
   readonly path: UrlPath;
-  /** The body of a search, sent with `POST`. Without it, the lookup is a `GET`. */
-  readonly body?: Readonly<Record<string, unknown>> | undefined;
+  /**
+   * The body of a search, sent with `POST`: an object, such as search criteria, or an array, such as the codes to
+   * find. Without it, the lookup is a `GET`.
+   */
+  readonly body?: Readonly<Record<string, unknown>> | readonly unknown[] | undefined;
   /** The path of the list of candidates in the answer, such as `results`. */
   readonly list?: string | undefined;
   /**

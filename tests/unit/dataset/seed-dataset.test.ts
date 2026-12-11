@@ -469,6 +469,35 @@ test.describe("seedDataset looked-up fields", () => {
     ]);
   });
 
+  test("sends an array as the body of a search, with its placeholders filled in", async () => {
+    const manifest = {
+      availabilities: {
+        module: MODULE,
+        method: "POST",
+        path: "/api/availabilities",
+        send: "each",
+        key: "sku",
+        fieldsFrom: {
+          productId: {
+            path: `/api/catalog/${envPlaceholder("CATALOG")}/products-by-codes`,
+            body: [recordPlaceholder("sku")],
+            where: { code: recordPlaceholder("sku") },
+            value: "id",
+          },
+        },
+      },
+    } as const;
+    const searched = "POST /api/catalog/catalog%201/products-by-codes";
+    replies = { [searched]: json(200, [{ id: "product-guid", code: 'SKU "1"' }]) };
+
+    await seed(manifest, { availabilities: [{ sku: 'SKU "1"' }] }, { placeholders: { CATALOG: "catalog 1" } });
+
+    expect(received).toEqual([
+      { request: searched, body: ['SKU "1"'] },
+      { request: "POST /api/availabilities", body: { sku: 'SKU "1"', productId: "product-guid" } },
+    ]);
+  });
+
   test("keeps the candidates of a list answer whose field matches as text", async () => {
     const manifest = {
       priorities: {

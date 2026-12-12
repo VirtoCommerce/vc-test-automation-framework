@@ -94,6 +94,9 @@ const TEXT_MATCHERS = [
   "toHaveTitle",
 ];
 const CONTAINER_MATCHERS = ["toEqual", "toStrictEqual", "toMatchObject"];
+/** Text matchers of a locator that also take an array, one expected text per element. */
+const ARRAY_TEXT_MATCHERS = ["toHaveText", "toContainText"];
+const APPENDED_ELEMENT = jsonString(MUTATION_SUFFIX);
 const UNORDERED = "arrayContaining";
 const CONTAINING = [UNORDERED, "objectContaining"];
 const OPPOSITES: Readonly<Record<string, string>> = {
@@ -372,12 +375,70 @@ function replacement(node: AstNode, text: string): Edit {
   return { start: node.start, end: node.end, text };
 }
 
-/** The text a reference argument is replaced by: a value of another type than it, chosen by what the matcher takes. */
+/**
+ * The text a reference argument is replaced by: a value of another type than it, chosen by what the matcher takes. A
+ * reference may hold an array (`toHaveText(LABELS)`, `toEqual(list)`), which the source alone does not show, so for
+ * text and container matchers the replacement looks at the value when the test runs: an array gets one more element,
+ * `__mutated__`, and stays an array, so the matcher still compares the lists and fails on the difference.
+ */
 function referenceMutation(name: string, source: string): string {
   if (NUMERIC_MATCHERS.includes(name)) {
     return `(${source}) + 1`;
   }
-  return TEXT_MATCHERS.includes(name) ? ["`${", source, "}", MUTATION_SUFFIX, "`"].join("") : `[${source}]`;
+  if (!TEXT_MATCHERS.includes(name) && !CONTAINER_MATCHERS.includes(name)) {
+    return `[${source}]`;
+  }
+  const other = TEXT_MATCHERS.includes(name) ? ["`${", "expected}", MUTATION_SUFFIX, "`"].join("") : "[expected]";
+  return `((expected) => (Array.isArray(expected) ? [...expected, ${APPENDED_ELEMENT}] : ${other}))(${source})`;
+}
+
+/** An element of an array literal whose value is read without a side effect: a literal, a reference or `...reference`. */
+function isPlainElement(element: unknown): boolean {
+  const inner = unwrapped(element);
+  if (isNode(inner) && inner.type === "SpreadElement") {
+    return isReference(inner["argument"]);
+  }
+  return isLiteral(inner) || isReference(inner);
+}
+
+/**
+ * The array literal an element can be appended to: the expected value itself (`[...LABELS]`, `[first, second]`) or the
+ * array of an `expect.arrayContaining`, when every element is plain ({@link isPlainElement}).
+ */
+function appendableArray(node: unknown): AstNode | undefined {
+  const inner = unwrapped(node);
+  if (isContaining(inner) && nameOf(isNode(inner["callee"]) ? inner["callee"]["property"] : undefined) === UNORDERED) {
+    const args = argumentsOf(inner);
+    return args.length === 1 ? appendableArray(args[0]) : undefined;
+  }
+  if (!isNode(inner) || inner.type !== "ArrayExpression" || !Array.isArray(inner["elements"])) {
+    return undefined;
+  }
+  return inner["elements"].every(isPlainElement) ? inner : undefined;
+}
+
+/** The edit that appends the element `"__mutated__"` to an array literal: the expected list gets one entry no actual has. */
+function appendedElement(array: AstNode): Edit {
+  const elements = Array.isArray(array["elements"]) ? array["elements"] : [];
+  const last = elements.at(-1);
+  if (isNode(last)) {
+    return { start: last.end, end: last.end, text: `, ${APPENDED_ELEMENT}` };
+  }
+  return { start: array.end - 1, end: array.end - 1, text: APPENDED_ELEMENT };
+}
+
+/**
+ * The edit of an object, array or `arrayContaining`/`objectContaining` expected value: its first literal changed, or,
+ * when it holds none, an element appended to an array of plain elements.
+ */
+function containerEdit(argument: AstNode): Edit | undefined {
+  const found = firstLiteral(argument);
+  if (found !== undefined) {
+    const changed = found.unordered ? unorderedMutation(found.literal) : mutationOf(found.literal);
+    return changed === undefined ? undefined : replacement(found.literal, changed);
+  }
+  const array = appendableArray(argument);
+  return array === undefined ? undefined : appendedElement(array);
 }
 
 function argumentEdit(matcher: MatcherCall, argument: AstNode, source: string): Edit | undefined {
@@ -389,12 +450,11 @@ function argumentEdit(matcher: MatcherCall, argument: AstNode, source: string): 
     return replacement(argument, referenceMutation(matcher.name, source.slice(argument.start, argument.end)));
   }
   if (CONTAINER_MATCHERS.includes(matcher.name) && !isReference(argument)) {
-    const found = firstLiteral(argument);
-    if (found === undefined) {
-      return undefined;
-    }
-    const changed = found.unordered ? unorderedMutation(found.literal) : mutationOf(found.literal);
-    return changed === undefined ? undefined : replacement(found.literal, changed);
+    return containerEdit(argument);
+  }
+  const inner = unwrapped(argument);
+  if (ARRAY_TEXT_MATCHERS.includes(matcher.name) && isNode(inner) && inner.type === "ArrayExpression") {
+    return containerEdit(inner);
   }
   return undefined;
 }
@@ -437,10 +497,14 @@ function editOf(call: AstNode, line: number, source: string): Edit | undefined {
  *   opposite;
  * - a matcher with one expected value (`toBe`, `toEqual`, `toHaveText`, ...): a number becomes its value plus one, a
  *   string or plain template itself with `__mutated__` appended, a boolean its opposite, a name or member chain
- *   (`expected`, `data.cart.id`) a value of another type (plus one, the text with `__mutated__`, or in an array);
+ *   (`expected`, `data.cart.id`) a value of another type (plus one, the text with `__mutated__`, or in an array), except
+ *   that under a text matcher, `toEqual` or `toStrictEqual` a reference that holds an array when the test runs
+ *   (`toHaveText(LABELS)`, `toEqual(list)`) stays an array with the element `"__mutated__"` appended;
  * - `toEqual`, `toStrictEqual` and `toMatchObject` with an object, an array, or `expect.arrayContaining` or
- *   `objectContaining`: the first literal inside it is changed as above, except inside an `arrayContaining`, where it
- *   becomes the text of its value with `__mutated__` appended, so it cannot equal another element.
+ *   `objectContaining`, and `toHaveText` and `toContainText` with an array: the first literal inside it is changed as
+ *   above, except inside an `arrayContaining`, where it becomes the text of its value with `__mutated__` appended, so it
+ *   cannot equal another element; an array (or the array of an `arrayContaining`) that holds no literal but only names,
+ *   member chains and their spreads (`[...LABELS]`, `[first, second]`) gets the element `"__mutated__"` appended.
  *
  * The line must hold that assertion and no other: every `expect` chain that starts on the line or has an argument there
  * counts, whatever its matcher, so an assertion that cannot be proved is never credited by its neighbour. A bound
@@ -461,7 +525,7 @@ export function mutateAssertion(source: string, line: number, testLine?: number)
   const edit = call === undefined ? undefined : editOf(call, line, source);
   if (edit === undefined) {
     throw problem(
-      `line ${line} has no assertion it can change: it needs one expect(...) chain with .not, with a matcher of ${Object.keys(OPPOSITES).join(", ")} and no argument, or with a matcher from ${[...new Set([...MATCHERS, ...CONTAINER_MATCHERS])].join(", ")} and one argument: a literal, a name or member chain, or an object, array, arrayContaining or objectContaining that holds a literal`,
+      `line ${line} has no assertion it can change: it needs one expect(...) chain with .not, with a matcher of ${Object.keys(OPPOSITES).join(", ")} and no argument, or with a matcher from ${[...new Set([...MATCHERS, ...CONTAINER_MATCHERS])].join(", ")} and one argument: a literal, a name or member chain, an object, array, arrayContaining or objectContaining that holds a literal, or an array or arrayContaining of only names, member chains and their spreads`,
     );
   }
   if (testLine !== undefined) {

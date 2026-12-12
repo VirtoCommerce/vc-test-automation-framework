@@ -58,8 +58,11 @@ fail: prove it, with the script, on a copy.
    on a line of its own. You write nothing for the proof: the script changes the assertion itself, by its shape. A
    `.not` is removed; `toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeUndefined` and `toBeDefined` become their opposites;
    one expected value (`toBe`, `toEqual`, `toHaveText`, `toContain`, `toHaveLength`, …) written as a literal, a name or a
-   member chain is replaced by another value; `toEqual`, `toStrictEqual` and `toMatchObject` with an object, an array,
-   `arrayContaining` or `objectContaining` get their first literal changed. Refused, so judge from the assertion and
+   member chain is replaced by another value (a name that holds an array, such as `toHaveText(LABELS)` or
+   `toEqual(list)`, stays an array with one more element); `toEqual`, `toStrictEqual` and `toMatchObject` with an
+   object, an array, `arrayContaining` or `objectContaining`, and `toHaveText` and `toContainText` with an array, get
+   their first literal changed, or, in an array of only names and spreads (`[...LABELS]`), one more element. Refused,
+   so judge from the assertion and
    say so: a bound (`toBeGreaterThan`, `toBeLessThan` and their `OrEqual` forms: check that the limit is the oracle's
    and the tightest), a matcher with a second argument or a key (`toHaveAttribute`, `toHaveCSS`, `toHaveScreenshot`,
    `toBeCloseTo`), a call as the expected value, a line with more than one assertion, an assertion in a hook, one

@@ -9,7 +9,10 @@ export class SharedListPage extends MainLayout {
   readonly listTitle: Locator;
   readonly lineItems: Locator;
   readonly addToCartControls: Locator;
-  /** "404" heading shown when the link is invalid or the list is no longer shared. */
+  /**
+   * Not-found page h1 shown when the link is invalid or the list is no longer shared: "404" up to 2.65.0,
+   * "Page not found" since the empty states of VCST-6952 (CI deploys the released frontend).
+   */
   readonly notFound: Locator;
 
   /** @param sharingKey - Key from the share link (the list's sharing setting id). */
@@ -19,6 +22,6 @@ export class SharedListPage extends MainLayout {
     this.listTitle = page.locator(".shared-list__name");
     this.lineItems = productItems(this.root);
     this.addToCartControls = page.getByTestId("add-to-cart-component");
-    this.notFound = page.getByRole("heading", { name: "404" });
+    this.notFound = page.getByRole("heading", { level: 1, name: /^(404|Page not found)$/ });
   }
 }

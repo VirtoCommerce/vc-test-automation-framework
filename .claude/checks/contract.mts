@@ -1,7 +1,7 @@
 import type { Section } from "./contract-sections.mts";
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import {
@@ -9,6 +9,7 @@ import {
   AMENDMENTS_HEADING,
   APPROVAL,
   APPROVAL_LINE,
+  allAmendments,
   amendmentEntries,
   approvedAmendments,
   effectiveContract,
@@ -80,6 +81,7 @@ const NOT_BUILDABLE_AMENDMENT = /^Not buildable:\s*(\S+?):\s*(.*)$/gim;
 const PRECONDITIONS_SECTION = "Preconditions";
 const VERIFICATION_SECTION = "Verification";
 const TEMPLATE_PLACEHOLDER = /<[a-z][^<>]*>/i;
+const MAX_DROPPED_SHOWN = 5;
 const NO_PRECONDITIONS = "None";
 const PRECONDITION_ENTRY = /^[-*]\s+([^:]+?):\s*(.*)$/;
 const PRECONDITION_PART = /;\s*(source|differs):\s*/;
@@ -587,6 +589,55 @@ function checkVerification(lines: string[] | undefined, markdown: string): strin
       ];
 }
 
+/** The spec files the commands of a `## Verification` text run, as {@link contractSeries} reads them. */
+function verificationSpecs(lines: readonly string[]): string[] {
+  return contractSeries([`## ${VERIFICATION_SECTION}`, ...lines].join("\n")).flatMap((series) => series.specs);
+}
+
+/**
+ * An amendment's `#### Verification` restatement replaces the whole section, so it names every spec file the
+ * Verification in force before it runs: `--implemented` finds the contract's tests only in those files, and a series
+ * that leaves out a spec importing the code the amendment changes no longer proves it. A spec file that no longer exists
+ * (`specExists` answers false) may go. A pending amendment counts as applied, so the planner's check refuses the
+ * restatement before the person approves it. A spec that a later restatement names again is no longer missing, so a
+ * contract whose catch-up amendment restored it stays valid.
+ */
+function checkVerificationKept(sections: Section[], specExists: ((spec: string) => boolean) | undefined): string[] {
+  let inForce = verificationSpecs(sections.find(({ heading }) => heading === VERIFICATION_SECTION)?.lines ?? []);
+  const missing = new Map<string, string>();
+  for (const entry of allAmendments(sections)) {
+    const restated = restatedSections(entry)
+      .filter(({ heading }) => heading === VERIFICATION_SECTION)
+      .at(-1);
+    if (restated === undefined) {
+      continue;
+    }
+    const specs = verificationSpecs(restated.lines);
+    for (const spec of [...missing.keys()].filter((left) => specs.some((kept) => sameSpec(kept, left)))) {
+      missing.delete(spec);
+    }
+    for (const spec of inForce.filter((before) => !specs.some((kept) => sameSpec(kept, before)))) {
+      if (![...missing.keys()].some((left) => sameSpec(left, spec))) {
+        missing.set(spec, entry.title);
+      }
+    }
+    inForce = specs;
+  }
+  const byEntry = new Map<string, string[]>();
+  for (const [spec, title] of missing) {
+    if (specExists?.(spec) ?? true) {
+      byEntry.set(title, [...(byEntry.get(title) ?? []), spec]);
+    }
+  }
+  return [...byEntry].map(([title, specs]) => {
+    const shown = specs.slice(0, MAX_DROPPED_SHOWN).join(", ");
+    const more = specs.length > MAX_DROPPED_SHOWN ? ` and ${specs.length - MAX_DROPPED_SHOWN} more` : "";
+    return problem(
+      `amendment "${title}" restates ## ${VERIFICATION_SECTION} without ${shown}${more}, which the ${VERIFICATION_SECTION} before it runs: a restatement holds the whole section, so it keeps every spec file of the contract's tests (only a spec file that no longer exists may go) and adds the amendment's own series`,
+    );
+  });
+}
+
 function checkAmendments(heading: string, lines: string[]): string[] {
   const { entries, outside } = amendmentEntries(lines);
   const problems: string[] = [];
@@ -686,6 +737,11 @@ export type ContractChecks = {
   readReport?: (path: string) => string | undefined;
   /** The day (`yyyy-mm-dd`) a local file last changed, or `undefined` when it does not exist: for the dates in `## Source`. */
   modifiedOn?: (path: string) => string | undefined;
+  /**
+   * Whether a spec file that a `## Verification` command names exists. A spec file that does not exist may leave the
+   * Verification an amendment restates. Omitted, every spec file counts as existing.
+   */
+  specExists?: (spec: string) => boolean;
   /** The contract must also carry its `## Approval` line (`check --approved`). */
   requireApproval?: boolean;
   /**
@@ -710,7 +766,15 @@ export type ContractChecks = {
  * @returns one line per problem, empty when the contract is valid.
  */
 export function checkContract(markdown: string, checks: ContractChecks = {}): string[] {
-  const { roles, critical, readReport, modifiedOn, requireApproval = false, requireImplemented = false } = checks;
+  const {
+    roles,
+    critical,
+    readReport,
+    modifiedOn,
+    specExists,
+    requireApproval = false,
+    requireImplemented = false,
+  } = checks;
   const parsed = parseSections(withoutComments(markdown));
   const effective = effectiveSections(parsed);
   const sections = new Map<string, string[]>();
@@ -754,6 +818,7 @@ export function checkContract(markdown: string, checks: ContractChecks = {}): st
     ...checkNotBuildable(effective, checked.rows),
     ...checkPreconditions(sections.get(PRECONDITIONS_SECTION), checked.rows),
     ...checkVerification(sections.get(VERIFICATION_SECTION), markdown),
+    ...checkVerificationKept(parsed, specExists),
     ...(requireImplemented && checks.listedTests !== undefined
       ? checkTestsExist(
           checked.rows,
@@ -841,6 +906,15 @@ function readReportFile(path: string): string | undefined {
 
 function twoDigits(value: number): string {
   return String(value).padStart(2, "0");
+}
+
+/**
+ * Whether a spec file a Verification command names exists: from the repository root, where the commands run, or from
+ * the suite's directory, for a command that runs there.
+ */
+function specFileExists(suiteDir: string, spec: string): boolean {
+  const root = findProjectDir();
+  return existsSync(join(root, spec)) || existsSync(join(root, suiteDir, spec));
 }
 
 function modifiedOnDay(path: string): string | undefined {
@@ -936,6 +1010,7 @@ if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
       critical: facts.critical,
       readReport: readReportFile,
       modifiedOn: modifiedOnDay,
+      specExists: (spec) => specFileExists(facts.suiteDir, spec),
       requireApproval: flags.includes(APPROVED_FLAG),
       requireImplemented: implemented,
       ...(implemented

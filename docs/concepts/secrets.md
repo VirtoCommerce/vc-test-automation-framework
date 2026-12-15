@@ -61,7 +61,8 @@ them, so besides the registered secrets it masks the credentials the trace itsel
 
 - the value of a password field in a DOM snapshot, wherever else it appears, such as in the `Fill` step;
 - a JSON or form field such as `password`, `client_secret`, `access_token` or `refresh_token`, also inside a JSON
-  string such as the token entry of a storage state;
+  string such as the token entry of a storage state, unless its value holds whitespace: a frontend's translations
+  hold `"password": "Password"`, and such a label is not taken for a credential;
 - an `Authorization`, `Cookie` or `Set-Cookie` header, and a cookie of a storage state with a value of at least 16
   characters.
 

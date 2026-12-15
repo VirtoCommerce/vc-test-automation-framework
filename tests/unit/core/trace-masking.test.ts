@@ -141,6 +141,19 @@ test.describe("maskTraceArchive", () => {
     expect(maskTraceArchive(join(dir, "missing.zip"))).toBe(false);
   });
 
+  test("registers no label text that a frontend's translations hold under a credential's name", () => {
+    const label = `Password ${uniqueId("label").slice(-4)}`;
+    const locale = { password: label, confirmPassword: "Confirm password", newPassword: "New password" };
+    const path = join(dir, "trace.zip");
+    writeFileSync(path, zipOf({ "trace.trace": "{}", "resources/en.json": JSON.stringify(locale) }));
+
+    maskTraceArchive(path);
+
+    for (const text of Object.values(locale)) {
+      expect(maskSecrets(`getByLabel("${text}")`)).toBe(`getByLabel("${text}")`);
+    }
+  });
+
   test("leaves a trace whose compressed data is damaged as it is, without throwing", () => {
     const path = join(dir, "trace.zip");
     const archive = damagedZipOf("trace.trace");

@@ -94,6 +94,7 @@ files present.
 | `layout`          | Optional: where specs go (patterns, one spec per owning behaviour) and the directory of each layer          |
 | `testOptions`     | Optional: the `test.use` options the suite declares, what each requires and how a test sets it              |
 | `tracker`         | The tracker kind, its key pattern and the routes to read a ticket by (optional: else pasted text only)      |
+| `codeHost`        | The code host kind (`github`, `azure-repos`) and the routes to read a pull request by (optional: paste)     |
 | `docSources`      | Where the agents look up how the product should behave                                                      |
 | `commands`        | The type check, one test command for each Playwright project plus `unit` and `all`, and the lint (optional) |
 | `critical`        | The flows that coverage ranks first                                                                         |
@@ -104,6 +105,9 @@ files present.
 | `quality`         | Limits on the size of a test, the stable series and the time budget of each project                         |
 | `autonomy`        | Whether the healer may apply a fix (`apply`) or only propose it (`propose`), by area                        |
 | `healerPaths`     | The directories the healer may change: page objects and test data, never the specs                          |
+| `readOnlyScripts` | Optional: the project's own Node scripts that only read, which every guarded agent may run                  |
+| `plannerPaths`    | Optional: the files and directories the planner may write besides its contract, such as a ledger            |
+| `judgeRoles`      | Optional: the judge roles the project adds, each with the file that lists its criteria                      |
 
 The prompts name no solution: `node .claude/checks/scan-prompts.mts` checks that the shipped files hold none of the
 facts' accounts, role names or hosts, and no path that starts with the facts' `suiteDir`. The examples taken from the
@@ -234,7 +238,12 @@ stale file is left behind. A password that is not set is a warning on stderr, an
 role. The launcher writes nothing else to stdout, which is the channel of the protocol, and it does not stop when
 `.qa/project.json` is unreadable or still the template's: it falls back to the suite's `.env` and warns.
 `node .claude/checks/stand.mts` prints `sign-in: ready` when every variable of `passwordFor` is set in the run's
-variables, and names the ones that are not.
+variables, and names the ones that are not. Its first line names the configuration it read and the suite's other
+configurations: the hook lets the agents' browser open the stand of each of them, since a command picks its
+configuration with `CONFIGURATION=<name>` and a browser call names none, and `CONFIGURATION=<name> node
+.claude/checks/stand.mts` prints that configuration's origins. The server itself starts with the passwords of the
+configuration the session started with, so start Claude Code with `CONFIGURATION=<name>` to sign in on another stand
+whose passwords differ.
 The `browser server` row of `init` and `doctor` starts the launcher, asks the server to open the frontend, and stops it.
 
 The server brings its own Playwright, and needs the `chrome-for-testing` build, which is not the Chromium that
@@ -289,8 +298,10 @@ runs each role as its own agent:
 
 `/vc-qa-plan`, `/vc-qa-implement`, `/vc-qa-review`, `/vc-qa-heal`, `/vc-qa-explore` and `/vc-qa-coverage` run one role.
 The rules every test follows are in the `vc-framework-rules` skill; the read-only agents and the planner are held to
-their commands by the hook. The hook sees every MCP tool: the planner may use only those of the tracker that read,
-such as `getJiraIssue` or `search_issues`, and only when `tracker.routes` in `.qa/project.json` holds `mcp`. On a
+their commands by the hook. The hook sees every MCP tool: the planner may use only those of the tracker and the code
+host that read, such as `getJiraIssue` or `get_pull_request`, and only when `tracker.routes` or `codeHost.routes` in
+`.qa/project.json` holds `mcp`. Its code host and tracker commands follow the same facts: `gh` reads only for a
+`github` code host with the `cli` route, `az` reads only for an Azure DevOps code host or tracker with it. On a
 shared stand the healer runs no Playwright command, not even `--list`, which loads the files it edits.
 
 ### A shared stand

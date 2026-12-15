@@ -94,6 +94,7 @@ const TEXT_MATCHERS = [
   "toHaveTitle",
 ];
 const CONTAINER_MATCHERS = ["toEqual", "toStrictEqual", "toMatchObject"];
+const TEXT_TYPES = ["StringLiteral", "TemplateLiteral"];
 const UNORDERED = "arrayContaining";
 const CONTAINING = [UNORDERED, "objectContaining"];
 const OPPOSITES: Readonly<Record<string, string>> = {
@@ -111,7 +112,46 @@ const OPPOSITES: Readonly<Record<string, string>> = {
 const NEGATABLE = ["toBeChecked", "toBeEditable", "toBeEmpty", "toBeAttached", "toBeFocused", "toBeInViewport"];
 /** Locator state matchers, whose one argument, if any, is an options object (`{ timeout }`, `{ checked: false }`). */
 const STATE_MATCHERS = ["toBeDisabled", "toBeEnabled", "toBeVisible", "toBeHidden", ...NEGATABLE];
+/**
+ * The state matchers that only say an element is there: the text or name of their locator is what the case expects, so
+ * the proof breaks that first ({@link locatorEdit}) and flips the state only for a locator with no literal. The other
+ * states (`toBeDisabled`, `toBeChecked`, ...) are flipped: a broken name would prove the element exists, not its state.
+ */
+const PRESENCE_MATCHERS = ["toBeVisible", "toBeAttached"];
 const MATCHER_CHAIN = ["resolves", "rejects"];
+/**
+ * The matchers of a locator that fail when no element matches it: with no argument, or with one the proof cannot
+ * change (a regular expression), the locator's own text or name is the expected value. `toBeHidden`, `toHaveCount` and
+ * `toBeEmpty` are not among them: no element passes or may pass them.
+ */
+const LOCATOR_MATCHERS = [
+  "toBeVisible",
+  "toBeAttached",
+  "toBeEnabled",
+  "toBeDisabled",
+  "toBeEditable",
+  "toBeChecked",
+  "toBeFocused",
+  "toBeInViewport",
+  "toHaveText",
+  "toContainText",
+  "toHaveValue",
+  "toHaveValues",
+  "toHaveAttribute",
+  "toHaveClass",
+  "toHaveId",
+  "toHaveRole",
+  "toHaveAccessibleName",
+  "toHaveAccessibleDescription",
+];
+/** The locator methods whose first argument is the text or name of the element: `page.getByText("Saved")`. */
+const TEXT_LOCATORS = ["getByText", "getByLabel", "getByPlaceholder", "getByAltText", "getByTitle"];
+/** The locator methods with an options object whose `name` or `hasText` is the element's text: `getByRole(r, { name })`. */
+const OPTION_LOCATORS: Readonly<Record<string, string[]>> = {
+  getByRole: ["name"],
+  locator: ["hasText"],
+  filter: ["hasText"],
+};
 const NEGATION = "not";
 const LINE_BREAK = new RegExp(`\\r\\n|[\\n\\r${String.fromCharCode(0x2028)}${String.fromCharCode(0x2029)}]`);
 const QA_DIR = ".qa";
@@ -193,9 +233,12 @@ function isAssertionCall(node: AstNode): boolean {
   return isExpectCall(current);
 }
 
-type MatcherCall = { name: string; property: AstNode; not: AstNode | undefined };
+type MatcherCall = { name: string; property: AstNode; not: AstNode | undefined; subject: unknown };
 
-/** The matcher of an `expect(...)` chain: its name, its property node and the member `expect(...).not` when negated. */
+/**
+ * The matcher of an `expect(...)` chain: its name, its property node, the member `expect(...).not` when negated and
+ * the value under test, the first argument of `expect(...)`.
+ */
 function matcherOf(node: AstNode): MatcherCall | undefined {
   if (node.type !== "CallExpression") {
     return undefined;
@@ -212,7 +255,9 @@ function matcherOf(node: AstNode): MatcherCall | undefined {
     not = nameOf(current["property"]) === NEGATION && not === undefined ? current : not;
     current = current["object"];
   }
-  return isExpectCall(current) ? { name, property, not } : undefined;
+  return isExpectCall(current) && isNode(current)
+    ? { name, property, not, subject: argumentsOf(current)[0] }
+    : undefined;
 }
 
 function jsonString(text: string): string {
@@ -407,10 +452,54 @@ function argumentEdit(matcher: MatcherCall, argument: AstNode, source: string): 
   return undefined;
 }
 
+/** The text or name literal of one locator call: the first argument, or the `name` or `hasText` of its options. */
+function locatorLiteral(call: AstNode): AstNode | undefined {
+  const method = nameOf(isMember(call["callee"]) ? call["callee"]["property"] : undefined) ?? "";
+  const args = argumentsOf(call);
+  if (TEXT_LOCATORS.includes(method)) {
+    const [text] = args;
+    return isNode(text) && mutationOf(text) !== undefined && TEXT_TYPES.includes(text.type) ? text : undefined;
+  }
+  const keys = OPTION_LOCATORS[method];
+  const options = args.find((argument) => isNode(argument) && argument.type === "ObjectExpression");
+  const properties =
+    keys !== undefined && isNode(options) && Array.isArray(options["properties"]) ? options["properties"] : [];
+  const value = properties
+    .filter((property) => isNode(property) && keys?.includes(nameOf(property["key"]) ?? ""))
+    .map((property) => (isNode(property) ? property["value"] : undefined))
+    .find((found) => isNode(found) && TEXT_TYPES.includes(found.type) && mutationOf(found) !== undefined);
+  return isNode(value) ? value : undefined;
+}
+
 /**
- * The one edit that makes an assertion fail: removes the `.not` of a negated one; renames a matcher without an
- * argument to its opposite (`toBeTruthy` to `toBeFalsy`, `toBeDisabled` to `toBeEnabled`); negates a locator state
- * matcher with no opposite (`toBeChecked`) or with an options argument (`toBeVisible({ timeout })`); changes the
+ * The edit that breaks the locator a matcher checks: the text or name literal of its last locator call that has one
+ * (`page.getByRole("alert").getByText("Saved")` changes `"Saved"`), so no element matches it. Undefined for a locator
+ * from a variable or a page object, or one whose text is a regular expression.
+ */
+function locatorEdit(matcher: MatcherCall): Edit | undefined {
+  if (!LOCATOR_MATCHERS.includes(matcher.name) || !isNode(matcher.subject)) {
+    return undefined;
+  }
+  const literals = collect(matcher.subject, (node) => node.type === "CallExpression")
+    .map((call) => ({ call, literal: locatorLiteral(call) }))
+    .filter((found): found is { call: AstNode; literal: AstNode } => found.literal !== undefined)
+    .sort((left, right) => propertyStart(right.call) - propertyStart(left.call));
+  const [last] = literals;
+  const text = last === undefined ? undefined : mutationOf(last.literal);
+  return last === undefined || text === undefined ? undefined : replacement(last.literal, text);
+}
+
+function propertyStart(call: AstNode): number {
+  const callee = call["callee"];
+  const property = isMember(callee) ? callee["property"] : undefined;
+  return isNode(property) ? property.start : call.start;
+}
+
+/**
+ * The one edit that makes an assertion fail: removes the `.not` of a negated one; breaks the text or name of the
+ * locator of a presence matcher (`toBeVisible`) that has one; renames a matcher without an argument to its opposite
+ * (`toBeTruthy` to `toBeFalsy`, `toBeDisabled` to `toBeEnabled`); negates a locator state matcher with no opposite
+ * (`toBeChecked`) or with an options argument (`toBeChecked({ checked: false })`); changes the
  * literal, the reference or the first literal of an object, array or `arrayContaining`/`objectContaining` that is the
  * one expected value of a matcher.
  */
@@ -425,6 +514,10 @@ function editOf(call: AstNode, line: number, source: string): Edit | undefined {
     return isNode(object) && isNode(property) ? { start: object.end, end: property.end, text: "" } : undefined;
   }
   const args = argumentsOf(call);
+  const located = PRESENCE_MATCHERS.includes(matcher.name) ? locatorEdit(matcher) : undefined;
+  if (located !== undefined) {
+    return located;
+  }
   const opposite = OPPOSITES[matcher.name];
   if (args.length === 0 && opposite !== undefined) {
     return { start: matcher.property.start, end: matcher.property.end, text: opposite };
@@ -436,12 +529,33 @@ function editOf(call: AstNode, line: number, source: string): Edit | undefined {
     return { start: matcher.property.start, end: matcher.property.start, text: `${NEGATION}.` };
   }
   if (args.length === 0) {
-    return undefined;
+    return locatorEdit(matcher);
   }
   const [argument] = args;
-  return args.length === 1 && isNode(argument) && lineOf(argument) === line
-    ? argumentEdit(matcher, argument, source)
-    : undefined;
+  const edit =
+    args.length === 1 && isNode(argument) && lineOf(argument) === line
+      ? argumentEdit(matcher, argument, source)
+      : undefined;
+  return edit ?? (isNode(argument) && argument.type === "RegExpLiteral" ? locatorEdit(matcher) : undefined);
+}
+
+/**
+ * Why an assertion on a locator could not be broken, or undefined when its locator was not the one candidate: a matcher
+ * of {@link LOCATOR_MATCHERS} with no argument or one regular expression. Any other shape, such as
+ * `toHaveAttribute("href", "/x")`, gets the general refusal.
+ */
+function locatorProblem(call: AstNode | undefined, line: number): string | undefined {
+  const matcher = call === undefined ? undefined : matcherOf(call);
+  if (call === undefined || matcher === undefined || !LOCATOR_MATCHERS.includes(matcher.name)) {
+    return undefined;
+  }
+  const args = argumentsOf(call);
+  const [argument] = args;
+  const onLocator = args.length === 0 || (args.length === 1 && isNode(argument) && argument.type === "RegExpLiteral");
+  if (!onLocator) {
+    return undefined;
+  }
+  return `line ${line}: ${matcher.name} has no expected value it can change, and the locator in expect(...) holds no text or name literal to break (getByText, getByLabel, getByPlaceholder, getByAltText, getByTitle, getByRole's name, hasText): it comes from a variable or a page object, or its text is a regular expression. Nothing on the line can be broken: count the case as reasoned, or prove an assertion whose expected value is written on its line`;
 }
 
 /**
@@ -465,10 +579,16 @@ function laterArgumentLine(call: AstNode, line: number, source: string): number 
  *
  * - `expect(...).not.<matcher>(...)`: the `.not` is removed (this proves the line is evaluated, not that the value it
  *   excludes is the broken behaviour);
+ * - a matcher that only says an element is there (`toBeVisible`, `toBeAttached`), and a matcher of a locator that fails
+ *   when no element matches with no expected value to change (`toHaveText` with a regular expression, ...): the text
+ *   or name literal of the locator in `expect(...)` gets `__mutated__` appended (`getByText("Saved")`,
+ *   `getByRole("button", { name: "Save" })`, the last such call of a chain), so no element matches;
  * - a matcher without an argument (`toBeTruthy`, `toBeFalsy`, `toBeNull`, `toBeUndefined`, `toBeDefined`, and the
- *   locator states `toBeDisabled`, `toBeEnabled`, `toBeVisible`, `toBeHidden`) becomes its opposite;
- * - a locator state with no opposite (`toBeChecked`, `toBeEditable`, `toBeEmpty`, `toBeAttached`, `toBeFocused`,
- *   `toBeInViewport`), or any locator state with its options argument (`toBeVisible({ timeout: 5000 })`), gets `.not`;
+ *   locator states `toBeDisabled`, `toBeEnabled`, `toBeHidden`, and `toBeVisible` on a locator with no literal) becomes
+ *   its opposite: the state is what the case expects, and a broken name would only prove the element exists;
+ * - a locator state with no opposite (`toBeChecked`, `toBeEditable`, `toBeEmpty`, `toBeFocused`, `toBeInViewport`,
+ *   and `toBeAttached` on a locator with no literal), or any locator state with its options argument
+ *   (`toBeChecked({ checked: false })`), gets `.not`;
  * - a matcher with one expected value (`toBe`, `toEqual`, `toHaveText`, ...): a number becomes its value plus one, a
  *   string or plain template itself with `__mutated__` appended, a boolean its opposite, a name or member chain
  *   (`expected`, `data.cart.id`) a value of another type (plus one, the text with `__mutated__`, or in an array);
@@ -502,6 +622,10 @@ export function mutateAssertion(source: string, line: number, testLine?: number)
     );
   }
   if (edit === undefined) {
+    const locator = locatorProblem(call, line);
+    if (locator !== undefined) {
+      throw problem(locator);
+    }
     throw problem(
       `line ${line} has no assertion it can change: it needs one expect(...) chain with .not, with a matcher of ${[...Object.keys(OPPOSITES), ...NEGATABLE].join(", ")} and no argument or only its options, or with a matcher from ${[...new Set([...MATCHERS, ...CONTAINER_MATCHERS])].join(", ")} and one argument: a literal, a name or member chain, or an object, array, arrayContaining or objectContaining that holds a literal`,
     );

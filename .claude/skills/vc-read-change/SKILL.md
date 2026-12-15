@@ -14,15 +14,15 @@ pull request. Read `vc-framework-rules` first, then `vc-project-facts`.
 - Run `node .claude/checks/project-facts.mts`. If it fails, stop and report its line.
 - The id is the pull request number, with the repository when the project has more than one. Ask for it when the
   request does not give it.
-- The routes to try are `tracker.routes` of the facts, in that order. The facts have no separate route list for the
-  code host yet, so `tracker.routes` is used for it until one exists. A route not listed is never used. Facts without
-  `tracker` allow only `paste`.
+- The routes to try are `codeHost.routes` of the facts, in that order, and `codeHost.kind` picks the column below. A
+  route not listed is never used. Facts without `codeHost` allow only `paste`: say once that adding `codeHost` lets the
+  agents read pull requests themselves.
 
 ## Step 2: Try the Routes in Order
 
 The first route that answers wins.
 
-| Route | GitHub | Azure Repos |
+| Route | GitHub (`github`) | Azure Repos (`azure-repos`) |
 |---|---|---|
 | `cli` | `gh pr view <id> --json number,title,state,baseRefName,headRefName,files,url` and `gh pr diff <id>` | `az repos pr show --id <id>` and `git diff <base>...<head>` |
 | `api` | `GET /repos/<org>/<repo>/pulls/<id>`, `.../files`, and the same URL with the `diff` media type | `GET <org>/<project>/_apis/git/repositories/<repo>/pullrequests/<id>` and its iterations' changes |

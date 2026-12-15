@@ -141,6 +141,9 @@ operation name from what the frontend sends (the request's `operationName`), not
 predicates of a backend app live in its `requests.ts`.
 
 - An action that can open a new tab returns the `Page` the user ends up on (`ProductCard.openConfigurations()`).
+- An action that types a password takes it unrevealed (`{ reveal(): string }`) and reveals it only into the page's
+  password field, as `SignInPage.signIn` does: the trace keeps every typed value, and only a password field's value is
+  masked there without being registered.
 - `expect` from `@playwright/test` may be used inside an action to wait for a state (`expect.poll`, `toPass`);
   page objects never assert test outcomes.
 

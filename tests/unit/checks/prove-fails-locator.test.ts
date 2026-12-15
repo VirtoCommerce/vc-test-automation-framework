@@ -62,6 +62,13 @@ test.describe("prove-fails on an assertion whose expected value lives in the loc
     });
   }
 
+  test("gives the general refusal, not the locator's, to a matcher with two arguments", () => {
+    const assertion = 'await expect(page.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/home");';
+
+    expect(() => mutated(assertion)).toThrow("has no assertion it can change");
+    expect(() => mutated(assertion)).not.toThrow("count the case as reasoned");
+  });
+
   test("never breaks a locator whose missing element passes the matcher", () => {
     expect(() => mutated('await expect(page.getByText("Loading")).toBeHidden();')).toThrow(
       "has no assertion it can change",

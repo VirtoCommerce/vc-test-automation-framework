@@ -511,10 +511,20 @@ function editOf(call: AstNode, line: number, source: string): Edit | undefined {
   return edit ?? (isNode(argument) && argument.type === "RegExpLiteral" ? locatorEdit(matcher) : undefined);
 }
 
-/** Why an assertion on a locator could not be broken, or undefined when it is not one. */
+/**
+ * Why an assertion on a locator could not be broken, or undefined when its locator was not the one candidate: a matcher
+ * of {@link LOCATOR_MATCHERS} with no argument or one regular expression. Any other shape, such as
+ * `toHaveAttribute("href", "/x")`, gets the general refusal.
+ */
 function locatorProblem(call: AstNode | undefined, line: number): string | undefined {
   const matcher = call === undefined ? undefined : matcherOf(call);
-  if (matcher === undefined || !LOCATOR_MATCHERS.includes(matcher.name)) {
+  if (call === undefined || matcher === undefined || !LOCATOR_MATCHERS.includes(matcher.name)) {
+    return undefined;
+  }
+  const args = argumentsOf(call);
+  const [argument] = args;
+  const onLocator = args.length === 0 || (args.length === 1 && isNode(argument) && argument.type === "RegExpLiteral");
+  if (!onLocator) {
     return undefined;
   }
   return `line ${line}: ${matcher.name} has no expected value it can change, and the locator in expect(...) holds no text or name literal to break (getByText, getByLabel, getByPlaceholder, getByAltText, getByTitle, getByRole's name, hasText): it comes from a variable or a page object, or its text is a regular expression. Nothing on the line can be broken: count the case as reasoned, or prove an assertion whose expected value is written on its line`;

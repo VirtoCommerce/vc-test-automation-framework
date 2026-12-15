@@ -2,14 +2,21 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { contractReferences } from "./contract.mts";
+import { findProjectDir, KIT_JUDGE_ROLES, readProjectFactsIn } from "./project-facts.mts";
 
-export const JUDGE_ROLES = ["planner", "expert", "explorer", "healer", "coverage"] as const;
+export const JUDGE_ROLES = KIT_JUDGE_ROLES;
 
-export type JudgeRole = (typeof JUDGE_ROLES)[number];
+/** A role of the kit, whose criteria file is `vc-judge-criteria/<role>.md`, or one of the facts' `judgeRoles`. */
+export type JudgeRole = string;
+
+/** The judge roles a project adds (`judgeRoles` of the facts): each role with its criteria file. */
+export type ProjectJudgeRoles = Readonly<Record<string, string>>;
 
 const CLI_FILE_NAME = "judge-verdict.mts";
 const DEFAULT_CRITERIA_DIR = ".claude/skills/vc-judge-criteria";
 const CRITERION_LINE = /^- `([a-z][a-z0-9-]*)`/;
+const HEADING = /^(#{1,6})\s+(.*)$/;
+const CRITERIA_HEADING = /^criteria\b/i;
 const PROOF_ROLE: JudgeRole = "expert";
 const PROOF_CRITERION = "fails-when-behaviour-breaks";
 const PROOF_KINDS = ["mechanical", "reasoned"] as const;
@@ -24,24 +31,76 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isRole(value: unknown): value is JudgeRole {
+function isKitRole(value: unknown): boolean {
   return JUDGE_ROLES.some((role) => role === value);
 }
 
 /**
- * The criteria of a role, in the order its file lists them: every list line that starts with a name in backticks.
- *
- * @throws Error when the role's file cannot be read or lists no criteria.
+ * The lines of the section under the first heading whose text starts with `Criteria` (`## Criteria`, `# Criteria: …`),
+ * up to the next heading of the same or a higher level; the whole text when no heading starts with it, so a file that
+ * holds more than its criteria, such as a project skill, lists only its criteria.
  */
-export function criteriaOf(role: JudgeRole, directory: string = DEFAULT_CRITERIA_DIR): string[] {
-  const file = join(directory, `${role}.md`);
+function criteriaSection(lines: readonly string[]): readonly string[] {
+  const start = lines.findIndex((line) => CRITERIA_HEADING.test(HEADING.exec(line)?.[2] ?? ""));
+  if (start < 0) {
+    return lines;
+  }
+  const level = HEADING.exec(lines[start] ?? "")?.[1]?.length ?? 1;
+  const end = lines.findIndex(
+    (line, index) => index > start && (HEADING.exec(line)?.[1]?.length ?? Number.POSITIVE_INFINITY) <= level,
+  );
+  return lines.slice(start + 1, end < 0 ? undefined : end);
+}
+
+/**
+ * The criteria file of a role: `<directory>/<role>.md` for a role of the kit, the file the facts' `judgeRoles` name
+ * for a project's role, relative to `projectDir`.
+ *
+ * @throws Error when the role is neither.
+ */
+export function criteriaFileOf(
+  role: JudgeRole,
+  directory: string = DEFAULT_CRITERIA_DIR,
+  projectRoles: ProjectJudgeRoles = {},
+  projectDir = ".",
+): string {
+  if (isKitRole(role)) {
+    return join(directory, `${role}.md`);
+  }
+  const file = Object.hasOwn(projectRoles, role) ? projectRoles[role] : undefined;
+  if (file === undefined) {
+    throw new Error(problem(`role ${JSON.stringify(role)} is not one of ${rolesShown(projectRoles)}`));
+  }
+  return join(projectDir, file);
+}
+
+function rolesShown(projectRoles: ProjectJudgeRoles): string {
+  const own = Object.keys(projectRoles);
+  return own.length === 0
+    ? `${JUDGE_ROLES.join(", ")} (a project adds its own in judgeRoles of .qa/project.json)`
+    : `${JUDGE_ROLES.join(", ")} or the project's ${own.join(", ")}`;
+}
+
+/**
+ * The criteria of a role, in the order its file lists them: every list line that starts with a name in backticks, in
+ * the section under the file's `Criteria` heading when it has one.
+ *
+ * @throws Error when the role is unknown, or its file cannot be read or lists no criteria.
+ */
+export function criteriaOf(
+  role: JudgeRole,
+  directory: string = DEFAULT_CRITERIA_DIR,
+  projectRoles: ProjectJudgeRoles = {},
+  projectDir = ".",
+): string[] {
+  const file = criteriaFileOf(role, directory, projectRoles, projectDir);
   let text: string;
   try {
     text = readFileSync(file, "utf8");
   } catch {
     throw new Error(problem(`the criteria file ${file} cannot be read`));
   }
-  const names = text.split(/\r?\n/).flatMap((line) => CRITERION_LINE.exec(line)?.[1] ?? []);
+  const names = criteriaSection(text.split(/\r?\n/)).flatMap((line) => CRITERION_LINE.exec(line)?.[1] ?? []);
   if (names.length === 0) {
     throw new Error(problem(`the criteria file ${file} lists no criteria`));
   }
@@ -194,15 +253,19 @@ function criteriaProblems(entries: readonly unknown[], expected: readonly string
  * Checks a judge's verdict file against its role's criteria file: the role matches, the subject is named, every
  * criterion of the role answered once with true or false and non-empty evidence, no other criterion, the verdict is
  * `pass` exactly when every criterion passes, and, for the expert, the `proofs` record of `proofProblems` and the
- * `approvedUnbuildable` cases of `unbuildableProblems`. Returns one line per problem; an empty list is a good file.
+ * `approvedUnbuildable` cases of `unbuildableProblems`. A project's role (`projectRoles`, the facts' `judgeRoles`) gets
+ * the same shape check against its own criteria file, resolved from `projectDir`. Returns one line per problem; an
+ * empty list is a good file.
  *
- * @throws Error when the role's criteria file cannot be read or lists no criteria.
+ * @throws Error when the role is unknown, or its criteria file cannot be read or lists no criteria.
  */
 export function checkJudgeVerdict(
   json: unknown,
   role: JudgeRole,
   directory: string = DEFAULT_CRITERIA_DIR,
   readContract: (path: string) => string | undefined = readTextFile,
+  projectRoles: ProjectJudgeRoles = {},
+  projectDir = ".",
 ): string[] {
   if (!isRecord(json)) {
     return [problem("not a JSON object")];
@@ -224,7 +287,7 @@ export function checkJudgeVerdict(
     problems.push(problem("criteria is not a list"));
     return problems;
   }
-  problems.push(...criteriaProblems(criteria, criteriaOf(role, directory), role));
+  problems.push(...criteriaProblems(criteria, criteriaOf(role, directory, projectRoles, projectDir), role));
   if (role === PROOF_ROLE) {
     const unbuildable = unbuildableProblems(json, readContract);
     problems.push(...unbuildable.problems, ...proofProblems(json, criteria, unbuildable.coversEveryCase));
@@ -256,12 +319,22 @@ function readJson(file: string): unknown {
   }
 }
 
-function roleOf(json: unknown, argument: string | undefined): JudgeRole {
+function roleOf(json: unknown, argument: string | undefined, projectRoles: ProjectJudgeRoles): JudgeRole {
   const role = argument ?? (isRecord(json) ? json["role"] : undefined);
-  if (!isRole(role)) {
-    throw new Error(problem(`role ${JSON.stringify(role)} is not one of ${JUDGE_ROLES.join(", ")}`));
+  if (typeof role !== "string" || !(isKitRole(role) || Object.hasOwn(projectRoles, role))) {
+    throw new Error(problem(`role ${JSON.stringify(role)} is not one of ${rolesShown(projectRoles)}`));
   }
   return role;
+}
+
+/** The facts' `judgeRoles` and the directory they are relative to; none when the facts cannot be read. */
+function projectRolesHere(): { roles: ProjectJudgeRoles; projectDir: string } {
+  try {
+    const projectDir = findProjectDir();
+    return { roles: readProjectFactsIn(projectDir).judgeRoles ?? {}, projectDir };
+  } catch {
+    return { roles: {}, projectDir: "." };
+  }
 }
 
 if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
@@ -271,7 +344,9 @@ if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
       throw new Error(problem("usage is node .claude/checks/judge-verdict.mts check <file> [role]"));
     }
     const json = readJson(file);
-    const problems = checkJudgeVerdict(json, roleOf(json, roleArgument));
+    const { roles, projectDir } = projectRolesHere();
+    const role = roleOf(json, roleArgument, roles);
+    const problems = checkJudgeVerdict(json, role, DEFAULT_CRITERIA_DIR, readTextFile, roles, projectDir);
     if (problems.length === 0) {
       process.stdout.write("ok\n");
     } else {

@@ -18,8 +18,8 @@ Your shell is read-only, enforced by a hook. It runs `git diff|log|show|status`,
 and config) and `node .claude/checks/<module>.mts` only, each led by `CONFIGURATION=<name>` in a suite with
 configurations (`<suiteDir>/configurations/<name>.json`). A refused command is final: do not look for a way around it.
 
-Whether a test checks the behaviour its case claims, and fails when that behaviour breaks, is the judge's call,
-not yours. Do not re-judge it; report an assertion-free test only when you see one.
+Whether a test checks the behaviour its case claims and fails when it breaks is the judge's call: do not re-judge it;
+report an assertion-free test only when you see one.
 
 ## Before Anything
 
@@ -30,8 +30,8 @@ not yours. Do not re-judge it; report an assertion-free test only when you see o
    contract is not a finding: review against the framework rules and the repository's style only, and skip the
    contract-based checks (scope, case rows, the definition of done's contract run).
 3. Read the whole contract: the case rows, `## Building blocks`, `## Platform defects`, any `## Amendments`. Review
-   against the effective contract: the base with each approved amendment applied in the order written, a
-   `#### <section>` restatement replacing that section; an amendment without its `Approved:` line changes nothing.
+   against the effective contract (`vc-plan-implementation`, Step 5); an amendment without its `Approved:` line
+   changes nothing.
 4. Read the repository's `CLAUDE.md`, README and linter and formatter configuration for its style. Read the diff
    completely, then the files it touches and what they call, and neighbouring files for the shape they follow.
 
@@ -62,8 +62,8 @@ answer) is not Critical: the verdict is NEEDS_DISCUSSION, naming the rule and th
 Scope: anything in the diff that is not a contract case row or a `## Building blocks` entry, and not covered by an
 approved amendment, is Critical. Exception: a brief line `healer: <baseline> <new>` (two tree ids) means a heal
 passed the guard; only the hunks of `git diff <baseline> <new>` under `facts.healerPaths` are spared this rule.
-Review them as usual and name each in the Summary as a healer change. A hunk you cannot match clearly to that git
-diff stays in scope (Critical as usual); when that git diff fails, nothing is exempted.
+Review them as usual, naming each in the Summary as a healer change; a hunk you cannot match clearly to that diff,
+and every hunk when that diff fails, stays in scope (Critical as usual).
 
 ## Style
 

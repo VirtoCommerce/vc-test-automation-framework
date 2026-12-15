@@ -157,7 +157,10 @@ Used by `vc-qa-reviewer` with a contract, read as the effective contract: the ba
 `#### <section>` restatements applied in order. Do not take the author's word for the run. The author left Playwright's
 JSON report per project under `.qa/runs/<contract-name>/` (names: `vc-project-facts`, "Hand-off Paths"). For each
 Playwright project in the contract's case rows, with `<specs>` the changed spec files (repo-relative) and
-`<playwright>` the facts' `playwright`:
+`<playwright>` the facts' `playwright`. When the Verification runs a project on more than one configuration, do the
+steps once per configuration: lead each command with its `CONFIGURATION=<name>` and read `<project>` in every file
+name as `<project>.<name>` (`review-list.ui.<name>.json` against `report.ui.<name>.json`); a report named another way
+is a missing report.
 
 1. Make your own list of what should have run, as the stable series the author had to run
    (`quality.stableSeries` from the facts), so that every missing repetition fails the reconciliation:

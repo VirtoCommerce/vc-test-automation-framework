@@ -29,8 +29,9 @@ export interface DefaultReporterOptions {
  *   `allure-playwright`, an optional peer dependency that the test suite installs. Playwright loads it by name when the
  *   run starts, so the framework does not depend on it.
  * - When the run ends, `SecretMaskingReporter` masks the registered secrets, such as the passwords of the environment,
- *   in the text files of the results and of the output directories of the projects. Traces, screenshots and videos
- *   are not masked.
+ *   in the text files and trace archives of the results and of the output directories of the projects. A trace is
+ *   also masked as its test ends, before the Allure reporter copies it, and loses the credentials it shows itself,
+ *   such as a password typed into a password field. Screenshots and videos are not masked.
  * - A test suite that reports in another way sets its own `reporter`, or adds its reporters to these.
  *
  * @example
@@ -47,6 +48,7 @@ export function defaultReporters(options: DefaultReporterOptions): ReporterDescr
   const environment = Object.entries(options.environment ?? {}).map(([key, value]) => [key, maskSecrets(value)]);
   return [
     ["list"],
+    [SECRET_MASKING_REPORTER, { dirs: [], traces: true }],
     ["allure-playwright", { resultsDir, environmentInfo: Object.fromEntries(environment) }],
     [SECRET_MASKING_REPORTER, { dirs: [resultsDir] }],
   ];

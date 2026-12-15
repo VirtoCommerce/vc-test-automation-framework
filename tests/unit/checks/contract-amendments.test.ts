@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { checkContract } from "../../../.claude/checks/contract.mts";
+import { checkContract, contractReferences } from "../../../.claude/checks/contract.mts";
 import { contractSeries } from "../../../.claude/checks/run-record.mts";
 
 const SPEC = "tests/graphql/cart/cart-prices.spec.ts";
@@ -143,6 +143,41 @@ test.describe("the effective contract: the base with its approved amendments", (
     expect(checkContract(amended(source))).toEqual([
       'contract: ## Amendments entry "A-1 another source" restates ## Source, which an amendment cannot change: it restates one of Scope, Out of scope, Existing coverage, Cases, Stand needs, Preconditions, Building blocks, Platform defects, Verification, Not buildable yet, Observed only',
       'contract: ## Amendments entry "A-1 another source" restates ## Weather, which an amendment cannot change: it restates one of Scope, Out of scope, Existing coverage, Cases, Stand needs, Preconditions, Building blocks, Platform defects, Verification, Not buildable yet, Observed only',
+    ]);
+  });
+});
+
+const NOT_BUILDABLE_LINE = [
+  "Cases: C-02",
+  "Changes: C-02 is not buildable yet",
+  "Not buildable: C-02: the stand has no minimum quantity",
+  "",
+  "The person agreed the stand cannot hold it.",
+].join("\n");
+
+test.describe("a case an amendment adds as not buildable yet", () => {
+  test("is added by the amendment's Not buildable: line alone", () => {
+    const contract = amended(amendment("A-1 at the minimum is not buildable yet", NOT_BUILDABLE_LINE));
+
+    expect(checkContract(contract, { requireApproval: true })).toEqual([]);
+    expect(contractReferences(contract).notBuildable).toEqual(["C-01", "C-02"]);
+  });
+
+  test("is never also listed in a restated Not buildable yet: the check says which form to keep", () => {
+    const both = amendment(
+      "A-1 at the minimum is not buildable yet",
+      [
+        NOT_BUILDABLE_LINE,
+        "",
+        "#### Not buildable yet",
+        "",
+        "- C-01: the stand has no tier prices",
+        "- C-02: the stand has no minimum quantity",
+      ].join("\n"),
+    );
+
+    expect(checkContract(amended(both), { requireApproval: true })).toEqual([
+      'contract: amendment "A-1 at the minimum is not buildable yet" adds C-02 with its Not buildable: line, and ## Not buildable yet already lists it: an amendment adds a case with that line alone and never lists it in a #### Not buildable yet restatement',
     ]);
   });
 });

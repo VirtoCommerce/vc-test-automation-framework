@@ -34,7 +34,8 @@ first file exists (`<contract-name>` and the other hand-off paths: the skill `vc
 Spawn the `vc-qa-automation-expert` agent with the contract path only: no plan, no summary of the conversation, no
 extra instructions. It reads `vc-framework-rules` and `vc-project-facts`, implements the cases, runs the definition of done
 and leaves its run record under `.qa/runs/<contract-name>/` (`report.<project>.json` and `list.<project>.json` for
-each project).
+each project; `report.<project>.<configuration>.json` and `list.<project>.<configuration>.json` for each run of a
+project the Verification runs on more than one configuration).
 
 If it stops with an amendment request, show the amendment to the person. Only the person writes its `Approved:`
 line, or you write `Approved: <who>, <date> (relayed: "<their reply, word for word>")` quoting them (several lines

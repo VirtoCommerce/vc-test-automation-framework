@@ -56,11 +56,10 @@ fail: prove it, with the script, on a copy.
 1. Find the line of the test's main assertion, in the case's own `assert:` or `act and assert:` step, one `expect(...)`
    on a line of its own. You write nothing for the proof: the script changes the assertion by its shape (it removes a
    `.not`, flips `toBeTruthy` and its kin and a locator state, replaces one expected value or the first literal of an
-   object or array, or breaks the text or name of the locator under a matcher that needs the element; a name that
-   holds an array, `toHaveText(LABELS)`, and an array of only names, member chains and spreads, `[...LABELS]`, get one
-   more element instead) and refuses, with a message, a shape it cannot break: then judge from the assertion as
-   `expert.md` says (a bound, a `.not`, two assertions on a line). An assertion in a hook or an `arrange:` step, and a
-   spec that is git-ignored or under `.qa/`, is never proved.
+   object or array, or breaks the text or name of the locator under a matcher that needs the element) and refuses,
+   with a message, a shape it cannot break: then judge from the assertion as `expert.md` says (a bound, a `.not`, two
+   assertions on a line). An assertion in a hook or an `arrange:` step, and a spec that is git-ignored or under
+   `.qa/`, is never proved.
    When the case's `assert:` step calls a helper that holds the assertion (a service class method such as
    `assertRefused`, a page object), follow the call to the helper's `expect(...)` line that checks the case's value,
    and prove that line with `--in=<helper file>`. The same shapes apply there.

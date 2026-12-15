@@ -41,9 +41,9 @@ jobs:
     env:
       TAG: ${{ github.ref == 'refs/heads/dev' && 'next' || 'alpha' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           # No registry-url: it writes an .npmrc with a token placeholder, and trusted
           # publishing needs no token. npmjs.org is the default registry.
@@ -89,12 +89,12 @@ jobs:
     env:
       PACKAGE: "@virtocommerce/test-automation-framework"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.REPO_TOKEN }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -177,7 +177,7 @@ jobs:
           VERSION: ${{ steps.publish.outputs.version }}
 
       - if: steps.plan.outputs.release == 'true'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: "*.tgz"
 

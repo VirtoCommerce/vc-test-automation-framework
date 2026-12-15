@@ -152,7 +152,7 @@ the reader cannot follow), the reader says so in one line on stderr and does not
   skill's own file (`.claude/skills/<skill>/...`) qualifies.
 - Planner paths (optional): `plannerPaths` lists the files and directories the planner may write besides its
   contract, such as a ledger that a project skill has it keep. Same rules as `healerPaths`, and each may also be an
-  existing file; never a spec, a test file or a `.env` file. A project skill that hands the planner another file must
+  existing file; never a spec, a test file or a `.env` file, and the hook refuses one inside a listed directory too. A project skill that hands the planner another file must
   have it listed here, or the hook refuses the write.
 - Judge roles (optional): `judgeRoles["<role>"]` is the criteria file of a judge role the project adds, such as a
   wave judge of a migration, which `judge-verdict.mts check` then accepts. The role is lower-case letters, digits and

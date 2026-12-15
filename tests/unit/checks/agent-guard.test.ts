@@ -343,6 +343,13 @@ test.describe("the planner's paths the facts list", () => {
     expect(write("docs/decisions/.env")).toContain("blocked");
     expect(write("tests/a.spec.ts")).toContain("blocked");
   });
+
+  test("blocks a spec or test file inside a directory the facts list", () => {
+    expect(write("docs/decisions/cart.spec.ts")).toContain("blocked");
+    expect(write("docs/decisions/nested/cart.test.mts")).toContain("blocked");
+    expect(write("docs/decisions/Cart.Spec.TS")).toContain("blocked");
+    expect(write("docs/decisions/spec-notes.md")).toBeUndefined();
+  });
 });
 
 test.describe("the judge's prove-fails call", () => {

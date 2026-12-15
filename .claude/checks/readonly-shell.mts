@@ -14,6 +14,7 @@ import {
   SHORT_NAME_SEGMENT,
   suiteConfigurations,
   suitePackageDir,
+  TEST_FILE,
   toolLauncher,
 } from "./project-facts.mts";
 import { standMode, standOrigins } from "./stand.mts";
@@ -625,12 +626,17 @@ function plannerPathsOf(projectDir: string): readonly string[] {
 
 /**
  * The rule of one `plannerPaths` entry: inside it, for a directory, every file whose path is clean (no git, `.claude`,
- * `.env` or short name); for a file, that file alone.
+ * `.env` or short name) and that is no spec or test file; for a file, that file alone.
  */
 function plannerPathRule(projectDir: string, entry: string): WriteRule {
   const path = entry.replace(/\/+$/, "");
   if (exists(join(projectDir, path)) && lstatSync(join(projectDir, path)).isDirectory()) {
-    return { dir: path, allows: (segments) => cleanHealerSegments(segments) !== undefined, shown: `${path}/` };
+    return {
+      dir: path,
+      allows: (segments) =>
+        cleanHealerSegments(segments) !== undefined && !TEST_FILE.test((segments.at(-1) ?? "").toLowerCase()),
+      shown: `${path}/ (no spec or test file)`,
+    };
   }
   const name = basename(path);
   return {

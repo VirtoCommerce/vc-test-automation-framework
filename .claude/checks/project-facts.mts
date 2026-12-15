@@ -115,7 +115,8 @@ export const KIT_JUDGE_ROLES = ["planner", "expert", "explorer", "healer", "cove
 const PROJECT_FILE = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
 const SCRIPT_FILE = /\.(mjs|cjs|js|mts|cts|ts)$/;
 const CRITERIA_FILE = /\.md$/;
-const TEST_FILE = /\.(spec|test)\.[cm]?[jt]sx?$/;
+/** The name of a spec or test file, which the planner never writes. */
+export const TEST_FILE = /\.(spec|test)\.[cm]?[jt]sx?$/;
 const ENV_SEGMENT = /^\.env(\.|$)/;
 const JUDGE_ROLE = /^[a-z][a-z0-9-]*$/;
 const PROJECT_SKILLS = [".claude", "skills"];

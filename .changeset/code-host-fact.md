@@ -1,5 +1,5 @@
 ---
-"@virtocommerce/test-automation-framework": patch
+"@virtocommerce/test-automation-framework": minor
 ---
 
 The kit no longer assumes Azure DevOps. A new optional fact, `codeHost` (`kind`: `github` or `azure-repos`, and the

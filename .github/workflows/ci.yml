@@ -31,6 +31,7 @@ jobs:
       - run: npm run test:unit
       - run: npm run test:vc:unit
       - run: npm run docs:check
+      - run: node .claude/checks/scan-prompts.mts
       - run: npm run build
       - run: '! grep -rE ''from "@/'' dist'
 

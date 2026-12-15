@@ -139,6 +139,9 @@ await expect.poll(() => cart.totalAmount()).toBeLessThan(before);
   on, such as `ProductCard.openConfigurations()`), never by clicking and asserting on the original `page`.
 - Browser storage is fixed when the page opens: a lock or password change must happen before a UI sign-in.
 - The frontend signs in with an e-mail address (`SignInPage.signIn(email, password)`).
+- Traces keep what the test types and sends; the reporters mask a password typed into a password field, credential
+  fields and headers, and secrets registered in the config. Never type a secret into a field that is not a password
+  field, and never put one in a step title or attachment.
 
 ## Rules
 

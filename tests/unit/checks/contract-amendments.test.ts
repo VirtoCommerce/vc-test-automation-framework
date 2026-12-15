@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { checkContract, contractReferences } from "../../../.claude/checks/contract.mts";
+import { checkContract, contractReferences, specFileExists, suiteFiles } from "../../../.claude/checks/contract.mts";
 import { contractSeries } from "../../../.claude/checks/run-record.mts";
 
 const SPEC = "tests/graphql/cart/cart-prices.spec.ts";
@@ -201,12 +201,9 @@ function withAmendments(...entries: string[]): string {
   return `${THREE_SPECS}\n## Amendments\n\n${entries.join("\n")}`;
 }
 
-function verification(title: string, lines: readonly string[], approval: string | undefined = APPROVED): string {
-  return amendment(
-    title,
-    ["Cases: C-01, C-02", "Changes: ## Verification", "", "#### Verification", "", ...lines].join("\n"),
-    approval,
-  );
+function verification(title: string, lines: readonly string[], approved = true): string {
+  const body = ["Cases: C-01, C-02", "Changes: ## Verification", "", "#### Verification", "", ...lines].join("\n");
+  return approved ? amendment(title, body) : [`### ${title}`, "", body, ""].join("\n");
 }
 
 function leftOut(title: string, specs: readonly string[]): string {
@@ -214,73 +211,125 @@ function leftOut(title: string, specs: readonly string[]): string {
 }
 
 const OWN_SPEC_ONLY = "A-3 the order's notification is found by its status";
-const CATCH_UP = "A-4 the Verification covers every spec of the cases again";
+const QUOTES = "tests/graphql/quotes/quotes.spec.ts";
+
+function keptProblems(contract: string, specExists?: (spec: string) => boolean): string[] {
+  return checkContract(contract, specExists === undefined ? {} : { specExists }).filter((line) =>
+    line.includes("restates ## Verification without"),
+  );
+}
 
 test.describe("an amendment that restates the Verification keeps every spec file of the one before it", () => {
   test("a contract whose Verification no amendment restates passes", () => {
     expect(checkContract(THREE_SPECS, { requireApproval: true })).toEqual([]);
   });
 
-  test("a restatement that names only the spec its amendment changes is refused, naming the specs it left out", () => {
-    const contract = withAmendments(verification(OWN_SPEC_ONLY, [run([ORDERS], "kh")]));
+  test("a pending restatement that names only the spec its amendment changes is refused, naming the specs it left out", () => {
+    const contract = withAmendments(verification(OWN_SPEC_ONLY, [run([ORDERS], "kh")], false));
 
-    expect(checkContract(contract, { requireApproval: true })).toEqual([leftOut(OWN_SPEC_ONLY, [SPEC, LISTS])]);
+    expect(keptProblems(contract)).toEqual([leftOut(OWN_SPEC_ONLY, [SPEC, LISTS])]);
   });
 
-  test("a later restatement that names those specs again keeps the contract valid", () => {
-    const contract = withAmendments(
-      verification(OWN_SPEC_ONLY, [run([ORDERS], "kh")]),
-      verification(CATCH_UP, [run([SPEC, ORDERS, LISTS], "kh"), ...OTHER_STACKS]),
-    );
+  test("an approved restatement is not refused: the person approved it as written", () => {
+    const contract = withAmendments(verification(OWN_SPEC_ONLY, [run([ORDERS], "kh")]));
 
     expect(checkContract(contract, { requireApproval: true })).toEqual([]);
   });
 
-  test("a pending restatement is refused on the planner's check, before the person approves it", () => {
-    const pending = verification("A-8 a test of its own for the other answer", [run([SPEC])], undefined);
-
-    expect(checkContract(withAmendments(pending))).toContain(
-      leftOut("A-8 a test of its own for the other answer", [ORDERS, LISTS]),
-    );
-  });
-
-  test("each restatement is compared with the one before it, and a command that names no spec file keeps none", () => {
+  test("a pending restatement is compared with the effective Verification, and a command that names no spec file keeps none", () => {
     const narrow = verification("A-8 a test of its own for the other answer", [run([SPEC])]);
-    const twoSpecs = verification("A-10 the search drops another order", [
-      run([ORDERS, LISTS]),
-      "- `CONFIGURATION=lc npx playwright test --project=graphql` (the whole leg once)",
-    ]);
-    const restored = verification("A-11 the Verification covers every spec again", [
-      SERIES,
-      "- `CONFIGURATION=lc npx playwright test --project=graphql` (the whole leg once)",
-      ...OTHER_STACKS,
-    ]);
+    const twoSpecs = verification(
+      "A-10 the search drops another order",
+      [run([ORDERS, LISTS]), "- `CONFIGURATION=lc npx playwright test --project=graphql` (the whole leg once)"],
+      false,
+    );
 
-    expect(checkContract(withAmendments(narrow, twoSpecs), { requireApproval: true })).toEqual([
+    expect(keptProblems(withAmendments(narrow, twoSpecs))).toEqual([
       leftOut("A-10 the search drops another order", [SPEC]),
     ]);
-    expect(checkContract(withAmendments(narrow, twoSpecs, restored), { requireApproval: true })).toEqual([]);
+  });
+
+  test("a pending restatement does not change what a later one is compared with", () => {
+    const wider = verification(
+      "A-5 the quotes join the series",
+      [run([SPEC, ORDERS, LISTS, QUOTES]), ...OTHER_STACKS],
+      false,
+    );
+    const later = verification("A-6 the series as approved", [SERIES, ...OTHER_STACKS], false);
+
+    expect(keptProblems(withAmendments(wider, later))).toEqual([]);
+  });
+
+  test("each pending restatement is reported on its own, even under the same title", () => {
+    const title = "A-7 the series is restated";
+    const contract = withAmendments(
+      verification(title, [run([SPEC, ORDERS])], false),
+      verification(title, [run([ORDERS, LISTS])], false),
+    );
+
+    expect(keptProblems(contract)).toEqual([leftOut(title, [LISTS]), leftOut(title, [SPEC])]);
+  });
+
+  test("a spec the prose says the series no longer runs is not kept", () => {
+    const contract = withAmendments(
+      verification(OWN_SPEC_ONLY, [`${run([SPEC, ORDERS])}; no longer runs \`suite/${LISTS}\``], false),
+    );
+
+    expect(keptProblems(contract)).toEqual([leftOut(OWN_SPEC_ONLY, [LISTS])]);
   });
 
   test("a restatement that moves a spec to other stacks, or names it by a shorter path, keeps it", () => {
-    const moved = verification("A-1 the other stacks take it in the pipeline run", [
-      SERIES,
-      run([LISTS], "et"),
-      "- the `eg` leg of the wave's pipeline run passes on `lists/lists.spec.ts`",
-    ]);
-    const shorter = verification("A-2 the series names the specs by their folder", [
-      "- `CONFIGURATION=lc npx playwright test --project=graphql cart/cart-prices.spec.ts orders/orders.spec.ts lists/lists.spec.ts`",
-    ]);
+    const moved = verification(
+      "A-1 the other stacks take it in the pipeline run",
+      [SERIES, run([LISTS], "et"), "- the `eg` leg of the wave's pipeline run passes on `lists/lists.spec.ts`"],
+      false,
+    );
+    const shorter = verification(
+      "A-2 the series names the specs by their folder",
+      [
+        "- `CONFIGURATION=lc npx playwright test --project=graphql cart/cart-prices.spec.ts orders/orders.spec.ts lists/lists.spec.ts`",
+      ],
+      false,
+    );
 
-    expect(checkContract(withAmendments(moved, shorter), { requireApproval: true })).toEqual([]);
+    expect(keptProblems(withAmendments(moved, shorter))).toEqual([]);
   });
 
   test("a spec file that no longer exists may leave the Verification", () => {
-    const contract = withAmendments(verification(OWN_SPEC_ONLY, [run([ORDERS], "kh")]));
+    const contract = withAmendments(verification(OWN_SPEC_ONLY, [run([ORDERS], "kh")], false));
     const gone = `suite/${LISTS}`;
 
-    expect(checkContract(contract, { requireApproval: true, specExists: (spec) => spec !== gone })).toEqual([
-      leftOut(OWN_SPEC_ONLY, [SPEC]),
-    ]);
+    expect(keptProblems(contract, (spec) => spec !== gone)).toEqual([leftOut(OWN_SPEC_ONLY, [SPEC])]);
+  });
+});
+
+test.describe("whether a spec file a Verification command names exists", () => {
+  test("a suite at the root finds a spec by its path from the root", () => {
+    const files = [SPEC, ORDERS];
+
+    expect(specFileExists(files, SPEC)).toBe(true);
+    expect(specFileExists(files, `./${SPEC}`)).toBe(true);
+    expect(specFileExists(files, LISTS)).toBe(false);
+  });
+
+  test("a suite in a directory finds a spec by its path from the root, the suite or the test directory", () => {
+    const files = [`virtocommerce/${SPEC}`];
+
+    expect(specFileExists(files, `virtocommerce/${SPEC}`)).toBe(true);
+    expect(specFileExists(files, SPEC)).toBe(true);
+    expect(specFileExists(files, "graphql/cart/cart-prices.spec.ts")).toBe(true);
+    expect(specFileExists(files, "graphql/orders/orders.spec.ts")).toBe(false);
+  });
+
+  test("without a listing every spec counts as existing", () => {
+    expect(specFileExists(undefined, LISTS)).toBe(true);
+  });
+
+  test("the suite's files come from git, limited to the suite directory", () => {
+    const own = "tests/unit/checks/contract-amendments.test.ts";
+
+    expect(suiteFiles(".")).toContain(own);
+    expect(suiteFiles("tests/unit")).toContain(own);
+    expect(suiteFiles("tests/unit")).not.toContain("core/env.ts");
   });
 });

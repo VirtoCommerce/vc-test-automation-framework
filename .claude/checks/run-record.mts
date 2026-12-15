@@ -132,8 +132,8 @@ function negates(prose: string, previous: boolean): boolean {
 
 /**
  * The commands of one Verification line, as words: each code span that is a command, with the option-only spans that
- * follow it on the line (`\`npx playwright test …\` with \`--repeat-each=5\``) unless the prose right before them
- * negates them (`no`, `not`, `without`, `never`, see {@link negates}); a line without code spans from its first test
+ * follow it on the line (`\`npx playwright test …\` with \`--repeat-each=5\``), each span unless the prose right before
+ * it negates it (`no`, `not`, `without`, `never`, see {@link negates}); a line without code spans from its first test
  * runner on.
  */
 function lineCommands(text: string): string[][] {
@@ -153,8 +153,10 @@ function lineCommands(text: string): string[][] {
     const words = shellWords(part);
     negated = negates(prose, negated);
     if (isCommand(words)) {
-      current = [...words];
-      commands.push(current);
+      current = negated ? undefined : [...words];
+      if (current !== undefined) {
+        commands.push(current);
+      }
     } else if (current !== undefined && !negated) {
       current.push(...words);
     }

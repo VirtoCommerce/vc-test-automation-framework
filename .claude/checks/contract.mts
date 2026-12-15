@@ -1,7 +1,7 @@
 import type { Section } from "./contract-sections.mts";
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import {
@@ -82,6 +82,7 @@ const PRECONDITIONS_SECTION = "Preconditions";
 const VERIFICATION_SECTION = "Verification";
 const TEMPLATE_PLACEHOLDER = /<[a-z][^<>]*>/i;
 const MAX_DROPPED_SHOWN = 5;
+const GIT_LISTING_MAX_BYTES = 64 * 1024 * 1024;
 const NO_PRECONDITIONS = "None";
 const PRECONDITION_ENTRY = /^[-*]\s+([^:]+?):\s*(.*)$/;
 const PRECONDITION_PART = /;\s*(source|differs):\s*/;
@@ -595,16 +596,12 @@ function verificationSpecs(lines: readonly string[]): string[] {
 }
 
 /**
- * An amendment's `#### Verification` restatement replaces the whole section, so it names every spec file the
- * Verification in force before it runs: `--implemented` finds the contract's tests only in those files, and a series
- * that leaves out a spec importing the code the amendment changes no longer proves it. A spec file that no longer exists
- * (`specExists` answers false) may go. A pending amendment counts as applied, so the planner's check refuses the
- * restatement before the person approves it. A spec that a later restatement names again is no longer missing, so a
- * contract whose catch-up amendment restored it stays valid.
+ * Refuses only a pending amendment, measured against the effective Verification before it: an approved one was
+ * approved as written. A spec file `specExists` answers false for may go.
  */
 function checkVerificationKept(sections: Section[], specExists: ((spec: string) => boolean) | undefined): string[] {
   let inForce = verificationSpecs(sections.find(({ heading }) => heading === VERIFICATION_SECTION)?.lines ?? []);
-  const missing = new Map<string, string>();
+  const problems: string[] = [];
   for (const entry of allAmendments(sections)) {
     const restated = restatedSections(entry)
       .filter(({ heading }) => heading === VERIFICATION_SECTION)
@@ -613,29 +610,28 @@ function checkVerificationKept(sections: Section[], specExists: ((spec: string) 
       continue;
     }
     const specs = verificationSpecs(restated.lines);
-    for (const spec of [...missing.keys()].filter((left) => specs.some((kept) => sameSpec(kept, left)))) {
-      missing.delete(spec);
+    if (APPROVAL.test(entry.body.join("\n"))) {
+      inForce = specs;
+      continue;
     }
-    for (const spec of inForce.filter((before) => !specs.some((kept) => sameSpec(kept, before)))) {
-      if (![...missing.keys()].some((left) => sameSpec(left, spec))) {
-        missing.set(spec, entry.title);
-      }
-    }
-    inForce = specs;
-  }
-  const byEntry = new Map<string, string[]>();
-  for (const [spec, title] of missing) {
-    if (specExists?.(spec) ?? true) {
-      byEntry.set(title, [...(byEntry.get(title) ?? []), spec]);
-    }
-  }
-  return [...byEntry].map(([title, specs]) => {
-    const shown = specs.slice(0, MAX_DROPPED_SHOWN).join(", ");
-    const more = specs.length > MAX_DROPPED_SHOWN ? ` and ${specs.length - MAX_DROPPED_SHOWN} more` : "";
-    return problem(
-      `amendment "${title}" restates ## ${VERIFICATION_SECTION} without ${shown}${more}, which the ${VERIFICATION_SECTION} before it runs: a restatement holds the whole section, so it keeps every spec file of the contract's tests (only a spec file that no longer exists may go) and adds the amendment's own series`,
+    const dropped = inForce.filter(
+      (before, index) =>
+        inForce.findIndex((other) => sameSpec(other, before)) === index &&
+        !specs.some((kept) => sameSpec(kept, before)) &&
+        (specExists?.(before) ?? true),
     );
-  });
+    if (dropped.length === 0) {
+      continue;
+    }
+    const shown = dropped.slice(0, MAX_DROPPED_SHOWN).join(", ");
+    const more = dropped.length > MAX_DROPPED_SHOWN ? ` and ${dropped.length - MAX_DROPPED_SHOWN} more` : "";
+    problems.push(
+      problem(
+        `amendment "${entry.title}" restates ## ${VERIFICATION_SECTION} without ${shown}${more}, which the ${VERIFICATION_SECTION} before it runs: a restatement holds the whole section, so it keeps every spec file of the contract's tests (only a spec file that no longer exists may go) and adds the amendment's own series`,
+      ),
+    );
+  }
+  return problems;
 }
 
 function checkAmendments(heading: string, lines: string[]): string[] {
@@ -909,12 +905,21 @@ function twoDigits(value: number): string {
 }
 
 /**
- * Whether a spec file a Verification command names exists: from the repository root, where the commands run, or from
- * the suite's directory, for a command that runs there.
+ * The suite's files that git tracks or would track, relative to the repository root, through `git ls-files`;
+ * `undefined` when git cannot list them.
  */
-function specFileExists(suiteDir: string, spec: string): boolean {
-  const root = findProjectDir();
-  return existsSync(join(root, spec)) || existsSync(join(root, suiteDir, spec));
+export function suiteFiles(suiteDir: string): string[] | undefined {
+  const listing = spawnSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--", suiteDir], {
+    cwd: findProjectDir(),
+    encoding: "utf8",
+    maxBuffer: GIT_LISTING_MAX_BYTES,
+  });
+  return listing.status === 0 ? listing.stdout.split(/\r?\n/).filter((line) => line !== "") : undefined;
+}
+
+/** Whether `files` hold the spec by any path {@link sameSpec} accepts; without a listing every spec counts as existing. */
+export function specFileExists(files: readonly string[] | undefined, spec: string): boolean {
+  return files === undefined || files.some((file) => sameSpec(file, spec));
 }
 
 function modifiedOnDay(path: string): string | undefined {
@@ -1005,12 +1010,13 @@ if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
     }
     const facts = readProjectFacts();
     const implemented = flags.includes(IMPLEMENTED_FLAG);
+    const files = suiteFiles(facts.suiteDir);
     const problems = checkContract(text, {
       roles: Object.keys(facts.roles),
       critical: facts.critical,
       readReport: readReportFile,
       modifiedOn: modifiedOnDay,
-      specExists: (spec) => specFileExists(facts.suiteDir, spec),
+      specExists: (spec) => specFileExists(files, spec),
       requireApproval: flags.includes(APPROVED_FLAG),
       requireImplemented: implemented,
       ...(implemented

@@ -325,9 +325,11 @@ a net under the rules, not a sandbox: a command it does not recognise passes.
 
 An approved contract changes only through an amendment, which counts once you approve it. An amendment that changes
 the text of a section, such as the Verification command or the platform defects, restates that section in full under a
-`#### <section>` subheading. The checks, the judge and the reviewer read the effective contract: the base with each
-approved amendment applied in the order written, so the later of two wins. An amendment you have not approved changes
-nothing.
+`#### <section>` subheading. A restated Verification still names every spec file of the one before it. The check
+refuses one that leaves a spec out, unless that spec file no longer exists. You approve a full Verification once
+instead of a catch-up amendment later. The checks, the judge and the reviewer read the effective contract: the base
+with each approved amendment applied in the order written, so the later of two wins. An amendment you have not
+approved changes nothing.
 
 A case that cannot be built yet, such as one that needs an endpoint that does not exist, a live integration the stand
 lacks or data the stand cannot hold, is decided by you: the planner asks, and on your yes lists it under

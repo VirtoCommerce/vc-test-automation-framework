@@ -106,7 +106,8 @@ Drops: <case ids no test will cover, only when it drops a case>
 
 #### <the section it changes, only when it changes a section's text: Verification, Platform defects, Stand needs, Cases, ...>
 
-<that section's whole new text, as it reads once the amendment is approved>
+<that section's whole new text, as it reads once the amendment is approved; a Verification keeps every spec file of
+the one before it and adds the amendment's own series, and the check refuses one that leaves a spec out>
 
 Approved: <who>, <YYYY-MM-DD>
 -->

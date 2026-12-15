@@ -84,7 +84,10 @@ that changes (from and to), a `Drops:` line with the cases no test will cover wh
 changes the text of a section (`## Verification`, `## Platform defects`, `## Stand needs`, `## Cases`,
 `## Building blocks`, `## Preconditions`, `## Not buildable yet`, `## Observed only`, the scope sections) restates the
 whole section after the reason, under a `#### <section>` subheading, up to the next subheading or the approval line;
-`## Source`, `## Approval` and the amendments themselves are never restated. A case that cannot be built yet is added
+`## Source`, `## Approval` and the amendments themselves are never restated. A `#### Verification` restatement keeps
+every spec file the Verification before it runs and adds the amendment's own series. It keeps them even when the
+amendment changes one spec, because the other specs may import the code it changes. Only a spec file that no longer
+exists may go: the check refuses a restatement that leaves out any other. A case that cannot be built yet is added
 by the `Not buildable:` line alone: a `#### Not buildable yet` restatement changes only the entries the section already
 lists, and never names a case a `Not buildable:` line adds (the check fails a case counted twice). Every check, the
 judge and the reviewer read the effective contract: the base with each approved amendment's restatements applied in

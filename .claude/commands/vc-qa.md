@@ -88,12 +88,15 @@ Before the first expert dispatch of a run, move an earlier run's verdict out of 
 first file exists. Run `node .claude/checks/contract.mts check --approved <contract path>`; when it does not print
 `ok`, the contract is not approved: stop. Dispatch `vc-qa-automation-expert` with the contract path only. It leaves
 its run record under `.qa/runs/<contract-name>/`: `report.<project>.json` and `list.<project>.json` for each
-project, named with the project even when there is one. When it stops with an amendment request, show it to the
+project, named with the project even when there is one, and with the project and the configuration
+(`report.<project>.<configuration>.json`) for each run of a project the Verification runs on more than one
+configuration. When it stops with an amendment request, show it to the
 person; after the amendment's `Approved:` line is written (by the person, or by you quoting them as in Approval), run
 the contract check again and dispatch the expert again with the same path (not a judge re-dispatch).
 
 In the end-to-end flow, tell an unreachable stand apart from a red run first. When the expert reported the stand as
-not reachable, or a project of the contract's case rows has no `report.<project>.json`, the run is "not done, stand
+not reachable, or a project of the contract's case rows has no `report.<project>.json` (no
+`report.<project>.<configuration>.json` for one of the configurations its Verification names), the run is "not done, stand
 unreachable": stop, tell the person, and go to neither Heal nor Judge. Otherwise reconcile each project's record with
 the third command of "Hand-off Paths", with its `--contract` argument. A series the expert ran differently from the
 contract's Verification needs a `deviation: <what and why>` line per difference in `.qa/runs/<contract-name>/deviation.txt`: write them

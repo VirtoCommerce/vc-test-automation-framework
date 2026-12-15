@@ -55,9 +55,10 @@ When the contract is wrong or cannot be met (a case needs data, a module or a la
 contradict; an oracle is false; a case cannot be built yet), stop the cases concerned. Append a `### A-n <what
 changes>` entry to `## Amendments` exactly as `vc-plan-implementation` Step 5 shows (`Cases:`, `Changes:`, `Drops:`,
 `Not buildable:`, the reason, and a `#### <section>` restatement of each section whose text changes: the checks read
-those, never your prose). Write no `Approved:` line: a person writes it, or the dispatching `/vc-qa` or
-`/vc-qa-implement` session quoting them. Report it. While it is pending, implement and run what the cases it does not
-name allow, report the named ones as blocked by it, and the run as partial, never done.
+those, never your prose; a `Not buildable:` case is never restated too). Write no `Approved:` line: a person writes
+it, or the dispatching `/vc-qa` or `/vc-qa-implement` session quoting them. Report it. While it is pending, implement
+and run what the cases it does not name allow, report the named ones as blocked by it, and the run as partial, never
+done.
 
 ## Skills
 

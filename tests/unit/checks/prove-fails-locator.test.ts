@@ -25,10 +25,6 @@ test.describe("prove-fails on an assertion whose expected value lives in the loc
       'await expect(page.getByText("The user name or password is wrong__mutated__")).toBeVisible();',
     ],
     [
-      'await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();',
-      'await expect(page.getByRole("button", { name: "Sign in__mutated__" })).toBeEnabled();',
-    ],
-    [
       'await expect(page.getByRole("dialog", { name: "Cart" }).getByLabel(`Quantity`)).toBeVisible();',
       'await expect(page.getByRole("dialog", { name: "Cart" }).getByLabel("Quantity__mutated__")).toBeVisible();',
     ],
@@ -52,10 +48,27 @@ test.describe("prove-fails on an assertion whose expected value lives in the loc
     );
   });
 
+  for (const [assertion, flipped] of [
+    [
+      'await expect(page.getByRole("button", { name: "Sign in" })).toBeEnabled();',
+      'await expect(page.getByRole("button", { name: "Sign in" })).toBeDisabled();',
+    ],
+    ["await expect(alert).toBeVisible();", "await expect(alert).toBeHidden();"],
+    [
+      "await expect(page.getByText(/password is wrong/)).toBeVisible();",
+      "await expect(page.getByText(/password is wrong/)).toBeHidden();",
+    ],
+    ['await expect(page.getByText("Loading")).toBeHidden();', 'await expect(page.getByText("Loading")).toBeVisible();'],
+  ] as const) {
+    test(`flips the state of a state matcher, and of a presence matcher whose locator holds no literal: ${assertion}`, () => {
+      expect(mutated(assertion)).toBe(flipped);
+    });
+  }
+
   for (const assertion of [
-    "await expect(alert).toBeVisible();",
-    "await expect(page.getByText(/password is wrong/)).toBeVisible();",
-    'await expect(page.getByTestId("sign-in-error")).toBeVisible();',
+    "await expect(alert).toHaveText(/password is wrong/);",
+    "await expect(page.getByText(/password/)).toContainText(/wrong/);",
+    'await expect(page.getByTestId("sign-in-error")).toHaveText(/wrong/);',
   ]) {
     test(`says that nothing on the line can be broken when the locator holds no literal text: ${assertion}`, () => {
       expect(() => mutated(assertion)).toThrow("Nothing on the line can be broken: count the case as reasoned");
@@ -67,11 +80,5 @@ test.describe("prove-fails on an assertion whose expected value lives in the loc
 
     expect(() => mutated(assertion)).toThrow("has no assertion it can change");
     expect(() => mutated(assertion)).not.toThrow("count the case as reasoned");
-  });
-
-  test("never breaks a locator whose missing element passes the matcher", () => {
-    expect(() => mutated('await expect(page.getByText("Loading")).toBeHidden();')).toThrow(
-      "has no assertion it can change",
-    );
   });
 });

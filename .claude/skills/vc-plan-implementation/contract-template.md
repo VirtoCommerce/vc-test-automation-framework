@@ -72,12 +72,16 @@ becomes its `issue` annotation. Never a skip or a workaround. -->
 goes here, never one the planner decided alone; the contract's approval approves it. Its test is written and marked
 `test.fixme(true, "<this reason>")` in its own untitled describe (`vc-framework-rules`, Failing Loudly), and the
 judge counts it as approved-unbuildable, never as a failure. A case found unbuildable during implementation comes
-through an amendment with a `Not buildable: <case id>: <reason>` line, which counts once that amendment is approved.
-A case is not buildable or a platform defect, never both. -->
+through an amendment with a `Not buildable: <case id>: <reason>` line, which counts once that amendment is approved;
+that line alone adds it, and no `#### Not buildable yet` restatement lists it too. A case is not buildable or a
+platform defect, never both. -->
 
 ## Verification
 
 - <the typecheck, lint (when the facts have one) and test commands from the facts, then the commands that run the new specs>
+
+<!-- The run command names each spec file the contract adds or changes, never only its folder or a `--grep`: the check
+refuses a Verification that names no spec file, because `--implemented` finds the contract's tests in those files. -->
 
 <!-- Cases that change state on an account other specs of the suite also use run with `--workers=1`, in a series that includes those neighbouring specs: write the flag in the command here (`vc-framework-rules`, Shared Accounts). `reconcile-run` compares the run with the flags written here. -->
 

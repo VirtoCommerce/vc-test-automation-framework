@@ -448,30 +448,42 @@ function notBuildableCases(sections: Section[]): NotBuildable[] {
 
 /**
  * Each case approved as not buildable yet names a case of `## Cases` once, with a reason, and is not also a platform
- * defect: a defect's test runs and fails, an unbuildable case's test is never run.
+ * defect: a defect's test runs and fails, an unbuildable case's test is never run. An amendment adds a case with its
+ * `Not buildable:` line alone: the effective `## Not buildable yet` (the base's, or an approved `#### Not buildable yet`
+ * restatement) never lists a case such a line adds, or the case would be counted twice.
  */
 function checkNotBuildable(sections: Section[], rows: CaseRow[]): string[] {
   const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "");
   const defects = sections
     .filter(({ heading }) => heading === PLATFORM_DEFECTS_SECTION)
     .flatMap(({ lines }) => lines.map((line) => NOT_BUILDABLE_ENTRY.exec(line.trim())?.[1] ?? ""));
+  const listed = `## ${NOT_BUILDABLE_SECTION}`;
   const problems: string[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, string>();
   for (const { caseId, reason, where } of notBuildableCases(sections)) {
+    const first = seen.get(caseId);
     if (caseId === "") {
       problems.push(problem(`${where} line "${reason}" is not - <case id>: <why it cannot be built yet>`));
     } else if (!caseIds.includes(caseId)) {
       problems.push(problem(`${where} names ${caseId}, which is not a case of ## Cases`));
     } else if (reason === "") {
       problems.push(problem(`${where} gives ${caseId} no reason: say why it cannot be built yet`));
-    } else if (seen.has(caseId)) {
+    } else if (first === listed && where !== listed) {
+      problems.push(
+        problem(
+          `${where} adds ${caseId} with its Not buildable: line, and ${listed} already lists it: an amendment adds a case with that line alone and never lists it in a #### ${NOT_BUILDABLE_SECTION} restatement`,
+        ),
+      );
+    } else if (first !== undefined) {
       problems.push(problem(`${where} names ${caseId} again: a case is not buildable once, for one reason`));
     } else if (defects.includes(caseId)) {
       problems.push(
         problem(`${where} names ${caseId}, which is also under ## ${PLATFORM_DEFECTS_SECTION}: it is one or the other`),
       );
     }
-    seen.add(caseId);
+    if (first === undefined) {
+      seen.set(caseId, where);
+    }
   }
   const section = sections.find(({ heading }) => heading === NOT_BUILDABLE_SECTION);
   if (section !== undefined && !hasText(section.lines)) {
@@ -551,14 +563,28 @@ function checkPreconditions(lines: string[] | undefined, rows: CaseRow[]): strin
   return problems;
 }
 
-/** Each command of `## Verification` can run: none still holds a `<…>` placeholder of the template. */
-function checkVerification(lines: string[] | undefined): string[] {
-  return (lines ?? [])
+/**
+ * Each command of `## Verification` can run: none still holds a `<…>` placeholder of the template. Its run command
+ * names the spec files, so `--implemented` can find the contract's tests: checked when the contract is written, not
+ * first by the judge after the implementation.
+ */
+function checkVerification(lines: string[] | undefined, markdown: string): string[] {
+  const placeholders = (lines ?? [])
     .map((line) => TEMPLATE_PLACEHOLDER.exec(line)?.[0])
     .filter((placeholder) => placeholder !== undefined)
     .map((placeholder) =>
       problem(`## ${VERIFICATION_SECTION} still holds the template's ${placeholder}: write the command it stands for`),
     );
+  if (placeholders.length > 0 || lines === undefined || !hasText(lines)) {
+    return placeholders;
+  }
+  return contractSeries(markdown).some((series) => series.specs.length > 0)
+    ? []
+    : [
+        problem(
+          `## ${VERIFICATION_SECTION} names no spec file: its run command names each spec file the contract adds or changes (a folder or a --grep does not count), so --implemented can find this contract's tests`,
+        ),
+      ];
 }
 
 function checkAmendments(heading: string, lines: string[]): string[] {
@@ -608,11 +634,8 @@ function checkTestsExist(
 ): string[] {
   const specs = contractSeries(markdown).flatMap((series) => series.specs);
   if (specs.length === 0) {
-    return [
-      problem(
-        "## Verification names no spec file: write the command that runs the new specs, so --implemented can find this contract's tests",
-      ),
-    ];
+    // checkVerification reports a Verification that names no spec file, with or without --implemented.
+    return [];
   }
   const titles = tests.filter((test) => specs.some((spec) => sameSpec(spec, test.file))).map((test) => test.title);
   const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "").filter((caseId) => caseId !== "");
@@ -730,7 +753,7 @@ export function checkContract(markdown: string, checks: ContractChecks = {}): st
     ...checkObservedOnly(sections.get("Observed only"), checked.rows),
     ...checkNotBuildable(effective, checked.rows),
     ...checkPreconditions(sections.get(PRECONDITIONS_SECTION), checked.rows),
-    ...checkVerification(sections.get(VERIFICATION_SECTION)),
+    ...checkVerification(sections.get(VERIFICATION_SECTION), markdown),
     ...(requireImplemented && checks.listedTests !== undefined
       ? checkTestsExist(
           checked.rows,
@@ -769,6 +792,8 @@ export type ContractReferences = {
   approved: boolean;
   /** The cases approved as not buildable yet: `## Not buildable yet` and approved amendments' `Not buildable:` lines. */
   notBuildable: string[];
+  /** The cases of the effective `## Platform defects` (an approved amendment may restate it): `- <case id>: …` entries. */
+  platformDefects: string[];
 };
 
 /**
@@ -786,18 +811,23 @@ export function contractReferences(markdown: string): ContractReferences {
   const effective = effectiveSections(parsed);
   const cases = sectionLines(effective, "Cases");
   const rows = hasText(cases) ? checkCases(cases, undefined, undefined).rows : [];
+  const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "").filter((caseId) => caseId !== "");
+  const platformDefects = sectionLines(effective, PLATFORM_DEFECTS_SECTION)
+    .map((line) => NOT_BUILDABLE_ENTRY.exec(line.trim())?.[1] ?? "")
+    .filter((caseId) => caseIds.includes(caseId));
   const observedReports = rows
     .flatMap((row) => sourceParts(row.oracle))
     .filter((part) => part.text.startsWith(OBSERVED))
     .map((part) => RECORDED.exec(part.text.slice(OBSERVED.length).trim())?.[2]?.trim() ?? "")
     .filter((path) => REPORT_PATH.test(path));
   return {
-    caseIds: rows.map((row) => row.name.split(/\s+/)[0] ?? "").filter((caseId) => caseId !== ""),
+    caseIds,
     dropped: droppedCases(parsed),
     observedReports: [...new Set(observedReports)],
     sourceFiles: [...new Set(sectionLines(parsed, "Source").flatMap(localStateFiles))],
     approved: parsed.some((section) => section.heading === APPROVAL_SECTION),
     notBuildable: [...new Set(notBuildableCases(effective).map(({ caseId }) => caseId))].filter((id) => id !== ""),
+    platformDefects: [...new Set(platformDefects)],
   };
 }
 

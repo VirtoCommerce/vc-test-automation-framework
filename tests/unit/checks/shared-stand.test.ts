@@ -245,6 +245,14 @@ test.describe("sharedStandBlockReason with configurations", () => {
     ).toContain("STAND_MODE=shared");
   });
 
+  test("reads a configuration assigned in lower case, which a Windows process reads as CONFIGURATION", () => {
+    writeFileSync(join(top, SUITE_DIR, ".env"), "CONFIGURATION=local\n");
+
+    expect(sharedStandBlockReason(bash("configuration=client_shared npm --prefix suite test"), top)).toContain(
+      "STAND_MODE=shared",
+    );
+  });
+
   test("counts the stand as shared for a configuration that does not exist", () => {
     expect(sharedStandBlockReason(bash("CONFIGURATION=missing npm --prefix suite test"), top)).toContain(
       "the stand may be shared",

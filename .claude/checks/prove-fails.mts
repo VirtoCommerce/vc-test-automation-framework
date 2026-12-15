@@ -391,9 +391,11 @@ function isContaining(node: unknown): node is AstNode {
 
 /**
  * The first literal (depth first) of an object, array or `expect.arrayContaining`/`objectContaining` expected value,
- * and whether it lies inside an `arrayContaining`, whose elements match in any order.
+ * and whether it lies inside an `arrayContaining`, whose elements match in any order. A type cast (`as const`) around
+ * any part is looked through.
  */
-function firstLiteral(node: unknown, unordered = false): { literal: AstNode; unordered: boolean } | undefined {
+function firstLiteral(value: unknown, unordered = false): { literal: AstNode; unordered: boolean } | undefined {
+  const node = unwrapped(value);
   if (!isNode(node)) {
     return undefined;
   }
@@ -559,9 +561,10 @@ function propertyStart(call: AstNode): number {
  * The one edit that makes an assertion fail: removes the `.not` of a negated one; breaks the text or name of the
  * locator of a presence matcher (`toBeVisible`) that has one; renames a matcher without an argument to its opposite
  * (`toBeTruthy` to `toBeFalsy`, `toBeDisabled` to `toBeEnabled`); negates a locator state matcher with no opposite
- * (`toBeChecked`) or with an options argument (`toBeChecked({ checked: false })`); changes the
- * literal, the reference or the first literal of an object, array or `arrayContaining`/`objectContaining` that is the
- * one expected value of a matcher.
+ * (`toBeChecked`) or with an options argument (`toBeChecked({ checked: false })`); changes the literal, the reference
+ * or the first literal of an object, array or `arrayContaining`/`objectContaining` that is the one expected value of a
+ * matcher (also an array under `toHaveText` or `toContainText`), or appends an element to an array that holds no
+ * literal but only names, member chains and their spreads.
  */
 function editOf(call: AstNode, line: number, source: string): Edit | undefined {
   const matcher = matcherOf(call);
@@ -691,7 +694,7 @@ export function mutateAssertion(source: string, line: number, testLine?: number)
       throw problem(locator);
     }
     throw problem(
-      `line ${line} has no assertion it can change: it needs one expect(...) chain with .not, with a matcher of ${[...Object.keys(OPPOSITES), ...NEGATABLE].join(", ")} and no argument or only its options, or with a matcher from ${[...new Set([...MATCHERS, ...CONTAINER_MATCHERS])].join(", ")} and one argument: a literal, a name or member chain, an object, array, arrayContaining or objectContaining that holds a literal, or an array or arrayContaining of only names, member chains and their spreads`,
+      `line ${line} has no assertion it can change: it needs one expect(...) chain with .not, with a matcher of ${[...Object.keys(OPPOSITES), ...NEGATABLE].join(", ")} and no argument or only its options, or with one argument: a literal, a name or member chain under ${MATCHERS.join(", ")}; an object, array, arrayContaining or objectContaining that holds a literal, or an array or arrayContaining of only names, member chains and their spreads, under ${CONTAINER_MATCHERS.join(", ")}; an array that holds a literal or only names, member chains and their spreads under ${ARRAY_TEXT_MATCHERS.join(", ")}`,
     );
   }
   if (testLine !== undefined) {

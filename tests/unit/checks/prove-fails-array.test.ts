@@ -18,11 +18,15 @@ function mutatedOf(assertion: string): string {
   return mutateAssertion(specWith(assertion), LINE).mutated.trim();
 }
 
-/** The value the mutated expected argument has when the test runs, with `name` holding `value`. */
+/** The value the expected argument of `matcher` in `line` has when the test runs, with the names of `scope` in scope. */
+function expectedValue(line: string, matcher: string, scope: Readonly<Record<string, unknown>>): unknown {
+  const start = line.indexOf(`.${matcher}(`) + matcher.length + 2;
+  const argument = line.slice(start, line.lastIndexOf(")"));
+  return new Function(...Object.keys(scope), `return ${argument};`)(...Object.values(scope));
+}
+
 function evaluated(mutated: string, matcher: string, name: string, value: unknown): unknown {
-  const start = mutated.indexOf(`.${matcher}(`) + matcher.length + 2;
-  const argument = mutated.slice(start, mutated.lastIndexOf(")"));
-  return new Function(name, `return ${argument};`)(value);
+  return expectedValue(mutated, matcher, { [name]: value });
 }
 
 test.describe("mutateAssertion: a reference that holds an array stays an array", () => {
@@ -132,6 +136,52 @@ test.describe("mutateAssertion: an array literal of names gets one more element"
   ]) {
     test(`refuses ${assertion}`, () => {
       expect(() => mutateAssertion(specWith(assertion), LINE)).toThrow(/has no assertion it can change/);
+    });
+  }
+});
+
+test.describe("mutateAssertion: a type cast is looked through", () => {
+  for (const [assertion, mutated] of [
+    [
+      'expect(names).toEqual(["Profile", "Orders"] as const);',
+      'expect(names).toEqual(["Profile__mutated__", "Orders"] as const);',
+    ],
+    [
+      'expect(names).toEqual([labelOf(first), "Orders"] as const);',
+      'expect(names).toEqual([labelOf(first), "Orders__mutated__"] as const);',
+    ],
+    ["expect(rows).toEqual([{ id: 1 } as Row]);", "expect(rows).toEqual([{ id: 2 } as Row]);"],
+    [
+      'expect(body).toMatchObject({ name: "Cart" } satisfies Body);',
+      'expect(body).toMatchObject({ name: "Cart__mutated__" } satisfies Body);',
+    ],
+  ] as const) {
+    test(`breaks ${assertion}`, () => {
+      expect(mutatedOf(assertion)).toBe(mutated);
+    });
+  }
+});
+
+test.describe("mutateAssertion: the matcher passes on the original and fails on the mutated array", () => {
+  const actual = ["Profile", "Orders"];
+  const scope = { expect, list: actual };
+  const matchers = {
+    toEqual: (value: unknown) => expect(actual).toEqual(value),
+    toStrictEqual: (value: unknown) => expect(actual).toStrictEqual(value),
+  };
+
+  for (const [assertion, matcher] of [
+    ["expect(names).toEqual(list);", "toEqual"],
+    ["expect(names).toStrictEqual(list);", "toStrictEqual"],
+    ["expect(names).toEqual([...list]);", "toEqual"],
+    ["expect(names).toStrictEqual([...list]);", "toStrictEqual"],
+    ["expect(names).toEqual(expect.arrayContaining([...list]));", "toEqual"],
+  ] as const) {
+    test(assertion, () => {
+      const check = matchers[matcher];
+
+      expect(() => check(expectedValue(assertion, matcher, scope))).not.toThrow();
+      expect(() => check(expectedValue(mutatedOf(assertion), matcher, scope))).toThrow();
     });
   }
 });

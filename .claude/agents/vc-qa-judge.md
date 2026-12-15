@@ -58,8 +58,8 @@ fail: prove it, with the script, on a copy.
    `.not`, flips `toBeTruthy` and its kin and a locator state, replaces one expected value or the first literal of an
    object or array, or breaks the text or name of the locator under a matcher that needs the element) and refuses,
    with a message, a shape it cannot break: then judge from the assertion as `expert.md` says (a bound, a `.not`, two
-   assertions on a line, a later-line value). An assertion in a hook or an `arrange:`
-   step, and a spec that is git-ignored or under `.qa/`, is never proved.
+   assertions on a line). An assertion in a hook or an `arrange:` step, and a spec that is git-ignored or under
+   `.qa/`, is never proved.
    When the case's `assert:` step calls a helper that holds the assertion (a service class method such as
    `assertRefused`, a page object), follow the call to the helper's `expect(...)` line that checks the case's value,
    and prove that line with `--in=<helper file>`. The same shapes apply there.
@@ -77,11 +77,11 @@ fail: prove it, with the script, on a copy.
      the case's oracle names (the argument the spec passes, or the helper's own).
    - `failed: false`: the test still passes with that change, so it does not check it. The criterion fails; evidence:
      `mutated` and the output. If the line may not be what the case checks, try its other assertion line once first.
-   - Exit 1 with a message: fix the call when it names the title or the line. A test that fails before the change
-     passes only for a case under `## Platform defects`, when that failure line in the run record shows the oracle's
-     expected value against what the build answered (quote it); for any other case, or flaky or expected to fail, the
-     criterion fails with that line. When the script cannot run (stand, Playwright, worktree or facts), the case is
-     unproven, never reasoned: count it in `proofs.notRun`, quote the error, and the criterion fails.
+   - Exit 1 with a message: fix the call when it names the title, or the line to prove. A test that fails before the
+     change passes only for a case under `## Platform defects`, when that failure line in the run record shows the
+     oracle's expected value against what the build answered (quote it); for any other case, or flaky or expected to
+     fail, the criterion fails with that line. When the script cannot run (stand, Playwright, worktree or facts), the
+     case is unproven, never reasoned: count it in `proofs.notRun`, quote the error, and the criterion fails.
 4. A test with no assertion on a value (a status check on a call that cannot return another status, an `expect` on
    a value the test set itself, a missing `await`) fails without a proof.
 

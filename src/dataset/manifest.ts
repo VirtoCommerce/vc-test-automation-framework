@@ -26,14 +26,17 @@ export interface StoredIdLookup {
  *
  * @remarks
  * The lookup sends `GET path`, or `POST path` with `body` when there is one. The candidates are the list at `list` in
- * the answer, or, without `list`, the answer itself: a list, or one entity. A 404 status, an empty body and `null` mean
- * no candidate. The candidates that `where` keeps must be exactly one, and the value is read from it at `value`.
+ * the answer, or, without `list`, the answer itself: a list, or one entity. An empty body, `null` and, for a `GET`, a
+ * 404 status mean no candidate; a 404 status of a `POST` search fails, because it means an unknown path. The candidates that `where` keeps must be exactly one, and the value is read from it at `value`.
  *
  * The path, the strings of the body and the values of `where` can contain `${ENV:key}` and `${RECORD:field}`
  * placeholders. `list`, `value` and the fields of `where` are paths of fields separated by dots, such as `store.id`.
  */
 export interface FieldLookup {
-  /** The path of the lookup, such as `/api/catalog/search/products`. */
+  /**
+   * The path of the lookup, such as `/api/catalog/${ENV:CATALOG_ID}/products-by-codes`. It should read the database,
+   * not the search index, which does not hold yet what the run has just created.
+   */
   readonly path: UrlPath;
   /**
    * The body of a search, sent with `POST`: an object, such as search criteria, or an array, such as the codes to

@@ -130,9 +130,9 @@ async function withLookedUpFields({ http, spec, values }: CollectionRun, record:
   let filled = record;
   for (const [field, lookup] of Object.entries(spec.fieldsFrom ?? {})) {
     const search = fieldSearchOf(field, lookup, filled, values);
-    const response =
-      search.method === "GET" ? await http.get(search.path) : await http.post(search.path, { json: search.body });
-    filled = { ...filled, [field]: lookedUpValue(search, response.optionalJson({ allow404: true })) };
+    const isGet = search.method === "GET";
+    const response = isGet ? await http.get(search.path) : await http.post(search.path, { json: search.body });
+    filled = { ...filled, [field]: lookedUpValue(search, response.optionalJson({ allow404: isGet })) };
   }
   return filled;
 }

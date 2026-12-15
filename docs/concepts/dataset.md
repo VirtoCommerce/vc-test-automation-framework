@@ -66,22 +66,26 @@ such fields, by field name, with a lookup for each:
 | `where` | The values a candidate must have, by field, compared as text. Without it, every candidate is kept         |
 | `value` | Where the value is in the candidate found, such as `id`                                                   |
 
-`list`, `value` and the fields of `where` can reach into nested objects with dots, such as `store.id`. A 404 status,
-an empty body and `null` mean no candidate. Exactly one candidate must be kept: none, or more than one, fails the run
+`list`, `value` and the fields of `where` can reach into nested objects with dots, such as `store.id`. An empty
+body, `null` and, for a `GET`, a 404 status mean no candidate. A `POST` search that answers 404 fails the run, because
+the path is unknown. Exactly one candidate must be kept: none, or more than one, fails the run
 with the collection, the record and the lookup, so a search that matches by keyword needs a `where` on the exact code.
 
 The lookups of a record run before anything else is sent for it, in the order of `fieldsFrom`, and each one sees the
 fields the earlier ones filled. A looked-up value replaces the field of the record, and `findPath`, `storedIdFrom` and
 the seed request see the record with it. A lookup runs for each record, also in a collection sent in one request, so a
 large collection sends as many lookups as it has records. The `productInventories` collection of the example below
-finds the identifier of its product by the product's code, and its path uses the identifier found.
+finds the identifier of its product by the product's code in the catalog of the run, and its path uses the identifier
+found.
 
 A lookup reads what the platform stores at that moment, so it should read the database, not the search index. An
 entity that an earlier collection of the same run created is stored but not yet indexed, the more so when the seed
 turns indexing off. For products, `POST /api/catalog/{catalogId}/products-by-codes` with the codes as an array body,
 such as `[recordPlaceholder("sku")]`, reads the database by the exact code and answers a list. Without the catalog,
 `/api/catalog/listentries` searches the database by keyword and lists products and categories together, so `where`
-checks the `type` as well as the code. `/api/catalog/search/products` reads the index, and lists its candidates at
+checks the `type` as well as the code. It answers one page, and a keyword that many codes contain, such as `SKU-1` in
+`SKU-10` to `SKU-199`, can leave the exact code off it, so its `take` must cover every code that contains the
+keyword. `/api/catalog/search/products` reads the index, and lists its candidates at
 `items`.
 
 Every looked-up field is sent with the record. A value that only another lookup needs, such as the catalog of the
@@ -200,16 +204,9 @@ export const MANIFEST = {
     key: ["sku", "fulfillmentCenterId"],
     fieldsFrom: {
       productId: {
-        path: "/api/catalog/listentries",
-        body: {
-          keyword: recordPlaceholder("sku"),
-          responseGroup: "withProducts",
-          searchInChildren: true,
-          searchInVariations: true,
-          take: 20,
-        },
-        list: "results",
-        where: { code: recordPlaceholder("sku"), type: "product" },
+        path: `/api/catalog/${envPlaceholder("CATALOG_ID")}/products-by-codes`,
+        body: [recordPlaceholder("sku")],
+        where: { code: recordPlaceholder("sku") },
         value: "id",
       },
     },
@@ -218,7 +215,7 @@ export const MANIFEST = {
 
 type Catalog = { readonly id: string; readonly name: string };
 
-const PLACEHOLDERS = { STORE_ID: "B2B-store" };
+const PLACEHOLDERS = { STORE_ID: "B2B-store", CATALOG_ID: "B2B-catalog" };
 
 export const dataset = loadDataset<typeof MANIFEST, { readonly catalogs: Catalog }>({
   manifest: MANIFEST,

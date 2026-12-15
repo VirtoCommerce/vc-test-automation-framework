@@ -46,16 +46,9 @@ export const MANIFEST = {
     key: ["sku", "fulfillmentCenterId"],
     fieldsFrom: {
       productId: {
-        path: "/api/catalog/listentries",
-        body: {
-          keyword: recordPlaceholder("sku"),
-          responseGroup: "withProducts",
-          searchInChildren: true,
-          searchInVariations: true,
-          take: 20,
-        },
-        list: "results",
-        where: { code: recordPlaceholder("sku"), type: "product" },
+        path: `/api/catalog/${envPlaceholder("CATALOG_ID")}/products-by-codes`,
+        body: [recordPlaceholder("sku")],
+        where: { code: recordPlaceholder("sku") },
         value: "id",
       },
     },
@@ -64,7 +57,7 @@ export const MANIFEST = {
 
 type Catalog = { readonly id: string; readonly name: string };
 
-const PLACEHOLDERS = { STORE_ID: "B2B-store" };
+const PLACEHOLDERS = { STORE_ID: "B2B-store", CATALOG_ID: "B2B-catalog" };
 
 export const dataset = loadDataset<typeof MANIFEST, { readonly catalogs: Catalog }>({
   manifest: MANIFEST,

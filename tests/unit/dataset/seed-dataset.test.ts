@@ -590,8 +590,8 @@ test.describe("seedDataset looked-up fields", () => {
       found: "found nothing",
     },
     {
-      title: "nothing when the lookup is not found",
-      reply: { status: 404 },
+      title: "nothing when the search answers null",
+      reply: json(200, null),
       found: "found nothing",
     },
     {
@@ -662,6 +662,43 @@ test.describe("seedDataset looked-up fields", () => {
     expect(error?.message).toMatch(/^availabilities record "SKU-1": POST .+ → 500 /);
     expect(error?.message).not.toContain(token.reveal());
     expect(error?.cause).toBeInstanceOf(HttpError);
+  });
+
+  test("finds nothing when a lookup without a body answers 404", async () => {
+    const manifest = {
+      schedules: {
+        module: MODULE,
+        method: "PUT",
+        path: "/api/schedules",
+        send: "each",
+        key: "outletCode",
+        fieldsFrom: { outletId: { path: `/api/outlets/${recordPlaceholder("outletCode")}`, value: "id" } },
+      },
+    } as const;
+    replies = { "GET /api/outlets/outlet%201": { status: 404 } };
+
+    const error = await seedError(manifest, { schedules: [{ outletCode: "outlet 1" }] });
+
+    expect(error.message).toBe(
+      'schedules record "outlet 1": The lookup of outletId found nothing: GET /api/outlets/outlet%201',
+    );
+    expect(received).toEqual([{ request: "GET /api/outlets/outlet%201" }]);
+  });
+
+  test("fails with the status when a search answers 404, because its path is unknown", async () => {
+    replies = { [SEARCHED]: { status: 404 } };
+
+    const error = await seed(
+      MANIFEST,
+      { availabilities: [{ sku: "SKU-1" }] },
+      { placeholders: { STORE: 'store "B2B"' } },
+    )
+      .then(() => undefined)
+      .catch((thrown: unknown) => thrown as Error);
+
+    expect(error?.message).toMatch(/^availabilities record "SKU-1": POST .+ → 404 /);
+    expect(error?.cause).toBeInstanceOf(HttpError);
+    expect(received.map((entry) => entry.request)).toEqual([SEARCHED]);
   });
 
   test("names the placeholder of a lookup without a value", async () => {

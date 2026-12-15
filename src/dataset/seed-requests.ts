@@ -193,7 +193,7 @@ export function fieldSearchOf(
  * Picks the value of a field from the answer of its lookup.
  *
  * @param search - The lookup, with its placeholders filled in.
- * @param answer - The body of the answer, or `undefined` when there is none (404, empty or `null`).
+ * @param answer - The body of the answer, or `undefined` when there is none (empty, `null` or, for a `GET`, 404).
  * @returns The value at the `value` path of the one candidate that `where` keeps.
  * @throws {Error} The answer has no list at the `list` path, no candidate or more than one is kept, or the candidate
  * has no value. The message names the field and the lookup.

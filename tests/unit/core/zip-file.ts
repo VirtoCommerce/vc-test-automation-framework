@@ -38,6 +38,15 @@ export function zipOf(entries: Record<string, string>): Buffer {
   return Buffer.concat([...locals, directory, end]);
 }
 
+export function damagedZipOf(name: string): Buffer {
+  const archive = zipOf({ [name]: "abcd" });
+  const dataStart = 30 + Buffer.byteLength(name, "utf8");
+  archive.fill(0xff, dataStart, dataStart + 4);
+  archive.writeUInt16LE(DEFLATED, 8);
+  archive.writeUInt16LE(DEFLATED, dataStart + 4 + 10);
+  return archive;
+}
+
 export function textsOf(archive: Buffer): Record<string, string> {
   const end = archive.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   const count = archive.readUInt16LE(end + 10);

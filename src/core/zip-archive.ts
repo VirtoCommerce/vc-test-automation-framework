@@ -1,6 +1,6 @@
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
-/** An entry of a zip archive: its name and its uncompressed data, or its stored bytes when it is left unchanged. */
+/** An entry of a zip archive: its name and its uncompressed data. */
 export interface ZipEntry {
   readonly name: string;
   readonly data: Buffer;
@@ -29,14 +29,19 @@ const DOS_DATE_1980 = 0x21;
  *
  * @param archive - The bytes of the archive.
  * @returns The entries in the order of the central directory, or `undefined` for an archive this reader does not
- * support: one that is not a zip archive, uses ZIP64, is encrypted or is compressed with a method other than deflate.
+ * support: one that is not a zip archive, uses ZIP64, is encrypted, is compressed with a method other than deflate or
+ * holds an entry whose compressed data is damaged, such as one written when a run was stopped.
  */
 export function readZip(archive: Buffer): ZipEntry[] | undefined {
   const stored = storedEntries(archive);
-  return stored?.map((entry) => ({
-    name: entry.name,
-    data: entry.method === STORED ? entry.compressed : inflateRawSync(entry.compressed),
-  }));
+  try {
+    return stored?.map((entry) => ({
+      name: entry.name,
+      data: entry.method === STORED ? entry.compressed : inflateRawSync(entry.compressed),
+    }));
+  } catch {
+    return undefined;
+  }
 }
 
 /**

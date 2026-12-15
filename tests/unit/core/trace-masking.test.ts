@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 
 import { maskSecrets, maskTraceArchive, Secret, uniqueId } from "@/core";
 
-import { textsOf, zipOf } from "./zip-file.ts";
+import { damagedZipOf, textsOf, zipOf } from "./zip-file.ts";
 
 const MASKED = "[SECRET]";
 
@@ -139,5 +139,14 @@ test.describe("maskTraceArchive", () => {
     expect(readFileSync(report).equals(archive)).toBe(true);
     expect(maskTraceArchive(text)).toBe(false);
     expect(maskTraceArchive(join(dir, "missing.zip"))).toBe(false);
+  });
+
+  test("leaves a trace whose compressed data is damaged as it is, without throwing", () => {
+    const path = join(dir, "trace.zip");
+    const archive = damagedZipOf("trace.trace");
+    writeFileSync(path, archive);
+
+    expect(maskTraceArchive(path)).toBe(false);
+    expect(readFileSync(path).equals(archive)).toBe(true);
   });
 });

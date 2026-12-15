@@ -8,7 +8,7 @@ import { expect, test } from "@playwright/test";
 
 import { Secret, SecretMaskingReporter } from "@/core";
 
-import { textsOf, zipOf } from "./zip-file.ts";
+import { damagedZipOf, textsOf, zipOf } from "./zip-file.ts";
 
 const MASKED = "[SECRET]";
 
@@ -125,6 +125,16 @@ test.describe("SecretMaskingReporter", () => {
     new SecretMaskingReporter({ dirs: [dir] }).onEnd();
 
     expect(textsOf(readFileSync(trace))["trace.trace"]).toBe(JSON.stringify({ params: { value: MASKED } }));
+  });
+
+  test("masks the files past a trace archive whose data is damaged", () => {
+    writeFileSync(join(dir, "a-trace.zip"), damagedZipOf("trace.trace"));
+    const result = join(dir, "z-result.json");
+    writeFileSync(result, JSON.stringify({ name: VALUE }));
+
+    new SecretMaskingReporter({ dirs: [dir] }).onEnd();
+
+    expect(JSON.parse(readFileSync(result, "utf8"))).toEqual({ name: MASKED });
   });
 
   test("leaves a file without secrets untouched", () => {

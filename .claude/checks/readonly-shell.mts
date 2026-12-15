@@ -645,25 +645,35 @@ function plannerPathsOf(projectDir: string): readonly string[] {
   }
 }
 
+function isDirectoryAt(path: string): boolean {
+  return exists(path) && lstatSync(path).isDirectory();
+}
+
 /**
- * The rule of one `plannerPaths` entry: inside it, for a directory, every file whose path is clean (no git, `.claude`,
- * `.env` or short name) and that is no spec or test file; for a file, that file alone.
+ * The rule of one `plannerPaths` entry, as `crossCheck` of the facts accepts it: for a directory (one that exists, or
+ * an entry that ends with `/`), every file inside it whose path is clean (no git, `.claude`, `.env` or short name) and
+ * that is no spec or test file, once the directory exists; for a file, that file alone, which the planner may create
+ * when its directory exists. A directory that does not exist allows nothing.
  */
 function plannerPathRule(projectDir: string, entry: string): WriteRule {
   const path = entry.replace(/\/+$/, "");
-  if (exists(join(projectDir, path)) && lstatSync(join(projectDir, path)).isDirectory()) {
+  const isDirectory = isDirectoryAt(join(projectDir, path));
+  if (entry.endsWith("/") || isDirectory) {
     return {
       dir: path,
       allows: (segments) =>
-        cleanHealerSegments(segments) !== undefined && !TEST_FILE.test((segments.at(-1) ?? "").toLowerCase()),
-      shown: `${path}/ (no spec or test file)`,
+        isDirectory &&
+        cleanHealerSegments(segments) !== undefined &&
+        !TEST_FILE.test((segments.at(-1) ?? "").toLowerCase()),
+      shown: isDirectory ? `${path}/ (no spec or test file)` : `${path}/ (once it exists)`,
     };
   }
   const name = basename(path);
+  const parentExists = isDirectoryAt(join(projectDir, dirname(path)));
   return {
     dir: dirname(path),
-    allows: (segments) => segments.length === 1 && segments[0] === name,
-    shown: path,
+    allows: (segments) => parentExists && segments.length === 1 && segments[0] === name,
+    shown: parentExists ? path : `${path} (once its directory ${dirname(path)}/ exists)`,
   };
 }
 

@@ -284,9 +284,11 @@ function criteriaProblems(entries: readonly unknown[], expected: readonly string
  * Checks a judge's verdict file against its role's criteria file: the role matches, the subject is named, every
  * criterion of the role answered once with true or false and non-empty evidence, no other criterion, the verdict is
  * `pass` exactly when every criterion passes, and, for the expert, the `proofs` record of `proofProblems` and the
- * `approvedUnbuildable` and `parkedDefects` cases of `neverRunProblems`. A project's role (`projectRoles`, the facts'
- * `judgeRoles`) gets the same shape check against its own criteria file, resolved from `projectDir`. Returns one line
- * per problem; an empty list is a good file.
+ * `approvedUnbuildable` and `parkedDefects` cases of `neverRunProblems`, which no other role of the kit may hold. A
+ * project's role (`projectRoles`, the facts' `judgeRoles`) gets the same shape check against its own criteria file,
+ * resolved from `projectDir`; its other fields (`proofs`, `approvedUnbuildable`, `notes`, a progress record) are for
+ * its own criteria to define and check, because its subject need not be a contract. Returns one line per problem; an
+ * empty list is a good file.
  *
  * @throws Error when the role is unknown, or its criteria file cannot be read or lists no criteria.
  */
@@ -322,7 +324,7 @@ export function checkJudgeVerdict(
   if (role === PROOF_ROLE) {
     const neverRun = neverRunProblems(json, readContract);
     problems.push(...neverRun.problems, ...proofProblems(json, criteria, neverRun.coversEveryCase));
-  } else {
+  } else if (isKitRole(role)) {
     for (const { field } of NEVER_RUN.filter(({ field: name }) => json[name] !== undefined)) {
       problems.push(problem(`${field} belongs only to the expert's verdict`));
     }
@@ -352,21 +354,27 @@ function readJson(file: string): unknown {
   }
 }
 
-function roleOf(json: unknown, argument: string | undefined, projectRoles: ProjectJudgeRoles): JudgeRole {
+type ProjectRolesHere = { roles: ProjectJudgeRoles; projectDir: string; unread: string | undefined };
+
+function roleOf(json: unknown, argument: string | undefined, { roles, unread }: ProjectRolesHere): JudgeRole {
   const role = argument ?? (isRecord(json) ? json["role"] : undefined);
-  if (typeof role !== "string" || !(isKitRole(role) || Object.hasOwn(projectRoles, role))) {
-    throw new Error(problem(`role ${JSON.stringify(role)} is not one of ${rolesShown(projectRoles)}`));
+  if (typeof role !== "string" || !(isKitRole(role) || Object.hasOwn(roles, role))) {
+    const why = unread === undefined ? "" : `; the project's own roles are unknown because ${unread}`;
+    throw new Error(problem(`role ${JSON.stringify(role)} is not one of ${rolesShown(roles)}${why}`));
   }
   return role;
 }
 
-/** The facts' `judgeRoles` and the directory they are relative to; none when the facts cannot be read. */
-function projectRolesHere(): { roles: ProjectJudgeRoles; projectDir: string } {
+/**
+ * The facts' `judgeRoles` and the directory they are relative to; none when the facts cannot be read, with the reason,
+ * so that a project's role is never refused as unknown without it.
+ */
+function projectRolesHere(): ProjectRolesHere {
   try {
     const projectDir = findProjectDir();
-    return { roles: readProjectFactsIn(projectDir).judgeRoles ?? {}, projectDir };
-  } catch {
-    return { roles: {}, projectDir: "." };
+    return { roles: readProjectFactsIn(projectDir).judgeRoles ?? {}, projectDir, unread: undefined };
+  } catch (error) {
+    return { roles: {}, projectDir: ".", unread: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -377,8 +385,9 @@ if (basename(process.argv[1] ?? "") === CLI_FILE_NAME) {
       throw new Error(problem("usage is node .claude/checks/judge-verdict.mts check <file> [role]"));
     }
     const json = readJson(file);
-    const { roles, projectDir } = projectRolesHere();
-    const role = roleOf(json, roleArgument, roles);
+    const here = projectRolesHere();
+    const role = roleOf(json, roleArgument, here);
+    const { roles, projectDir } = here;
     const problems = checkJudgeVerdict(json, role, DEFAULT_CRITERIA_DIR, readTextFile, roles, projectDir);
     if (problems.length === 0) {
       process.stdout.write("ok\n");

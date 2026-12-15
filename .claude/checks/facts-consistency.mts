@@ -1,7 +1,7 @@
 import type { ProjectFacts } from "./project-facts.mts";
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 
 const PLACEHOLDER_ACCOUNT_SUFFIX = "@your-company.test";
 const PLACEHOLDER_PROJECT_KEY = /\bPROJ\b/;
@@ -177,12 +177,31 @@ function projectProblems(facts: ProjectFacts, commands: readonly Command[], proj
 }
 
 /**
+ * Why a `plannerPaths` entry does not fit the repository, or `undefined` when it does: an existing file or directory,
+ * or a file the planner is to create (no trailing `/`) in a directory that exists.
+ */
+function plannerPathProblem(entry: string, world: SuiteWorld): string | undefined {
+  const path = entry.replace(/\/+$/, "");
+  if (world.isFile(path) || world.isDirectory(path)) {
+    return undefined;
+  }
+  if (entry.endsWith("/")) {
+    return "is not a directory of the repository: create it or remove the entry";
+  }
+  const parent = posix.dirname(path);
+  return world.isDirectory(parent)
+    ? undefined
+    : `is no file of the repository, and its directory ${parent}/ does not exist for the planner to create it in: create the directory or fix the entry`;
+}
+
+/**
  * Checks the facts against the repository: every `npm run` script a command names is in the `package.json` it runs
  * against (of its `--prefix` directory, else of the suite when it is its own npm project, else of the root); every key of
  * `commands.test` (except `unit` and `all`), every key of `quality.durationBudgetMs` and every `--project` a command
  * passes is a project of the suite's Playwright config; every `healerPaths` entry and every `layout.layers` directory
  * is an existing directory; every `readOnlyScripts` entry and `judgeRoles` criteria file is an existing file and every
- * `plannerPaths` entry an existing file or directory. What could not be read is a note, not a problem.
+ * `plannerPaths` entry an existing file or directory, or a file to create in an existing directory. What could not be
+ * read is a note, not a problem.
  */
 export function crossCheck(facts: ProjectFacts, world: SuiteWorld): Consistency {
   const commands = commandsOf(facts);
@@ -210,10 +229,9 @@ export function crossCheck(facts: ProjectFacts, world: SuiteWorld): Consistency 
     }
   });
   (facts.plannerPaths ?? []).forEach((path, index) => {
-    if (!world.isFile(path) && !world.isDirectory(path)) {
-      problems.push(
-        `plannerPaths[${index}] "${path}" is not a file or directory of the repository: create it or remove the entry`,
-      );
+    const problem = plannerPathProblem(path, world);
+    if (problem !== undefined) {
+      problems.push(`plannerPaths[${index}] "${path}" ${problem}`);
     }
   });
   for (const [role, path] of Object.entries(facts.judgeRoles ?? {})) {

@@ -86,15 +86,20 @@ test.describe("the planner's paths in the facts", () => {
     });
   }
 
-  test("names a listed path that the repository does not have", () => {
+  test("accepts a file the planner is to create in a directory that exists", () => {
     expect(
       problemsWith(
-        { plannerPaths: ["docs/ledger.json", "docs/decisions/", "docs/missing.json"] },
+        { plannerPaths: ["docs/ledger.json", "docs/decisions/", "docs/nz-preconditions.md"] },
         ["docs/ledger.json"],
-        ["docs/decisions/"],
+        ["docs", "docs/decisions"],
       ),
-    ).toEqual([
-      'plannerPaths[2] "docs/missing.json" is not a file or directory of the repository: create it or remove the entry',
+    ).toEqual([]);
+  });
+
+  test("names a listed directory, or the directory of a listed file, that the repository does not have", () => {
+    expect(problemsWith({ plannerPaths: ["docs/decisions/", "notes/nz-preconditions.md"] }, [], ["docs"])).toEqual([
+      'plannerPaths[0] "docs/decisions/" is not a directory of the repository: create it or remove the entry',
+      'plannerPaths[1] "notes/nz-preconditions.md" is no file of the repository, and its directory notes/ does not exist for the planner to create it in: create the directory or fix the entry',
     ]);
   });
 });

@@ -369,6 +369,17 @@ test.describe("the planner's paths the facts list", () => {
     expect(write("docs/decisions/Cart.Spec.TS")).toContain("blocked");
     expect(write("docs/decisions/spec-notes.md")).toBeUndefined();
   });
+
+  test("lets the planner create a listed file that does not exist yet, in a directory that does", () => {
+    withFacts(top, { plannerPaths: ["docs/nz-preconditions.md", "notes/kh-preconditions.md", "docs/waves/"] });
+
+    expect(write("docs/nz-preconditions.md")).toBeUndefined();
+    expect(write("docs/other-preconditions.md")).toContain("blocked");
+    expect(write("notes/kh-preconditions.md")).toContain(
+      "notes/kh-preconditions.md (once its directory notes/ exists)",
+    );
+    expect(write("docs/waves/wave-1.md")).toContain("docs/waves/ (once it exists)");
+  });
 });
 
 test.describe("the judge's prove-fails call", () => {

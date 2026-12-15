@@ -80,16 +80,27 @@ test.describe("the judge's verdict for a role the project adds", () => {
       'judge verdict: criterion "ledger-consistent" is missing',
       'judge verdict: criterion "ledger" is not a criterion of the migration-wave',
     ]);
+  });
+
+  test("leaves the role's own records to its criteria: unbuildable cases, proofs, notes and progress", () => {
+    const records = {
+      approvedUnbuildable: ["ct-kh TC-8 edit order (A-2, approved 2026-12-15)"],
+      parkedDefects: ["ct-kh TC-9"],
+      proofs: { mechanical: 3, reasoned: 0 },
+      notes: ["Progress: 31 items, 31 done"],
+      progress: { items: 31, done: 31 },
+    };
+
     expect(
       checkJudgeVerdict(
-        verdict(["source-complete", "ledger-consistent"], { approvedUnbuildable: ["TC-1"] }),
+        verdict(["source-complete", "ledger-consistent"], records),
         "migration-wave",
         KIT,
-        () => "",
+        () => undefined,
         ROLES,
         top,
       ),
-    ).toEqual(["judge verdict: approvedUnbuildable belongs only to the expert's verdict"]);
+    ).toEqual([]);
   });
 
   test("names the roles it knows when a role is neither the kit's nor the project's", () => {
@@ -110,6 +121,19 @@ test.describe("the judge's verdict for a role the project adds", () => {
 
     expect(run.stderr).toBe("");
     expect(run.stdout).toBe("ok\n");
+  });
+
+  test("says why it knows no project role when the facts cannot be read", () => {
+    const file = join(top, "judge-migration-wave.json");
+    writeFileSync(file, JSON.stringify(verdict(["source-complete", "ledger-consistent"])));
+    writeFileSync(join(top, ".qa", "project.json"), "{");
+
+    const run = spawnSync(process.execPath, [CLI, "check", file], { cwd: top, encoding: "utf8" });
+
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(`role "migration-wave" is not one of planner`);
+    expect(run.stderr).toContain("the project's own roles are unknown because project.json:");
+    expect(run.stderr).toContain("is not valid JSON");
   });
 });
 

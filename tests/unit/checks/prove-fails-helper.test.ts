@@ -123,6 +123,28 @@ test.describe("prove-fails with the assertion in a helper", () => {
     expect(result.stderr).toContain('failed the test outside every "assert:" or "act and assert:" step');
   });
 
+  test("names the test by a line of it in the spec instead of its title", () => {
+    const result = spawnSync(
+      process.execPath,
+      [PROVE_FAILS, "greet.spec.ts", HELPER_ASSERTION_LINE, `--in=${HELPER}`, "--test-line=6", "--project=api"],
+      { cwd: top, encoding: "utf8", env: { ...process.env, STAND_MODE: "throwaway" } },
+    );
+
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({ failed: true, file: HELPER });
+  });
+
+  test("asks how to name the test of a helper's assertion when neither title nor test line is given", () => {
+    const result = spawnSync(
+      process.execPath,
+      [PROVE_FAILS, "greet.spec.ts", HELPER_ASSERTION_LINE, `--in=${HELPER}`, "--project=api"],
+      { cwd: top, encoding: "utf8", env: { ...process.env, STAND_MODE: "throwaway" } },
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("name the test with its title words or --test-line=");
+  });
+
   test("reports a test that never reaches the helper's assertion as not failing", () => {
     const result = proveFails(top, "A visitor counts to one");
 

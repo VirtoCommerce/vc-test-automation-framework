@@ -62,6 +62,7 @@ const MAX_OUTPUT = 3000;
 const MAX_PROBLEM = 300;
 const PROJECT_FLAG = /^--project=([\w.-]+)$/;
 const IN_FLAG = /^--in=(.+)$/;
+const TEST_LINE_FLAG = /^--test-line=(\d+)$/;
 const ARRANGE_STEP = "arrange:";
 const ASSERT_STEPS = ["assert:", "act and assert:"];
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
@@ -353,6 +354,22 @@ function checkInsideTest(program: AstNode, testLine: number, line: number, edit:
   if (!inside) {
     throw problem(`line ${line} is not inside the test that starts on line ${testLine}`);
   }
+}
+
+/**
+ * The lines on which the tests that enclose `line` of a spec start (the line of `test`, as Playwright lists it): one
+ * for a plain test, none when the line is in no test, more when tests share lines.
+ */
+export function testLinesAround(source: string, line: number): number[] {
+  const calls = collect(
+    parseSource(source),
+    (node) =>
+      node.type === "CallExpression" &&
+      isTestCall(node["callee"]) &&
+      lineOf(node) <= line &&
+      line <= lineOf(node, "end"),
+  );
+  return [...new Set(calls.map((call) => lineOf(call["callee"])))];
 }
 
 function assertionOn(program: AstNode, line: number): AstNode | undefined {
@@ -949,28 +966,51 @@ function listedTests(report: unknown, spec: string): TestRef[] {
   return refs;
 }
 
-function describeNone(spec: string, title: string, project: string | undefined): Error {
+function describeNone(
+  spec: string,
+  title: string | undefined,
+  project: string | undefined,
+  around: readonly TestRef[] | undefined,
+): Error {
   const where = project === undefined ? "" : ` in project ${project}`;
-  return problem(`no test titled "${title}" in ${spec}${where}`);
+  if (around === undefined) {
+    return problem(`no test titled "${title}" in ${spec}${where}`);
+  }
+  if (around.length === 0) {
+    return problem(`the line is in no test that Playwright lists in ${spec}${where}`);
+  }
+  const titles = [...new Set(around.map((ref) => `"${ref.title}"`))].join(", ");
+  return problem(`"${title}" is not the title of the test around the line, ${titles}: leave the title words out`);
 }
 
-function resolveTest(
+/**
+ * The one test to prove, from the tests Playwright lists for the spec: those that start on `testLines` (the tests
+ * around the assertion's line, when it is known), narrowed by `title` (the whole title, else a part of it) when given.
+ *
+ * @throws Error when no test or more than one test remains, or the test is in more than one project.
+ */
+export function resolveTest(
   report: unknown,
   spec: string,
   suiteSpec: string,
-  title: string,
+  title: string | undefined,
   project: string | undefined,
+  testLines?: readonly number[],
 ): TestRef {
-  const refs = listedTests(report, suiteSpec).filter((ref) => project === undefined || ref.project === project);
-  const exact = refs.filter((ref) => ref.title === title);
-  const matches = exact.length > 0 ? exact : refs.filter((ref) => ref.title.includes(title));
+  const listed = listedTests(report, suiteSpec).filter((ref) => project === undefined || ref.project === project);
+  const refs = testLines === undefined ? listed : listed.filter((ref) => testLines.includes(ref.line));
+  const exact = title === undefined ? refs : refs.filter((ref) => ref.title === title);
+  const matches = title === undefined || exact.length > 0 ? exact : refs.filter((ref) => ref.title.includes(title));
   const [first] = matches;
   if (first === undefined) {
-    throw describeNone(spec, title, project);
+    throw describeNone(spec, title, project, testLines === undefined ? undefined : refs);
   }
   const titles = [...new Set(matches.map((ref) => ref.title))];
   if (titles.length > 1) {
-    throw problem(`"${title}" matches more than one test: ${titles.map((found) => `"${found}"`).join(", ")}`);
+    const what =
+      title === undefined ? "the line is inside more than one test" : `"${title}" matches more than one test`;
+    const pick = title === undefined ? "; add title words that pick one" : "";
+    throw problem(`${what}: ${titles.map((found) => `"${found}"`).join(", ")}${pick}`);
   }
   const projects = [...new Set(matches.map((ref) => ref.project))];
   if (projects.length > 1) {
@@ -1081,12 +1121,18 @@ async function runOnce(
  * outside every such step is refused too.
  *
  * @param spec repository-relative path of the spec file, inside the suite directory.
- * @param title the test's own title, or a part of it that matches exactly one test in the file.
+ * The test is the one around the assertion's line in the spec (around `testLine` for a helper's assertion), so no
+ * title is needed and no shell quoting can cut one short; `title` only picks among tests that share those lines, and
+ * names the test of a helper's assertion when `testLine` is not given.
+ *
+ * @param spec repository-relative path of the spec file, inside the suite directory.
+ * @param title the test's own title, or a part of it that matches exactly one test; optional, see above.
  * @param line the line of the assertion (`expect(...).toXxx(...)`) whose literal is changed: inside that test, or in
  * `file` when given.
  * @param project the Playwright project to run; resolved from the spec when omitted and the test is in one project.
  * @param file repository-relative path of the file that holds the assertion, inside the suite directory; the spec when
  * omitted.
+ * @param testLine with `file`, any line of the test in the spec, which then needs no title.
  * @returns `file` is the repository-relative path that was changed.
  * @throws Error when an input is wrong, the line holds no changeable literal, the test fails before the change, is
  * flaky, expected to fail, does not run, or fails after the change in an `arrange:` step or, for a helper, outside an
@@ -1094,10 +1140,11 @@ async function runOnce(
  */
 export async function proveFails(
   spec: string,
-  title: string,
+  title: string | undefined,
   line: number,
   project?: string,
   file?: string,
+  testLine?: number,
 ): Promise<ProveFailsResult> {
   checkedLine(line);
   const top = resolve((await git(["rev-parse", "--show-toplevel"], process.cwd())).trim());
@@ -1115,6 +1162,17 @@ export async function proveFails(
   const inSpec = assertionPath === specPath;
   const source = readFileSync(join(root, assertionPath), "utf8");
   mutateAssertion(source, line);
+  const lineInTest = inSpec ? line : testLine;
+  if (lineInTest === undefined && title === undefined) {
+    throw problem(
+      `the assertion is in ${assertionPath}, not in the spec: name the test with its title words or --test-line=<a line of the test in ${specPath}>`,
+    );
+  }
+  if (testLine !== undefined) {
+    checkedLine(testLine);
+  }
+  const specSource = inSpec ? source : readFileSync(join(root, specPath), "utf8");
+  const testLines = lineInTest === undefined ? undefined : testLinesAround(specSource, lineInTest);
   const worktree = mkdtempSync(join(tmpdir(), TEMP_PREFIX));
   const work = join(worktree, prefix);
   const command = [join(work, packageDir, ...PLAYWRIGHT_CLI), "test", ...playwrightConfigArgs(suiteDir)];
@@ -1130,7 +1188,7 @@ export async function proveFails(
       ["--list", "--no-deps", ...(project === undefined ? [] : [`--project=${project}`]), specPath],
       reportFile,
     );
-    const target = resolveTest(listed.report, specPath, suiteSpec, title, project);
+    const target = resolveTest(listed.report, specPath, suiteSpec, title, project, testLines);
     refuseExpectedFailure(target.title, target.expectedStatus);
     const change = inSpec ? mutateAssertion(source, line, target.line) : mutateAssertion(source, line);
     const before = await runOnce(work, command, specPath, target, reportFile);
@@ -1173,39 +1231,48 @@ function projectPrefix(top: string, projectDir: string): string {
 
 function usage(): Error {
   return problem(
-    "usage is node .claude/checks/prove-fails.mts <spec> <line> <title words> [--project=<name>] [--in=<file with the assertion>]",
+    "usage is node .claude/checks/prove-fails.mts <spec> <line> [<title words>] [--project=<name>] [--in=<file with the assertion> [--test-line=<a line of the test in the spec>]]",
   );
 }
 
-function parseArguments(args: readonly string[]): {
+/**
+ * The command line: `<spec> <line> [<title words>] [--project=<name>] [--in=<file>] [--test-line=<line>]`. The title
+ * words are optional, and `--test-line` comes only with `--in`.
+ */
+export function parseArguments(args: readonly string[]): {
   spec: string;
   line: number;
-  title: string;
+  title?: string;
   project?: string;
   file?: string;
+  testLine?: number;
 } {
+  const isFlag = (arg: string): boolean => PROJECT_FLAG.test(arg) || IN_FLAG.test(arg) || TEST_LINE_FLAG.test(arg);
   const project = args.map((arg) => PROJECT_FLAG.exec(arg)?.[1]).find((name) => name !== undefined);
   const files = args.flatMap((arg) => IN_FLAG.exec(arg)?.[1] ?? []);
-  const [spec, lineText, ...words] = args.filter((arg) => !PROJECT_FLAG.test(arg) && !IN_FLAG.test(arg));
+  const testLines = args.flatMap((arg) => TEST_LINE_FLAG.exec(arg)?.[1] ?? []);
+  const [spec, lineText, ...words] = args.filter((arg) => !isFlag(arg));
   const [file] = files;
-  if (spec === undefined || lineText === undefined || !/^\d+$/.test(lineText) || words.length === 0) {
+  const [testLine] = testLines;
+  if (spec === undefined || lineText === undefined || !/^\d+$/.test(lineText)) {
     throw usage();
   }
-  if (files.length > 1) {
+  if (files.length > 1 || testLines.length > 1 || (testLine !== undefined && file === undefined)) {
     throw usage();
   }
   return {
     spec,
     line: Number(lineText),
-    title: words.join(" "),
+    ...(words.length === 0 ? {} : { title: words.join(" ") }),
     ...(project === undefined ? {} : { project }),
     ...(file === undefined ? {} : { file }),
+    ...(testLine === undefined ? {} : { testLine: Number(testLine) }),
   };
 }
 
 async function main(args: readonly string[]): Promise<void> {
-  const { spec, line, title, project, file } = parseArguments(args);
-  const result = await proveFails(spec, title, line, project, file);
+  const { spec, line, title, project, file, testLine } = parseArguments(args);
+  const result = await proveFails(spec, title, line, project, file, testLine);
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }
 

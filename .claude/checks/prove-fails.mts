@@ -1118,7 +1118,9 @@ async function runOnce(
  * the proof shows that this test depends on that assertion. Whether in the spec or a helper, a change that fails the
  * test inside a `test.step("arrange: …")` is refused: it failed a guard on the data, not the behaviour. A helper's
  * change must fail the test inside an `assert:` or `act and assert:` step; one that fails it in a hook, a fixture or
- * outside every such step is refused too.
+ * outside every such step is refused too. A function of the spec itself that a test calls is such a helper as well: an
+ * assertion of the spec on a line outside every test is proved like one in another file, with `file` naming the spec
+ * or left out, and the test named by `testLine` or `title`.
  *
  * @param spec repository-relative path of the spec file, inside the suite directory.
  * The test is the one around the assertion's line in the spec (around `testLine` for a helper's assertion), so no
@@ -1132,7 +1134,8 @@ async function runOnce(
  * @param project the Playwright project to run; resolved from the spec when omitted and the test is in one project.
  * @param file repository-relative path of the file that holds the assertion, inside the suite directory; the spec when
  * omitted.
- * @param testLine with `file`, any line of the test in the spec, which then needs no title.
+ * @param testLine with `file`, any line of the test in the spec, which then needs no title; for an assertion of the
+ * spec that is in no test (a helper of the spec), `file` names the spec itself.
  * @returns `file` is the repository-relative path that was changed.
  * @throws Error when an input is wrong, the line holds no changeable literal, the test fails before the change, is
  * flaky, expected to fail, does not run, or fails after the change in an `arrange:` step or, for a helper, outside an
@@ -1162,10 +1165,13 @@ export async function proveFails(
   const inSpec = assertionPath === specPath;
   const source = readFileSync(join(root, assertionPath), "utf8");
   mutateAssertion(source, line);
-  const lineInTest = inSpec ? line : testLine;
+  const inTest = inSpec && testLinesAround(source, line).length > 0;
+  const lineInTest = inTest ? line : testLine;
   if (lineInTest === undefined && title === undefined) {
     throw problem(
-      `the assertion is in ${assertionPath}, not in the spec: name the test with its title words or --test-line=<a line of the test in ${specPath}>`,
+      inSpec
+        ? `line ${line} is in no test of ${specPath}: for a helper of the spec, name the test that calls it with its title words or --in=${specPath} --test-line=<a line of the test>`
+        : `the assertion is in ${assertionPath}, not in the spec: name the test with its title words or --test-line=<a line of the test in ${specPath}>`,
     );
   }
   if (testLine !== undefined) {
@@ -1190,7 +1196,7 @@ export async function proveFails(
     );
     const target = resolveTest(listed.report, specPath, suiteSpec, title, project, testLines);
     refuseExpectedFailure(target.title, target.expectedStatus);
-    const change = inSpec ? mutateAssertion(source, line, target.line) : mutateAssertion(source, line);
+    const change = inTest ? mutateAssertion(source, line, target.line) : mutateAssertion(source, line);
     const before = await runOnce(work, command, specPath, target, reportFile);
     if (before.failed) {
       throw problem(`the test "${target.title}" fails before the change: ${firstLine(before.output)}`);
@@ -1204,9 +1210,9 @@ export async function proveFails(
       );
     }
     const asserted = failedSteps.some((step) => ASSERT_STEPS.some((prefix) => step.trim().startsWith(prefix)));
-    if (after.failed && !inSpec && !asserted) {
+    if (after.failed && !inTest && !asserted) {
       throw problem(
-        `the change in ${assertionPath} failed the test outside every "assert:" or "act and assert:" step (in a hook, a fixture or no step), so it proves nothing about the case; prove an assertion that such a step reaches`,
+        `the change in ${inSpec ? `a helper of ${assertionPath}` : assertionPath} failed the test outside every "assert:" or "act and assert:" step (in a hook, a fixture or no step), so it proves nothing about the case; prove an assertion that such a step reaches`,
       );
     }
     return { ...after, mutated: change.mutated, file: assertionPath };

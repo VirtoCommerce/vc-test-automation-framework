@@ -1,14 +1,15 @@
 import type { Locator } from "@playwright/test";
 
-import { RadioButton } from "../../ui-kit/radio-button.ts";
-
-/** Option of a product configuration section. */
+/** Option tile of a product configuration section; the tile is a radio, so read its state with `toBeChecked`. */
 export class ProductConfigurationOption {
   readonly root: Locator;
-  readonly radio: RadioButton;
 
   constructor(root: Locator) {
     this.root = root;
-    this.radio = new RadioButton(root);
+  }
+
+  /** Clicks the tile; does not wait for the price to update. */
+  async select(): Promise<void> {
+    await this.root.click();
   }
 }

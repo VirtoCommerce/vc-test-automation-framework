@@ -1,41 +1,35 @@
 import type { Locator } from "@playwright/test";
 
-import { exactText } from "../../../shared/selectors.ts";
-import { Widget } from "../../ui-kit/widget.ts";
 import { ProductConfigurationOption } from "./product-configuration-option.ts";
 
-/** Product configuration section, such as Memory. */
+/** Product configuration section, such as Memory, with its options as tiles. */
 export class ProductConfigurationSection {
   readonly root: Locator;
-  /** Section subtitle showing the selected option. */
-  readonly selectedOptionLabel: Locator;
+  /** The checked option tile; its accessible name is the option's product name. */
+  readonly selectedOption: Locator;
+  /** The "Required" badge; only a required section has it. */
   readonly requiredMark: Locator;
-  readonly #widget: Widget;
   readonly #options: Locator;
 
   constructor(root: Locator) {
     this.root = root;
-    this.selectedOptionLabel = root.getByTestId("section-subtitle");
-    this.requiredMark = root.locator(".product-configuration__required");
-    this.#widget = new Widget(root);
+    this.requiredMark = root.getByTestId("section-required-badge");
     this.#options = root.getByTestId("product-option");
+    this.selectedOption = this.#options.and(root.getByRole("radio", { checked: true }));
   }
 
   /** @param name - Option's product name, matched exactly. */
   option(name: string): ProductConfigurationOption {
-    return new ProductConfigurationOption(
-      this.#options.filter({ has: this.root.page().locator("a", { hasText: exactText(name) }) }),
-    );
+    return new ProductConfigurationOption(this.#options.and(this.root.getByRole("radio", { name, exact: true })));
   }
 
   /**
-   * Expands the section if collapsed and selects the option; does not wait for the price to update.
+   * Selects the option; does not wait for the price to update.
    * @param name - Option's product name, matched exactly.
    */
   async select(name: string): Promise<ProductConfigurationOption> {
-    await this.#widget.expand();
     const option = this.option(name);
-    await option.radio.select();
+    await option.select();
     return option;
   }
 }

@@ -35,8 +35,8 @@ test.describe("configurable product (anonymous)", () => {
       await storage.select(STORAGE_OPTION);
     });
     await test.step("assert: both sections show their choice and the configuration has a price", async () => {
-      await expect(memory.selectedOptionLabel).toHaveText(MEMORY_OPTION);
-      await expect(storage.selectedOptionLabel).toHaveText(STORAGE_OPTION);
+      await expect(memory.selectedOption).toHaveAccessibleName(MEMORY_OPTION);
+      await expect(storage.selectedOption).toHaveAccessibleName(STORAGE_OPTION);
       await expect(product.totalPrice).toHaveText(/\d/);
     });
 
@@ -93,12 +93,12 @@ test.describe("configurable product (anonymous)", () => {
       await lineItem.editConfigurationLink.click();
     });
     await test.step(`assert: the product page shows ${MEMORY_OPTION}`, async () => {
-      await expect(memory.selectedOptionLabel).toHaveText(MEMORY_OPTION);
+      await expect(memory.selectedOption).toHaveAccessibleName(MEMORY_OPTION);
     });
 
     await test.step(`act: switch to ${OTHER_MEMORY_OPTION} and update the cart`, async () => {
       await memory.select(OTHER_MEMORY_OPTION);
-      await expect(memory.selectedOptionLabel).toHaveText(OTHER_MEMORY_OPTION);
+      await expect(memory.selectedOption).toHaveAccessibleName(OTHER_MEMORY_OPTION);
       await whenGraphql(page, "ChangeCartConfiguredItem", () => product.updateCartButton.click());
     });
     await test.step(`assert: the cart has one configured line item with ${OTHER_MEMORY_OPTION}`, async () => {

@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test";
 
-/** Collapsible widget (`VcWidget`), such as a product configuration section or a category filter. */
+/** Collapsible widget (`VcWidget`), such as a category filter. */
 export class Widget {
   readonly root: Locator;
   readonly header: Locator;

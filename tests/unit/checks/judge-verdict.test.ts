@@ -241,6 +241,31 @@ test.describe("the expert's verdict: a case parked as a known platform defect", 
     ]);
   });
 
+  test("refuses a case a later approved amendment made buildable again as approved-unbuildable", () => {
+    const lifted = `${CONTRACT}
+### A-2 delivering an order runs: the stand has a delivery integration
+
+Cases: C-03
+Changes: C-03, from a case not buildable yet to a buildable case run on the stand
+Buildable again: C-03
+
+The stand's delivery stand-in answers now.
+
+${APPROVED}
+`;
+    const json = expertVerdict({
+      proofs: { mechanical: 1, reasoned: 0, notRun: 0 },
+      approvedUnbuildable: ["C-03"],
+      parkedDefects: ["C-02"],
+    });
+
+    expect(checkJudgeVerdict(json, "expert", EXPERT_CRITERIA_DIR, () => lifted)).toEqual([
+      expect.stringContaining(
+        "approvedUnbuildable names C-03, which the contract does not approve as not buildable yet",
+      ),
+    ]);
+  });
+
   test("belongs only to the expert's verdict", () => {
     const json = { ...expertVerdict({ parkedDefects: ["C-02"] }), role: "healer" };
 

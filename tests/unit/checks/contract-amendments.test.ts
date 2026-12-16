@@ -182,6 +182,107 @@ test.describe("a case an amendment adds as not buildable yet", () => {
   });
 });
 
+const MIN_UNBUILDABLE = "A-1 at the minimum is not buildable yet";
+const MIN_BUILDABLE = "A-2 at the minimum runs again";
+
+function lifting(caseLine: string, ...more: string[]): string {
+  return [
+    "Cases: C-02",
+    "Changes: C-02, from a case not buildable yet to a buildable case",
+    caseLine,
+    ...more,
+    "",
+    "The stand holds the minimum quantity now.",
+  ].join("\n");
+}
+
+test.describe("a case a later amendment makes buildable again", () => {
+  test("is lifted by the later amendment's Buildable again: line, and no longer counts as not buildable yet", () => {
+    const contract = amended(
+      amendment(MIN_UNBUILDABLE, NOT_BUILDABLE_LINE),
+      amendment(MIN_BUILDABLE, lifting("Buildable again: C-02")),
+    );
+
+    expect(checkContract(contract, { requireApproval: true })).toEqual([]);
+    expect(contractReferences(contract).notBuildable).toEqual(["C-01"]);
+  });
+
+  test("may be a case the base contract lists under Not buildable yet", () => {
+    const contract = amended(
+      amendment("A-1 below the minimum runs", lifting("Buildable again: C-01").replaceAll("C-02", "C-01")),
+    );
+
+    expect(checkContract(contract, { requireApproval: true })).toEqual([]);
+    expect(contractReferences(contract).notBuildable).toEqual([]);
+  });
+
+  test("may be made not buildable again by an amendment after it, as the lines count in the order written", () => {
+    const contract = amended(
+      amendment(MIN_UNBUILDABLE, NOT_BUILDABLE_LINE),
+      amendment(MIN_BUILDABLE, lifting("Buildable again: C-02")),
+      amendment("A-3 at the minimum is not buildable yet again", NOT_BUILDABLE_LINE),
+    );
+
+    expect(checkContract(contract, { requireApproval: true })).toEqual([]);
+    expect(contractReferences(contract).notBuildable).toEqual(["C-01", "C-02"]);
+  });
+
+  test("stays not buildable yet while the lifting amendment waits for its approval", () => {
+    const contract = amended(
+      amendment(MIN_UNBUILDABLE, NOT_BUILDABLE_LINE),
+      [`### ${MIN_BUILDABLE}`, "", lifting("Buildable again: C-02"), ""].join("\n"),
+    );
+
+    expect(contractReferences(contract).notBuildable).toEqual(["C-01", "C-02"]);
+  });
+
+  test("may then be a platform defect, which a case not buildable yet may not be", () => {
+    const contract = amended(
+      amendment(MIN_UNBUILDABLE, NOT_BUILDABLE_LINE),
+      amendment(
+        MIN_BUILDABLE,
+        lifting("Buildable again: C-02", "", "#### Platform defects", "", "- C-02: the minimum is not enforced"),
+      ),
+    );
+
+    expect(checkContract(contract, { requireApproval: true })).toEqual([]);
+    expect(contractReferences(contract)).toMatchObject({ notBuildable: ["C-01"], platformDefects: ["C-02"] });
+  });
+
+  test("is refused when the case is not buildable yet only later, or never: the line lifts what came before it", () => {
+    const early = amended(
+      amendment("A-1 at the minimum runs", lifting("Buildable again: C-02")),
+      amendment("A-2 at the minimum is not buildable yet", NOT_BUILDABLE_LINE),
+    );
+
+    expect(checkContract(early, { requireApproval: true })).toEqual([
+      'contract: amendment "A-1 at the minimum runs" makes C-02 buildable again, which is not buildable yet at that point: Buildable again: lifts a case of ## Not buildable yet or of an earlier approved amendment\'s Not buildable: line',
+    ]);
+    expect(contractReferences(early).notBuildable).toEqual(["C-01", "C-02"]);
+  });
+
+  test("names one case of the contract per line", () => {
+    const contract = amended(
+      amendment(MIN_UNBUILDABLE, NOT_BUILDABLE_LINE),
+      amendment(MIN_BUILDABLE, lifting("Buildable again: C-01, C-02", "Buildable again: C-09")),
+    );
+
+    expect(checkContract(contract, { requireApproval: true })).toEqual([
+      `contract: amendment "${MIN_BUILDABLE}" line "Buildable again: C-01, C-02" is not Buildable again: <one case id>`,
+      `contract: amendment "${MIN_BUILDABLE}" makes C-09 buildable again, which is not a case of ## Cases`,
+    ]);
+    expect(contractReferences(contract).notBuildable).toEqual(["C-01", "C-02"]);
+  });
+
+  test("is refused in the amendment that adds it as not buildable yet", () => {
+    const both = amended(amendment(MIN_UNBUILDABLE, `${NOT_BUILDABLE_LINE}\nBuildable again: C-02`));
+
+    expect(checkContract(both, { requireApproval: true })).toEqual([
+      `contract: amendment "${MIN_UNBUILDABLE}" both adds C-02 as not buildable yet and makes it buildable again`,
+    ]);
+  });
+});
+
 const ORDERS = "tests/graphql/orders/orders.spec.ts";
 const LISTS = "tests/graphql/lists/lists.spec.ts";
 

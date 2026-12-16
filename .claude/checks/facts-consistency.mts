@@ -177,11 +177,33 @@ function projectProblems(facts: ProjectFacts, commands: readonly Command[], proj
 }
 
 /**
+ * The names a `plannerPaths` entry whose file name holds a `*` (`docs/*-preconditions.md`) stands for, as an expression
+ * of the whole name in which the `*` is one or more letters, digits, `_`, `.` or `-`; `undefined` for an entry without
+ * a `*`. The facts' parser has already refused any other shape of `*`.
+ */
+export function plannerNamePattern(entry: string): RegExp | undefined {
+  const name = entry.slice(entry.lastIndexOf("/") + 1);
+  const star = name.indexOf("*");
+  if (star < 0) {
+    return undefined;
+  }
+  const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${literal(name.slice(0, star))}[A-Za-z0-9_.-]+${literal(name.slice(star + 1))}$`);
+}
+
+/**
  * Why a `plannerPaths` entry does not fit the repository, or `undefined` when it does: an existing file or directory,
- * or a file the planner is to create (no trailing `/`) in a directory that exists.
+ * a file the planner is to create (no trailing `/`) in a directory that exists, or a file pattern
+ * (`docs/*-preconditions.md`) whose directory exists.
  */
 function plannerPathProblem(entry: string, world: SuiteWorld): string | undefined {
   const path = entry.replace(/\/+$/, "");
+  if (plannerNamePattern(path) !== undefined) {
+    const directory = posix.dirname(path);
+    return world.isDirectory(directory)
+      ? undefined
+      : `names files in ${directory}/, which the repository does not have: create the directory or fix the entry`;
+  }
   if (world.isFile(path) || world.isDirectory(path)) {
     return undefined;
   }
@@ -200,8 +222,8 @@ function plannerPathProblem(entry: string, world: SuiteWorld): string | undefine
  * `commands.test` (except `unit` and `all`), every key of `quality.durationBudgetMs` and every `--project` a command
  * passes is a project of the suite's Playwright config; every `healerPaths` entry and every `layout.layers` directory
  * is an existing directory; every `readOnlyScripts` entry and `judgeRoles` criteria file is an existing file and every
- * `plannerPaths` entry an existing file or directory, or a file to create in an existing directory. What could not be
- * read is a note, not a problem.
+ * `plannerPaths` entry an existing file or directory, or a file or a file pattern in an existing directory. What could
+ * not be read is a note, not a problem.
  */
 export function crossCheck(facts: ProjectFacts, world: SuiteWorld): Consistency {
   const commands = commandsOf(facts);

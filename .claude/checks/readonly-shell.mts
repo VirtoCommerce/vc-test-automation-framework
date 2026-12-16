@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 
 import { passwordNames, runVariables } from "./browser-secrets.mts";
 import { EXTRACTORS } from "./explore-extractors.mts";
+import { plannerNamePattern } from "./facts-consistency.mts";
 import {
   PROJECT_FACTS_PATH,
   playwrightConfigArgs,
@@ -653,10 +654,27 @@ function isDirectoryAt(path: string): boolean {
  * The rule of one `plannerPaths` entry, as `crossCheck` of the facts accepts it: for a directory (one that exists, or
  * an entry that ends with `/`), every file inside it whose path is clean (no git, `.claude`, `.env` or short name) and
  * that is no spec or test file, once the directory exists; for a file, that file alone, which the planner may create
- * when its directory exists. A directory that does not exist allows nothing.
+ * when its directory exists; for a file pattern (`docs/*-preconditions.md`), each clean file directly in its existing
+ * directory whose name the pattern matches and that is no spec or test file. A directory that does not exist allows
+ * nothing.
  */
 function plannerPathRule(projectDir: string, entry: string): WriteRule {
   const path = entry.replace(/\/+$/, "");
+  const pattern = plannerNamePattern(path);
+  if (pattern !== undefined) {
+    const directory = dirname(path);
+    const directoryExists = isDirectoryAt(join(projectDir, directory));
+    return {
+      dir: directory,
+      allows: (segments) =>
+        directoryExists &&
+        segments.length === 1 &&
+        pattern.test(segments[0] ?? "") &&
+        cleanHealerSegments(segments) !== undefined &&
+        !TEST_FILE.test((segments[0] ?? "").toLowerCase()),
+      shown: directoryExists ? path : `${path} (once its directory ${directory}/ exists)`,
+    };
+  }
   const isDirectory = isDirectoryAt(join(projectDir, path));
   if (entry.endsWith("/") || isDirectory) {
     return {

@@ -76,10 +76,23 @@ test.describe("the planner's paths in the facts", () => {
     expect(parseProjectFacts(facts({})).plannerPaths).toBeUndefined();
   });
 
+  test("reads a file pattern with one `*` in its name", () => {
+    const paths = ["docs/*-preconditions.md", "docs/waves/wave-*.json", "docs/*.md"];
+
+    expect(parseProjectFacts(facts({ plannerPaths: paths })).plannerPaths).toEqual(paths);
+  });
+
   for (const [path, message] of [
     ["tests/cart/cart.spec.ts", "plannerPaths[0] must not be a spec"],
     ["docs/.env.local", "plannerPaths[0] must not be a spec, a test file or a .env file"],
     [".qa/runs/", "plannerPaths[0] must be a plain directory"],
+    ["tests/*.spec.ts", "plannerPaths[0] must not be a spec"],
+    ["docs/.env*", "plannerPaths[0] must not be a spec, a test file or a .env file"],
+    ["docs/*/notes.md", "plannerPaths[0] may hold a `*` only in its file name"],
+    ["docs/*", "plannerPaths[0] a pattern is a file name with one `*` and fixed text beside it"],
+    ["docs/*-*.md", "plannerPaths[0] a pattern is a file name with one `*`"],
+    ["*-preconditions.md", "plannerPaths[0] a pattern is a file name with one `*`"],
+    [".qa/*-notes.md", "plannerPaths[0] must be a plain directory"],
   ] as const) {
     test(`refuses a spec, a .env file and the kit's own directories: ${path}`, () => {
       expect(() => parseProjectFacts(facts({ plannerPaths: [path] }))).toThrow(message);
@@ -94,6 +107,14 @@ test.describe("the planner's paths in the facts", () => {
         ["docs", "docs/decisions"],
       ),
     ).toEqual([]);
+  });
+
+  test("accepts a file pattern whose directory exists, and names one whose directory does not", () => {
+    expect(
+      problemsWith({ plannerPaths: ["docs/*-preconditions.md", "notes/*-preconditions.md"] }, [], ["docs"]),
+    ).toEqual([
+      'plannerPaths[1] "notes/*-preconditions.md" names files in notes/, which the repository does not have: create the directory or fix the entry',
+    ]);
   });
 
   test("names a listed directory, or the directory of a listed file, that the repository does not have", () => {

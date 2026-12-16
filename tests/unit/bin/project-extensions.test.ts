@@ -47,7 +47,7 @@ test.describe("the note on a repository's own skills after an update", () => {
     expect(lines[0]).not.toContain("kit.mjs");
     expect(lines[1]).toContain("Your skills (migrate)");
     expect(lines[1]).toContain("has no plannerPaths");
-    expect(lines[1]).toContain("need not exist yet");
+    expect(lines[1]).toContain("a pattern such as docs/*-notes.md");
   });
 
   test("asks only for plannerPaths when the repository's skills have no scripts", () => {

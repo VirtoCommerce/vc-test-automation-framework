@@ -67,7 +67,7 @@ export function projectExtensionLines(target, kitSkills) {
     lines.push(
       `Your skills (${listed(skills)}) may have the planner write a file besides its contract, such as a ledger, and ` +
         `${FACTS_FILE} has no plannerPaths: the read-only hook refuses the planner any such write. List those files ` +
-        "or directories in plannerPaths, where a file the planner creates need not exist yet; an empty list says none.",
+        "or directories in plannerPaths (a file may be new, or a pattern such as docs/*-notes.md); an empty list says none.",
     );
   }
   return lines;

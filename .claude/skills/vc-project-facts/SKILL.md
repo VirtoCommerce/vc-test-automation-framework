@@ -154,8 +154,11 @@ the reader cannot follow), the reader says so in one line on stderr and does not
   contract, such as a ledger that a project skill has it keep. Same rules as `healerPaths`, and each may also be a
   file; never a spec, a test file or a `.env` file, and the hook refuses one inside a listed directory too. A listed
   directory (an entry that ends with `/`) must exist. A listed file may be one the planner is to create, such as the
-  next wave's preconditions file, as long as its directory exists. A project skill that hands the planner another file
-  must have it listed here, or the hook refuses the write.
+  next wave's preconditions file, as long as its directory exists. A file pattern has one `*` in its file name, with
+  fixed text beside it (`docs/*-preconditions.md`): it lets the planner write each file directly in that existing
+  directory whose name matches, the `*` standing for one or more letters, digits, `_`, `.` or `-`, so one entry serves
+  every wave. A project skill that hands the planner another file must have it listed here, or the hook refuses the
+  write.
 - Judge roles (optional): `judgeRoles["<role>"]` is the criteria file of a judge role the project adds, such as a
   wave judge of a migration, which `judge-verdict.mts check` then accepts. The role is lower-case letters, digits and
   `-`, and not one of the kit's (`planner`, `expert`, `explorer`, `healer`, `coverage`); the file is a Markdown file of

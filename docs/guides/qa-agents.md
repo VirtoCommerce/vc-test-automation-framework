@@ -112,7 +112,7 @@ files present.
 | `autonomy`        | Whether the healer may apply a fix (`apply`) or only propose it (`propose`), by area                        |
 | `healerPaths`     | The directories the healer may change: page objects and test data, never the specs                          |
 | `readOnlyScripts` | Optional: the project's own Node scripts that only read, which every guarded agent may run                  |
-| `plannerPaths`    | Optional: the files and directories the planner may write besides its contract; a file may be a new one     |
+| `plannerPaths`    | Optional: the files, directories and file patterns the planner may write besides its contract               |
 | `judgeRoles`      | Optional: the judge roles the project adds, each with the file that lists its criteria                      |
 
 The prompts name no solution: `node .claude/checks/scan-prompts.mts` checks that the shipped files hold none of the

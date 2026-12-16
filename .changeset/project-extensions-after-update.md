@@ -10,7 +10,9 @@ Three fixes for a project that extends the QA agents with skills of its own.
   When `.qa/project.json` cannot be read, a project role is refused with the reason, not only as unknown.
 - `plannerPaths` may list a file the planner is to create, such as the next wave's preconditions file, when its
   directory exists: the facts check accepts it and the hook lets the planner write it. A listed directory (ending in
-  `/`) must still exist, and a spec, a test file, a `.env` file or a path outside the repository is still refused.
+  `/`) must still exist, and a spec, a test file, a `.env` file or a path outside the repository is still refused. An
+  entry may also be a file pattern with one `*` in its name (`docs/*-preconditions.md`), whose directory must exist:
+  one entry then serves every wave, with no facts edit per wave.
 - The update (`npx vc-qa-agents`) and `npx vc-qa-agents doctor` say what the hook now refuses a project's own skills:
   their Node scripts under `.claude/skills/<skill>/scripts/` while the facts have no `readOnlyScripts`, and any file
   they have the planner write while the facts have no `plannerPaths`. `readOnlyScripts` lists the project's scripts

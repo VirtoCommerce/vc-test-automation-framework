@@ -369,6 +369,30 @@ test.describe("the planner's paths the facts list", () => {
     expect(write("docs/decisions/Cart.Spec.TS")).toContain("blocked");
     expect(write("docs/decisions/spec-notes.md")).toBeUndefined();
   });
+
+  test("lets the planner create a listed file that does not exist yet, in a directory that does", () => {
+    withFacts(top, { plannerPaths: ["docs/nz-preconditions.md", "notes/kh-preconditions.md", "docs/waves/"] });
+
+    expect(write("docs/nz-preconditions.md")).toBeUndefined();
+    expect(write("docs/other-preconditions.md")).toContain("blocked");
+    expect(write("notes/kh-preconditions.md")).toContain(
+      "notes/kh-preconditions.md (once its directory notes/ exists)",
+    );
+    expect(write("docs/waves/wave-1.md")).toContain("docs/waves/ (once it exists)");
+  });
+
+  test("lets the planner write each file a listed pattern matches, directly in its directory", () => {
+    withFacts(top, { plannerPaths: ["docs/*-preconditions.md", "notes/*-preconditions.md", "docs/*-helper.ts"] });
+
+    expect(write("docs/nz-preconditions.md")).toBeUndefined();
+    expect(write("docs/kh-preconditions.md")).toBeUndefined();
+    expect(write("docs/-preconditions.md")).toContain("blocked");
+    expect(write("docs/nz-preconditions.md.bak")).toContain("blocked");
+    expect(write("docs/migration/nz-preconditions.md")).toContain("blocked");
+    expect(write("docs/cart.spec.ts")).toContain("blocked");
+    expect(write("docs/cart-helper.ts")).toBeUndefined();
+    expect(write("notes/kh-preconditions.md")).toContain("notes/*-preconditions.md (once its directory notes/ exists)");
+  });
 });
 
 test.describe("the judge's prove-fails call", () => {

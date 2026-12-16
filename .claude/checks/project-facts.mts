@@ -73,7 +73,10 @@ export type ProjectFacts = {
   healerPaths: string[];
   /** The project's own Node scripts that only read, which every guarded agent may run as `node <path> <arguments>`. */
   readOnlyScripts?: string[];
-  /** The files and directories the planner may write besides its contract, such as a ledger a project skill keeps. */
+  /**
+   * The files and directories the planner may write besides its contract, such as a ledger a project skill keeps; a
+   * file may be a pattern with one `*` in its name (`docs/*-preconditions.md`).
+   */
   plannerPaths?: string[];
   /** The judge roles the project adds to the kit's, each with the file that lists its criteria. */
   judgeRoles?: Record<string, string>;
@@ -118,6 +121,8 @@ const CRITERIA_FILE = /\.md$/;
 /** The name of a spec or test file, which the planner never writes. */
 export const TEST_FILE = /\.(spec|test)\.[cm]?[jt]sx?$/;
 const ENV_SEGMENT = /^\.env(\.|$)/;
+/** The file name of a `plannerPaths` pattern: name characters with one `*` among them. */
+const PLANNER_PATTERN_NAME = /^[A-Za-z0-9_.-]*\*[A-Za-z0-9_.-]*$/;
 const JUDGE_ROLE = /^[a-z][a-z0-9-]*$/;
 const PROJECT_SKILLS = [".claude", "skills"];
 
@@ -512,13 +517,57 @@ function parseReadOnlyScripts(value: unknown): string[] {
   );
 }
 
+const TEST_FILE_ENDINGS = ["spec", "test"].flatMap((kind) =>
+  ["", "c", "m"].flatMap((module) =>
+    ["j", "t"].flatMap((language) => ["", "x"].map((jsx) => `.${kind}.${module}${language}s${jsx}`)),
+  ),
+);
+
+/**
+ * What the `*` of a `plannerPaths` file name is tried as: plain text, a leading dot, and the start of a spec or test
+ * file's ending that the text after the `*` would complete (`.spec` for `*.ts`); none for a name without a `*`.
+ */
+function starStandIns(name: string): string[] {
+  if (!name.includes("*")) {
+    return [""];
+  }
+  const after = name.slice(name.indexOf("*") + 1).toLowerCase();
+  const endings = TEST_FILE_ENDINGS.filter((ending) => ending.endsWith(after)).map(
+    (ending) => `x${ending.slice(0, ending.length - after.length)}`,
+  );
+  return ["x", ".", ".x", ...endings];
+}
+
 function parsePlannerPaths(value: unknown): string[] {
   return asList(value, "plannerPaths").map((item, index) => {
-    const path = asPlainDirectory(item, `plannerPaths[${index}]`);
-    if (TEST_FILE.test(path) || path.split("/").some((segment) => ENV_SEGMENT.test(segment.toLowerCase()))) {
-      fail(`plannerPaths[${index}]`, "must not be a spec, a test file or a .env file: the planner writes no test code");
+    const where = `plannerPaths[${index}]`;
+    const text = asString(item, where);
+    const slash = text.lastIndexOf("/");
+    const name = text.slice(slash + 1);
+    if (text.slice(0, Math.max(slash, 0)).includes("*")) {
+      fail(where, "may hold a `*` only in its file name, never in a directory: docs/*-preconditions.md");
     }
-    return path;
+    if (name.includes("*")) {
+      if (slash < 0 || name === "*" || !PLANNER_PATTERN_NAME.test(name)) {
+        fail(
+          where,
+          "a pattern is a file name with one `*` and fixed text beside it, inside a directory: docs/*-preconditions.md",
+        );
+      }
+      asPlainDirectory(text.slice(0, slash), where);
+    } else {
+      asPlainDirectory(text, where);
+    }
+    if (
+      starStandIns(name).some((stand) => {
+        const candidate = name.replace("*", stand).toLowerCase();
+        return ENV_SEGMENT.test(candidate) || TEST_FILE.test(candidate);
+      }) ||
+      text.split("/").some((segment) => ENV_SEGMENT.test(segment.toLowerCase()))
+    ) {
+      fail(where, "must not be a spec, a test file or a .env file: the planner writes no test code");
+    }
+    return text;
   });
 }
 

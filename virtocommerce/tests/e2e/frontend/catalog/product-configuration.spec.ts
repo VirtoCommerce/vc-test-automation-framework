@@ -1,5 +1,6 @@
 import { configuredSku } from "@builders/product-configuration.ts";
 import { expect, test } from "@fixtures";
+import { FRONTEND } from "@modules";
 import { whenGraphql } from "@pages/shared/responses.ts";
 
 const PRODUCT = {
@@ -18,6 +19,8 @@ const CONFIGURATIONS = [
 ] as const;
 
 test.describe("configurable product (anonymous)", () => {
+  test.use({ frontendFeatures: { optionTiles: FRONTEND.optionTiles } });
+
   test("configure a product and add it to the cart", async ({ frontend }) => {
     const product = frontend.product(PRODUCT.path);
     const cart = frontend.cart();

@@ -64,6 +64,8 @@ export const FRONTEND = {
   preferencesMenu: { feature: "preferences menu", minVersion: "2.64.0" },
   /** The account menu in the bottom header, with the organization's name in its panel (2.64.0, #2717, VCST-6236). */
   accountMenu: { feature: "account menu in the bottom header", minVersion: "2.64.0" },
+  /** Configuration sections with options as tiles and a "Required" badge (2.65.0, #2780, VCST-7308). */
+  optionTiles: { feature: "configuration options as tiles", minVersion: "2.65.0" },
 } as const satisfies Readonly<Record<string, FrontendRequirement>>;
 
 /**

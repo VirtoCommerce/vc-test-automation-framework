@@ -1229,6 +1229,10 @@ function projectPrefix(top: string, projectDir: string): string {
   return prefix;
 }
 
+function isFlag(arg: string): boolean {
+  return PROJECT_FLAG.test(arg) || IN_FLAG.test(arg) || TEST_LINE_FLAG.test(arg);
+}
+
 function usage(): Error {
   return problem(
     "usage is node .claude/checks/prove-fails.mts <spec> <line> [<title words>] [--project=<name>] [--in=<file with the assertion> [--test-line=<a line of the test in the spec>]]",
@@ -1247,7 +1251,6 @@ export function parseArguments(args: readonly string[]): {
   file?: string;
   testLine?: number;
 } {
-  const isFlag = (arg: string): boolean => PROJECT_FLAG.test(arg) || IN_FLAG.test(arg) || TEST_LINE_FLAG.test(arg);
   const project = args.map((arg) => PROJECT_FLAG.exec(arg)?.[1]).find((name) => name !== undefined);
   const files = args.flatMap((arg) => IN_FLAG.exec(arg)?.[1] ?? []);
   const testLines = args.flatMap((arg) => TEST_LINE_FLAG.exec(arg)?.[1] ?? []);

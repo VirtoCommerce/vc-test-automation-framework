@@ -201,6 +201,10 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
       "test:strip": "node --experimental-strip-types --test scripts/a.test.ts",
       "test:chained": "node --test scripts/*.test.mjs && playwright test",
       "test:imports": "node --import ./seed.mjs --test",
+      "test:imports-joined": "node --import=./seed.mjs --test",
+      "test:requires-after": "node --test -r ./seed.cjs",
+      "test:hooked": "node --test scripts/*.test.mjs",
+      "pretest:hooked": "playwright test --project=seed",
       "test:api": "playwright test --project=api",
     };
     writeFileSync(join(top, SUITE_DIR, "package.json"), JSON.stringify({ scripts }));
@@ -210,6 +214,9 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
     for (const command of [
       "npm --prefix suite run test:chained",
       "npm --prefix suite run test:imports",
+      "npm --prefix suite run test:imports-joined",
+      "npm --prefix suite run test:requires-after",
+      "npm --prefix suite run test:hooked",
       "npm --prefix suite run test:api",
       "npm --prefix suite run test:scripts -- --project=api",
       "npm --prefix suite run test:missing",

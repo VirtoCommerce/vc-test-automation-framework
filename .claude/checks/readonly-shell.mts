@@ -1149,12 +1149,16 @@ function isUnitRun(text: string, unit: readonly string[], runsIn: string, projec
 const NODE_TEST_RUNNER = /^node(?:\s+-[\w-]+(?:=\S*)?)*\s+--test(?=\s|$)/;
 /** What lets a script body run more than one command or another one's output: a chain, a pipe, a redirection, `$(`. */
 const SHELL_COMPOSITION = /[;&|`<>\n]|\$\(/;
+/** A Node option that loads code or variables before the tests, in either form (`--import x`, `--import=x`). */
+const NODE_PRELOAD =
+  /(?:^|\s)(?:--import|--require|-r|--loader|--experimental-loader|--env-file(?:-if-exists)?)(?:[=\s]|$)/;
 
 /**
  * Whether a command is one npm script alone (`npm [options] run <script>`, nothing after it) whose body, in the
  * `package.json` of the directory it runs in (`runsIn`), starts Node's own test runner and nothing else: the tests of
  * the repository's scripts, such as a `test:scripts` of `node --test scripts/*.test.mjs`, which reach no stand. A
- * script the guard cannot read, or whose body is anything more, is not.
+ * script the guard cannot read, whose body is anything more or preloads code, or that has a `pre` or `post` script npm
+ * would run with it, is not.
  */
 function runsNodeTestsOnly(text: string, runsIn: string): boolean {
   const script = npmScriptOf(text);
@@ -1168,8 +1172,16 @@ function runsNodeTestsOnly(text: string, runsIn: string): boolean {
     return false;
   }
   const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
-  const body = isRecord(scripts) ? scripts[script] : undefined;
-  return typeof body === "string" && !SHELL_COMPOSITION.test(body) && NODE_TEST_RUNNER.test(body.trim());
+  if (!isRecord(scripts) || Object.hasOwn(scripts, `pre${script}`) || Object.hasOwn(scripts, `post${script}`)) {
+    return false;
+  }
+  const body = scripts[script];
+  return (
+    typeof body === "string" &&
+    !SHELL_COMPOSITION.test(body) &&
+    !NODE_PRELOAD.test(body) &&
+    NODE_TEST_RUNNER.test(body.trim())
+  );
 }
 
 const DIRECTORY_CHANGE =

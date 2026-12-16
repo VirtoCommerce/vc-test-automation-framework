@@ -160,6 +160,7 @@ const TEST_DURATION_PATH = `${CHECKS_DIR}/test-duration.mts`;
 const TEST_DURATION_ARGUMENTS = [2, 3];
 const PROVE_FAILS_PROJECT = /^--project=[\w.-]+$/;
 const PROVE_FAILS_IN = "--in=";
+const PROVE_FAILS_TEST_LINE = /^--test-line=\d+$/;
 const REPORTER_FLAG = /^--reporter=/;
 const OUTPUT_VARIABLE = "PLAYWRIGHT_JSON_OUTPUT_FILE=";
 const CONFIGURATION_VARIABLE = "CONFIGURATION=";
@@ -315,20 +316,28 @@ function isProvablePath(path: string): boolean {
   );
 }
 
+/**
+ * The judge's `prove-fails` call, in the shapes `prove-fails.mts` itself accepts: `<spec> <line> [<title words>]
+ * [--project=<name>] [--in=<file> [--test-line=<line>]]`. The title words are optional; `--test-line` names a line of
+ * the test when the assertion lives in the `--in` helper, so it comes only with `--in`. Each flag at most once, no
+ * other flag, and no path or title word naming a `.env` file or anything under `.qa/`.
+ */
 function isProveFailsCall(tokens: readonly string[]): boolean {
   const [, , spec = "", line = "", ...rest] = tokens;
   const flags = rest.filter((token) => token.startsWith("-"));
   const words = rest.filter((token) => !token.startsWith("-"));
   const projects = flags.filter((flag) => PROVE_FAILS_PROJECT.test(flag));
   const files = flags.filter((flag) => flag.startsWith(PROVE_FAILS_IN));
+  const testLines = flags.filter((flag) => PROVE_FAILS_TEST_LINE.test(flag));
   return (
     isProvablePath(spec) &&
     /^\d+$/.test(line) &&
-    words.length > 0 &&
     projects.length <= 1 &&
     files.length <= 1 &&
-    projects.length + files.length === flags.length &&
-    files.every((flag) => isProvablePath(flag.slice(PROVE_FAILS_IN.length)))
+    testLines.length <= files.length &&
+    projects.length + files.length + testLines.length === flags.length &&
+    files.every((flag) => isProvablePath(flag.slice(PROVE_FAILS_IN.length))) &&
+    words.every((word) => !namesEnvFile(word) && !QA_DIR_TOKEN.test(word))
   );
 }
 

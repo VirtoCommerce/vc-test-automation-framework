@@ -426,4 +426,57 @@ test.describe("the judge's prove-fails call", () => {
 
     expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain("blocked");
   });
+
+  test("may leave out the title words, as prove-fails takes the test from the line", () => {
+    for (const command of [
+      "node .claude/checks/prove-fails.mts tests/a.spec.ts 12",
+      "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --project=api",
+    ]) {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top), command).toBeUndefined();
+    }
+  });
+
+  test("may name the test with its title words", () => {
+    const command = "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 signs in with a password --project=api";
+
+    expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toBeUndefined();
+  });
+
+  test("may name a line of the test with --test-line when the assertion is in the --in helper", () => {
+    for (const command of [
+      "node .claude/checks/prove-fails.mts tests/api/cart/cart.spec.ts 40 --in=services/cart.ts --test-line=18",
+      "node .claude/checks/prove-fails.mts tests/api/cart/cart.spec.ts 40 --project=api --in=services/cart.ts --test-line=18",
+      "node .claude/checks/prove-fails.mts tests/api/cart/cart.spec.ts 40 adds a line --test-line=18 --in=services/cart.ts",
+    ]) {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top), command).toBeUndefined();
+    }
+  });
+
+  for (const command of [
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --test-line=5",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --project=api --test-line=5",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=a.ts --test-line=5 --test-line=6",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=a.ts --test-line=five",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=a.ts --test-line",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=a.ts --grep=x",
+  ]) {
+    test(`may not give --test-line without --in, twice, without a number, or another flag: ${command}`, () => {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain("blocked");
+    });
+  }
+
+  for (const command of [
+    "node .claude/checks/prove-fails.mts .qa/runs/a.spec.ts 12",
+    "node .claude/checks/prove-fails.mts tests/.qa/a.spec.ts 12 refused",
+    "node .claude/checks/prove-fails.mts .env 12",
+    "node .claude/checks/prove-fails.mts tests/.env.local 12 refused",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 .env",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 reads .qa/project.json",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=.qa/a.ts --test-line=5",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=.env --test-line=5",
+  ]) {
+    test(`may not name a path or word under .qa or naming a .env file: ${command}`, () => {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain("blocked");
+    });
+  }
 });

@@ -1,7 +1,7 @@
 import type { ProjectFacts } from "./project-facts.mts";
 
 import { execFileSync } from "node:child_process";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -1145,6 +1145,33 @@ function isUnitRun(text: string, unit: readonly string[], runsIn: string, projec
   );
 }
 
+/** A script body that starts only Node's own test runner: `node`, options without a separate value, then `--test`. */
+const NODE_TEST_RUNNER = /^node(?:\s+-[\w-]+(?:=\S*)?)*\s+--test(?=\s|$)/;
+/** What lets a script body run more than one command or another one's output: a chain, a pipe, a redirection, `$(`. */
+const SHELL_COMPOSITION = /[;&|`<>\n]|\$\(/;
+
+/**
+ * Whether a command is one npm script alone (`npm [options] run <script>`, nothing after it) whose body, in the
+ * `package.json` of the directory it runs in (`runsIn`), starts Node's own test runner and nothing else: the tests of
+ * the repository's scripts, such as a `test:scripts` of `node --test scripts/*.test.mjs`, which reach no stand. A
+ * script the guard cannot read, or whose body is anything more, is not.
+ */
+function runsNodeTestsOnly(text: string, runsIn: string): boolean {
+  const script = npmScriptOf(text);
+  if (script === undefined) {
+    return false;
+  }
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(join(runsIn, "package.json"), "utf8"));
+  } catch {
+    return false;
+  }
+  const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
+  const body = isRecord(scripts) ? scripts[script] : undefined;
+  return typeof body === "string" && !SHELL_COMPOSITION.test(body) && NODE_TEST_RUNNER.test(body.trim());
+}
+
 const DIRECTORY_CHANGE =
   /^\s*(?:cd|chdir|pushd|Push-Location|Set-Location|sl)(?:\s+-(?:Literal)?Path)?\s+(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/i;
 const UNFOLLOWED_DIRECTORY_CHANGE =
@@ -1320,8 +1347,9 @@ function listsOnly(text: string): boolean {
 
 /**
  * On a shared stand (`STAND_MODE=shared`, `stand.mts`), the reason to block a shell command that would change it: the
- * seed (`commands.seed`, the `seed` project), a test run other than `--list` and the facts' `commands.test.unit`,
- * `prove-fails`, which runs a test, and a web request that sends a body or a writing method. It holds for every caller,
+ * seed (`commands.seed`, the `seed` project), a test run other than `--list`, the facts' `commands.test.unit` and an
+ * npm script that only starts Node's test runner (`runsNodeTestsOnly`), `prove-fails`, which runs a test, and a web
+ * request that sends a body or a writing method. It holds for every caller,
  * the main session included. A best-effort net under the read-only rules, not an allowlist: the restricted agents keep
  * their own.
  *
@@ -1372,7 +1400,7 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
     if (text.includes(PROVE_FAILS_PATH)) {
       return `${why}: prove-fails runs the test; prove it on a throwaway stack; blocked: ${shown}`;
     }
-    if (TEST_RUN.test(text) && !listsOnly(text) && !unit) {
+    if (TEST_RUN.test(text) && !listsOnly(text) && !unit && !runsNodeTestsOnly(text, runsIn)) {
       return `${why}: only --list and the unit tests run here; run specs on a throwaway stack; blocked: ${shown}`;
     }
     if (WRITING_REQUESTS.some((pattern) => pattern.test(text))) {

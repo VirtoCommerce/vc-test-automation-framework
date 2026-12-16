@@ -193,6 +193,33 @@ test.describe("sharedStandBlockReason with the suite in a subdirectory", () => {
       sharedStandBlockReason(bash('node .claude/checks/prove-fails.mts suite/tests/a.spec.ts "a" 12'), project),
     ).toContain("prove-fails runs the test");
   });
+
+  test("lets through an npm script that only starts Node's test runner, read from the package it runs in", () => {
+    const project = projectWithSuiteDir(top, "shared");
+    const scripts = {
+      "test:scripts": "node --test scripts/*.test.mjs pipelines/scripts/*.test.mjs",
+      "test:strip": "node --experimental-strip-types --test scripts/a.test.ts",
+      "test:chained": "node --test scripts/*.test.mjs && playwright test",
+      "test:imports": "node --import ./seed.mjs --test",
+      "test:api": "playwright test --project=api",
+    };
+    writeFileSync(join(top, SUITE_DIR, "package.json"), JSON.stringify({ scripts }));
+
+    expect(sharedStandBlockReason(bash("npm --prefix suite run test:scripts"), project)).toBeUndefined();
+    expect(sharedStandBlockReason(bash("npm --prefix suite run test:strip"), project)).toBeUndefined();
+    for (const command of [
+      "npm --prefix suite run test:chained",
+      "npm --prefix suite run test:imports",
+      "npm --prefix suite run test:api",
+      "npm --prefix suite run test:scripts -- --project=api",
+      "npm --prefix suite run test:missing",
+      "npm run test:scripts",
+    ]) {
+      expect(sharedStandBlockReason(bash(command), project), command).toContain(
+        "only --list and the unit tests run here",
+      );
+    }
+  });
 });
 
 test.describe("sharedStandBlockReason with configurations", () => {

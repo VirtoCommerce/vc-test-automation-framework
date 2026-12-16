@@ -319,13 +319,14 @@ function isProvablePath(path: string): boolean {
 /**
  * The judge's `prove-fails` call, in the shapes `prove-fails.mts` itself accepts: `<spec> <line> [<title words>]
  * [--project=<name>] [--in=<file> [--test-line=<line>]]`. The title words are optional; `--test-line` names a line of
- * the test when the assertion lives in the `--in` helper, so it comes only with `--in`. Each flag at most once, no
- * other flag, and no path or title word naming a `.env` file or anything under `.qa/`.
+ * the test when the assertion lives in the `--in` helper, so it comes only with `--in`. As in the script, the flags
+ * may stand anywhere and every other word counts in order, so a title word may start with one `-`. Each flag at most
+ * once, no other `--` word, and no path or title word naming a `.env` file or anything under `.qa/`.
  */
 function isProveFailsCall(tokens: readonly string[]): boolean {
-  const [, , spec = "", line = "", ...rest] = tokens;
-  const flags = rest.filter((token) => token.startsWith("-"));
-  const words = rest.filter((token) => !token.startsWith("-"));
+  const [, , ...args] = tokens;
+  const flags = args.filter(isProveFailsFlag);
+  const [spec = "", line = "", ...words] = args.filter((token) => !isProveFailsFlag(token));
   const projects = flags.filter((flag) => PROVE_FAILS_PROJECT.test(flag));
   const files = flags.filter((flag) => flag.startsWith(PROVE_FAILS_IN));
   const testLines = flags.filter((flag) => PROVE_FAILS_TEST_LINE.test(flag));
@@ -335,10 +336,13 @@ function isProveFailsCall(tokens: readonly string[]): boolean {
     projects.length <= 1 &&
     files.length <= 1 &&
     testLines.length <= files.length &&
-    projects.length + files.length + testLines.length === flags.length &&
     files.every((flag) => isProvablePath(flag.slice(PROVE_FAILS_IN.length))) &&
-    words.every((word) => !namesEnvFile(word) && !QA_DIR_TOKEN.test(word))
+    words.every((word) => !word.startsWith("--") && !namesEnvFile(word) && !QA_DIR_TOKEN.test(word))
   );
+}
+
+function isProveFailsFlag(token: string): boolean {
+  return PROVE_FAILS_PROJECT.test(token) || token.startsWith(PROVE_FAILS_IN) || PROVE_FAILS_TEST_LINE.test(token);
 }
 
 function isQualityCall(tokens: readonly string[]): boolean {
@@ -1512,5 +1516,8 @@ export function hookBlockReason(input: unknown, projectDir: string = process.cwd
     return undefined;
   }
   const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
+  if (bareName(agent) === JUDGE_AGENT && typeof command === "string" && command.includes(PROVE_FAILS_PATH)) {
+    return `${agent} may run prove-fails only as one command, node ${PROVE_FAILS_PATH} <spec> <line> [<title words>] [--project=<name>] [--in=<file> [--test-line=<line>]], with repository-relative paths, each flag at most once, no other --flag and no path or title word naming a .env file or anything under .qa/; blocked: ${shown}`;
+  }
   return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, ${scriptsShown(config)}and node ${CHECKS_DIR}/<module>.mts, each led by CONFIGURATION=<name> only for a configuration of the suite, never on a .env file; blocked: ${shown}`;
 }

@@ -452,6 +452,24 @@ test.describe("the judge's prove-fails call", () => {
     }
   });
 
+  test("may put the flags anywhere and start a title word with one -, as prove-fails reads them", () => {
+    for (const command of [
+      "node .claude/checks/prove-fails.mts tests/cart.spec.ts 40 rejects a quantity of -1 --project=api",
+      "node .claude/checks/prove-fails.mts --project=api tests/a.spec.ts 12",
+      "node .claude/checks/prove-fails.mts --in=services/cart.ts --test-line=18 tests/cart.spec.ts 40",
+    ]) {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top), command).toBeUndefined();
+    }
+  });
+
+  test("names the prove-fails shape when it refuses a call", () => {
+    const command = "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --test-line=5";
+
+    expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain(
+      "<spec> <line> [<title words>] [--project=<name>] [--in=<file> [--test-line=<line>]]",
+    );
+  });
+
   for (const command of [
     "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --test-line=5",
     "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --project=api --test-line=5",

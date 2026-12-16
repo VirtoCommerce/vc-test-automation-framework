@@ -60,14 +60,14 @@ fail: prove it, with the script, on a copy.
    with a message, a shape it cannot break: then judge from the assertion as `expert.md` says (a bound, a `.not`, two
    assertions on a line). An assertion in a hook or an `arrange:` step, and a spec that is git-ignored or under
    `.qa/`, is never proved.
-   When the case's `assert:` step calls a helper that holds the assertion (a service class method such as
-   `assertRefused`, a page object), follow the call to the helper's `expect(...)` line that checks the case's value,
-   and prove that line with `--in=<helper file>`. The same shapes apply there.
+   When the case's `assert:` step calls a helper that holds the assertion (a service method such as `assertRefused`,
+   a page object, a function of the spec), follow the call to the helper's `expect(...)` line that checks the case's
+   value, and prove that line with `--in=<helper file>`. The same shapes apply there.
 2. Run `node .claude/checks/prove-fails.mts <spec> <line> --project=<project>`, with the project from the case row,
    `<spec>` repository-relative and `<line>` the assertion's: it takes the test around that line. For an assertion in
    a helper, `<line>` is the helper's, plus `--in=<helper file> --test-line=<a line of the test>`. Only when it says
    the line is in several tests, add unquoted title words (letters, digits, `_ . / : = @ , + ^ ~ -`) that pick one.
-   It runs the test as it is, then changed, on a throw-away worktree outside the repository, and prints
+   It runs the test as it is, then changed, on a throw-away worktree, and prints
    `{ "failed": …, "output": …, "mutated": …, "file": … }`. A helper's change that fails the test inside an `arrange:`
    step, a hook, a fixture or outside every `assert:` or `act and assert:` step is refused: the case's own step must be
    the one that fails.

@@ -17,8 +17,8 @@ copy itself.
   case names, against the expected value of the case's oracle. A test that asserts something easier or different is
   a fail. A test of a platform-defect case asserts the correct behaviour, not what the build does.
 - `fails-when-behaviour-breaks`: each test fails when that behaviour breaks. Prove it where the script can change the
-  assertion, in the spec or, with `--in=<file>`, in a helper the case's step calls (evidence: the `prove-fails` output
-  with `failed: true`, the file and the line it changed); where the script refuses
+  assertion, in the spec or, with `--in=<file>`, in a helper the case's step calls, the spec's own functions too
+  (evidence: the `prove-fails` output with `failed: true`, the file and the line it changed); where the script refuses
   the assertion's shape, say why and reason from the assertion. An expected value that starts on a later line than its
   `expect(...)` is proved on the line where the value starts: a refusal that names that line is no refusal of the
   shape, so run the script again with that line before reasoning. Where the script cannot run at all (the stand is not

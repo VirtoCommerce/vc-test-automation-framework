@@ -63,11 +63,11 @@ fail: prove it, with the script, on a copy.
    When the case's `assert:` step calls a helper that holds the assertion (a service class method such as
    `assertRefused`, a page object), follow the call to the helper's `expect(...)` line that checks the case's value,
    and prove that line with `--in=<helper file>`. The same shapes apply there.
-2. Run `node .claude/checks/prove-fails.mts <spec> <line> <title words> --project=<project>`, with the project from
-   the case row, and `--in=<helper file>` when the assertion is in a helper. `<spec>` is the repository-relative path,
-   `<line>` the assertion's line (in the helper with `--in`), and the title words a part of the test's title, unquoted,
-   written only with letters, digits and `_ . / : = @ , + ^ ~ -`, that matches one test in the spec. It runs the test
-   as it is, then changed, on a throw-away worktree outside the repository, and prints
+2. Run `node .claude/checks/prove-fails.mts <spec> <line> --project=<project>`, with the project from the case row,
+   `<spec>` repository-relative and `<line>` the assertion's: it takes the test around that line. For an assertion in
+   a helper, `<line>` is the helper's, plus `--in=<helper file> --test-line=<a line of the test>`. Only when it says
+   the line is in several tests, add unquoted title words (letters, digits, `_ . / : = @ , + ^ ~ -`) that pick one.
+   It runs the test as it is, then changed, on a throw-away worktree outside the repository, and prints
    `{ "failed": …, "output": …, "mutated": …, "file": … }`. A helper's change that fails the test inside an `arrange:`
    step, a hook, a fixture or outside every `assert:` or `act and assert:` step is refused: the case's own step must be
    the one that fails.

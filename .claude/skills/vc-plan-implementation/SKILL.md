@@ -89,10 +89,14 @@ every spec file the Verification before it runs and adds the amendment's own ser
 amendment changes one spec, because the other specs may import the code it changes. Only a spec file that no longer
 exists may go: the check refuses a restatement that leaves out any other. A case that cannot be built yet is added
 by the `Not buildable:` line alone: a `#### Not buildable yet` restatement changes only the entries the section already
-lists, and never names a case a `Not buildable:` line adds (the check fails a case counted twice). Every check, the
+lists, and never names a case a `Not buildable:` line adds (the check fails a case counted twice). A case becomes
+buildable again by a later amendment's `Buildable again: <case id>` line, one case per line, once that amendment is
+approved: it lifts a case of `## Not buildable yet` or of an earlier approved amendment's `Not buildable:` line (the
+check refuses a line that lifts a case not buildable at that point), its test loses its `test.fixme` and runs, and an
+amendment after it may make the case not buildable again with a new `Not buildable:` line. Every check, the
 judge and the reviewer read the effective contract: the base with each approved amendment's restatements applied in
 the order written, the later of two winning; its cases not buildable yet are the effective `## Not buildable yet`
-entries and the approved amendments' `Not buildable:` lines. It
+entries and the approved amendments' `Not buildable:` lines, less those a later `Buildable again:` line lifts. It
 counts only with an `Approved: <who>, <date>` line; an unapproved amendment, or one without `Cases:` and `Changes:`,
 fails the check. The base contract's approval is
 one such line under `## Approval`. Either line may end `(relayed: "<the person's words>")`. Only a person writes it,

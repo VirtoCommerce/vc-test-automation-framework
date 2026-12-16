@@ -8,7 +8,8 @@ copy itself.
 
 - `case-has-test`: every case row of the contract has a test, or a written reason why it has none (an approved
   amendment, a requirement the stand cannot meet). A case under `## Platform defects` has a test like any other. A
-  case approved as not buildable yet (`## Not buildable yet`, or an approved amendment's `Not buildable:` line) has a
+  case approved as not buildable yet (`## Not buildable yet`, or an approved amendment's `Not buildable:` line, less a
+  case a later approved amendment's `Buildable again:` line lifts: that case's test runs like any other) has a
   test marked `test.fixme` with its reason: it is approved-unbuildable, listed in the verdict's `approvedUnbuildable`
   and never a fail. A case under the effective `## Platform defects` whose test is parked (`test.fixme`, in a form
   `skip-has-reason` accepts) is a parked defect, listed in the verdict's `parkedDefects` and never a fail. List each

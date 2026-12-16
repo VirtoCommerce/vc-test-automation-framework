@@ -77,7 +77,9 @@ const OBSERVED_VALUES = "Observed values";
 const NOT_BUILDABLE_SECTION = "Not buildable yet";
 const PLATFORM_DEFECTS_SECTION = "Platform defects";
 const NOT_BUILDABLE_ENTRY = /^[-*]\s+(\S+?):\s*(.*)$/;
-const NOT_BUILDABLE_AMENDMENT = /^Not buildable:\s*(\S+?):\s*(.*)$/gim;
+const NOT_BUILDABLE_AMENDMENT = /^Not buildable:\s*(\S+?):\s*(.*)$/i;
+const BUILDABLE_AGAIN_AMENDMENT = /^Buildable again:\s*(.*)$/i;
+const SINGLE_CASE_ID = /^\S+$/;
 const PRECONDITIONS_SECTION = "Preconditions";
 const VERIFICATION_SECTION = "Verification";
 const TEMPLATE_PLACEHOLDER = /<[a-z][^<>]*>/i;
@@ -424,12 +426,18 @@ function droppedCases(sections: Section[]): string[] {
     .filter((id) => id !== "");
 }
 
-type NotBuildable = { caseId: string; reason: string; where: string };
+/**
+ * One step of a case's not-buildable state, in the order the contract writes it: an entry or a `Not buildable:` line
+ * makes the case not buildable yet, a `Buildable again:` line (`lifts`) makes it buildable again.
+ */
+type NotBuildable = { caseId: string; reason: string; where: string; lifts: boolean };
 
 /**
- * The cases a person approved as not buildable yet: the entries `- <case id>: <reason>` of `## Not buildable yet`
- * (approved with the contract) and the `Not buildable: <case id>: <reason>` lines of approved amendments. A line of the
- * section that is not such an entry is returned with an empty case id.
+ * The steps that make cases not buildable yet and buildable again: first the entries `- <case id>: <reason>` of the
+ * effective `## Not buildable yet` (approved with the contract or restated), then, amendment by amendment and line by
+ * line as written, the `Not buildable: <case id>: <reason>` and `Buildable again: <case id>` lines of approved
+ * amendments. A line of the section that is not such an entry is returned with an empty case id, a `Buildable again:`
+ * line that does not name one case id with its whole text as the reason.
  */
 function notBuildableCases(sections: Section[]): NotBuildable[] {
   const listed = sections
@@ -437,23 +445,50 @@ function notBuildableCases(sections: Section[]): NotBuildable[] {
     .flatMap(({ lines }) => lines.map((line) => line.trim()).filter((line) => line !== ""))
     .map((line) => {
       const entry = NOT_BUILDABLE_ENTRY.exec(line);
-      return { caseId: entry?.[1] ?? "", reason: entry?.[2]?.trim() ?? line, where: `## ${NOT_BUILDABLE_SECTION}` };
+      return {
+        caseId: entry?.[1] ?? "",
+        reason: entry?.[2]?.trim() ?? line,
+        where: `## ${NOT_BUILDABLE_SECTION}`,
+        lifts: false,
+      };
     });
   const amended = approvedAmendments(sections).flatMap((entry) =>
-    [...entry.body.join("\n").matchAll(NOT_BUILDABLE_AMENDMENT)].map((match) => ({
-      caseId: match[1] ?? "",
-      reason: match[2]?.trim() ?? "",
-      where: `amendment "${entry.title}"`,
-    })),
+    entry.body.flatMap((line): NotBuildable[] => {
+      const where = `amendment "${entry.title}"`;
+      const added = NOT_BUILDABLE_AMENDMENT.exec(line.trim());
+      if (added !== null) {
+        return [{ caseId: added[1] ?? "", reason: added[2]?.trim() ?? "", where, lifts: false }];
+      }
+      const named = BUILDABLE_AGAIN_AMENDMENT.exec(line.trim())?.[1]?.trim();
+      if (named === undefined) {
+        return [];
+      }
+      return [{ caseId: SINGLE_CASE_ID.test(named) ? named : "", reason: line.trim(), where, lifts: true }];
+    }),
   );
   return [...listed, ...amended];
+}
+
+/** The cases not buildable yet once every step is applied in order: a case lifted and not added again is not one. */
+function stillNotBuildable(steps: readonly NotBuildable[]): string[] {
+  const current = new Set<string>();
+  for (const { caseId, lifts } of steps) {
+    if (caseId !== "" && lifts) {
+      current.delete(caseId);
+    } else if (caseId !== "") {
+      current.add(caseId);
+    }
+  }
+  return [...current];
 }
 
 /**
  * Each case approved as not buildable yet names a case of `## Cases` once, with a reason, and is not also a platform
  * defect: a defect's test runs and fails, an unbuildable case's test is never run. An amendment adds a case with its
  * `Not buildable:` line alone: the effective `## Not buildable yet` (the base's, or an approved `#### Not buildable yet`
- * restatement) never lists a case such a line adds, or the case would be counted twice.
+ * restatement) never lists a case such a line adds, or the case would be counted twice. A later approved amendment's
+ * `Buildable again: <case id>` line makes a case buildable again: it names one case of `## Cases` that is not
+ * buildable yet at that point, and not one its own amendment adds. A case lifted so may be added again by a later line.
  */
 function checkNotBuildable(sections: Section[], rows: CaseRow[]): string[] {
   const caseIds = rows.map((row) => row.name.split(/\s+/)[0] ?? "");
@@ -463,8 +498,25 @@ function checkNotBuildable(sections: Section[], rows: CaseRow[]): string[] {
   const listed = `## ${NOT_BUILDABLE_SECTION}`;
   const problems: string[] = [];
   const seen = new Map<string, string>();
-  for (const { caseId, reason, where } of notBuildableCases(sections)) {
+  for (const { caseId, reason, where, lifts } of notBuildableCases(sections)) {
     const first = seen.get(caseId);
+    if (lifts) {
+      if (caseId === "") {
+        problems.push(problem(`${where} line "${reason}" is not Buildable again: <one case id>`));
+      } else if (!caseIds.includes(caseId)) {
+        problems.push(problem(`${where} makes ${caseId} buildable again, which is not a case of ## Cases`));
+      } else if (first === undefined) {
+        problems.push(
+          problem(
+            `${where} makes ${caseId} buildable again, which is not buildable yet at that point: Buildable again: lifts a case of ${listed} or of an earlier approved amendment's Not buildable: line`,
+          ),
+        );
+      } else if (first === where) {
+        problems.push(problem(`${where} both adds ${caseId} as not buildable yet and makes it buildable again`));
+      }
+      seen.delete(caseId);
+      continue;
+    }
     if (caseId === "") {
       problems.push(problem(`${where} line "${reason}" is not - <case id>: <why it cannot be built yet>`));
     } else if (!caseIds.includes(caseId)) {
@@ -479,13 +531,16 @@ function checkNotBuildable(sections: Section[], rows: CaseRow[]): string[] {
       );
     } else if (first !== undefined) {
       problems.push(problem(`${where} names ${caseId} again: a case is not buildable once, for one reason`));
-    } else if (defects.includes(caseId)) {
-      problems.push(
-        problem(`${where} names ${caseId}, which is also under ## ${PLATFORM_DEFECTS_SECTION}: it is one or the other`),
-      );
     }
     if (first === undefined) {
       seen.set(caseId, where);
+    }
+  }
+  for (const [caseId, where] of seen) {
+    if (caseId !== "" && caseIds.includes(caseId) && defects.includes(caseId)) {
+      problems.push(
+        problem(`${where} names ${caseId}, which is also under ## ${PLATFORM_DEFECTS_SECTION}: it is one or the other`),
+      );
     }
   }
   const section = sections.find(({ heading }) => heading === NOT_BUILDABLE_SECTION);
@@ -851,7 +906,10 @@ export type ContractReferences = {
   sourceFiles: string[];
   /** Whether it has an `## Approval` section. */
   approved: boolean;
-  /** The cases approved as not buildable yet: `## Not buildable yet` and approved amendments' `Not buildable:` lines. */
+  /**
+   * The cases approved as not buildable yet: `## Not buildable yet` and approved amendments' `Not buildable:` lines,
+   * less those a later approved amendment's `Buildable again:` line lifts.
+   */
   notBuildable: string[];
   /** The cases of the effective `## Platform defects` (an approved amendment may restate it): `- <case id>: …` entries. */
   platformDefects: string[];
@@ -887,7 +945,7 @@ export function contractReferences(markdown: string): ContractReferences {
     observedReports: [...new Set(observedReports)],
     sourceFiles: [...new Set(sectionLines(parsed, "Source").flatMap(localStateFiles))],
     approved: parsed.some((section) => section.heading === APPROVAL_SECTION),
-    notBuildable: [...new Set(notBuildableCases(effective).map(({ caseId }) => caseId))].filter((id) => id !== ""),
+    notBuildable: stillNotBuildable(notBuildableCases(effective)),
     platformDefects: [...new Set(platformDefects)],
   };
 }

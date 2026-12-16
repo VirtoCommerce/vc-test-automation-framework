@@ -14,6 +14,7 @@ import { InstalledModules } from "@virtocommerce/test-automation-framework/modul
 
 const CATALOG = { id: "VirtoCommerce.Catalog", minVersion: "3.1051.0" };
 const SHIPPING = { id: "VirtoCommerce.Shipping", minVersion: "3.1010.0" };
+const INVENTORY = { id: "VirtoCommerce.Inventory" };
 
 export const MANIFEST = {
   catalogs: { module: CATALOG, method: "POST", path: "/api/catalog/catalogs", send: "each" },
@@ -37,11 +38,26 @@ export const MANIFEST = {
       match: "code",
     },
   },
+  productInventories: {
+    module: INVENTORY,
+    method: "PUT",
+    path: `/api/inventory/products/${recordPlaceholder("productId")}`,
+    send: "each",
+    key: ["sku", "fulfillmentCenterId"],
+    fieldsFrom: {
+      productId: {
+        path: `/api/catalog/${envPlaceholder("CATALOG_ID")}/products-by-codes`,
+        body: [recordPlaceholder("sku")],
+        where: { code: recordPlaceholder("sku") },
+        value: "id",
+      },
+    },
+  },
 } as const satisfies Manifest;
 
 type Catalog = { readonly id: string; readonly name: string };
 
-const PLACEHOLDERS = { STORE_ID: "B2B-store" };
+const PLACEHOLDERS = { STORE_ID: "B2B-store", CATALOG_ID: "B2B-catalog" };
 
 export const dataset = loadDataset<typeof MANIFEST, { readonly catalogs: Catalog }>({
   manifest: MANIFEST,

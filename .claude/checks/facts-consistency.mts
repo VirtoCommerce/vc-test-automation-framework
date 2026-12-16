@@ -176,6 +176,10 @@ function projectProblems(facts: ProjectFacts, commands: readonly Command[], proj
   return problems;
 }
 
+function literal(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 /**
  * The names a `plannerPaths` entry whose file name holds a `*` (`docs/*-preconditions.md`) stands for, as an expression
  * of the whole name in which the `*` is one or more letters, digits, `_`, `.` or `-`; `undefined` for an entry without
@@ -187,7 +191,6 @@ export function plannerNamePattern(entry: string): RegExp | undefined {
   if (star < 0) {
     return undefined;
   }
-  const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`^${literal(name.slice(0, star))}[A-Za-z0-9_.-]+${literal(name.slice(star + 1))}$`);
 }
 

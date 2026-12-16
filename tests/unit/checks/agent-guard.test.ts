@@ -382,7 +382,7 @@ test.describe("the planner's paths the facts list", () => {
   });
 
   test("lets the planner write each file a listed pattern matches, directly in its directory", () => {
-    withFacts(top, { plannerPaths: ["docs/*-preconditions.md", "notes/*-preconditions.md", "docs/*.ts"] });
+    withFacts(top, { plannerPaths: ["docs/*-preconditions.md", "notes/*-preconditions.md", "docs/*-helper.ts"] });
 
     expect(write("docs/nz-preconditions.md")).toBeUndefined();
     expect(write("docs/kh-preconditions.md")).toBeUndefined();
@@ -390,7 +390,7 @@ test.describe("the planner's paths the facts list", () => {
     expect(write("docs/nz-preconditions.md.bak")).toContain("blocked");
     expect(write("docs/migration/nz-preconditions.md")).toContain("blocked");
     expect(write("docs/cart.spec.ts")).toContain("blocked");
-    expect(write("docs/helper.ts")).toBeUndefined();
+    expect(write("docs/cart-helper.ts")).toBeUndefined();
     expect(write("notes/kh-preconditions.md")).toContain("notes/*-preconditions.md (once its directory notes/ exists)");
   });
 });

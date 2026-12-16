@@ -517,6 +517,27 @@ function parseReadOnlyScripts(value: unknown): string[] {
   );
 }
 
+const TEST_FILE_ENDINGS = ["spec", "test"].flatMap((kind) =>
+  ["", "c", "m"].flatMap((module) =>
+    ["j", "t"].flatMap((language) => ["", "x"].map((jsx) => `.${kind}.${module}${language}s${jsx}`)),
+  ),
+);
+
+/**
+ * What the `*` of a `plannerPaths` file name is tried as: plain text, a leading dot, and the start of a spec or test
+ * file's ending that the text after the `*` would complete (`.spec` for `*.ts`); none for a name without a `*`.
+ */
+function starStandIns(name: string): string[] {
+  if (!name.includes("*")) {
+    return [""];
+  }
+  const after = name.slice(name.indexOf("*") + 1).toLowerCase();
+  const endings = TEST_FILE_ENDINGS.filter((ending) => ending.endsWith(after)).map(
+    (ending) => `x${ending.slice(0, ending.length - after.length)}`,
+  );
+  return ["x", ".", ".x", ...endings];
+}
+
 function parsePlannerPaths(value: unknown): string[] {
   return asList(value, "plannerPaths").map((item, index) => {
     const where = `plannerPaths[${index}]`;
@@ -537,10 +558,11 @@ function parsePlannerPaths(value: unknown): string[] {
     } else {
       asPlainDirectory(text, where);
     }
-    const envLike = ENV_SEGMENT.test(name.replace("*", ".x").toLowerCase());
     if (
-      envLike ||
-      TEST_FILE.test(name.replace("*", "x")) ||
+      starStandIns(name).some((stand) => {
+        const candidate = name.replace("*", stand).toLowerCase();
+        return ENV_SEGMENT.test(candidate) || TEST_FILE.test(candidate);
+      }) ||
       text.split("/").some((segment) => ENV_SEGMENT.test(segment.toLowerCase()))
     ) {
       fail(where, "must not be a spec, a test file or a .env file: the planner writes no test code");

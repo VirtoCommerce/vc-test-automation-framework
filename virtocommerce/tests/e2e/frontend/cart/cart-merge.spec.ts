@@ -1,4 +1,5 @@
 import { expect, test } from "@fixtures";
+import { FRONTEND } from "@modules";
 
 const SKU = "smartphone-samsung-galaxy-a57-5g";
 const QUANTITY = 3;
@@ -31,6 +32,10 @@ test.describe("cart merge (anonymous, then signing in)", () => {
       await expect(cart.lineItem(SKU).quantity.input).toHaveValue(String(QUANTITY));
     });
   });
+});
+
+test.describe("cart merge of a configured product (anonymous, then signing in)", () => {
+  test.use({ frontendFeatures: { optionTiles: FRONTEND.optionTiles } });
 
   test("an anonymous configured product merges into a cart with a regular product", async ({
     arrange,

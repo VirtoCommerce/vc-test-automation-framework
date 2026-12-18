@@ -89,4 +89,21 @@ test.describe("vc-qa-agents doctor", () => {
     );
     expect(result.stdout).not.toMatch(/BACKEND_BASE_URL is empty/);
   });
+
+  test("names the facts a skill of the repository's own needs, after the update and in doctor", () => {
+    expect(agents(dir, "init", "--skip-install", "--skip-verify", "--yes", ...FACT_FLAGS).status).toBe(0);
+    symlinkSync(NODE_MODULES, join(dir, "node_modules"), "junction");
+    mkdirSync(join(dir, ".claude", "skills", "migrate", "scripts"), { recursive: true });
+    writeFileSync(join(dir, ".claude", "skills", "migrate", "scripts", "inventory.mjs"), "");
+
+    const update = agents(dir);
+    const doctor = agents(dir, "doctor", "--skip-verify");
+
+    for (const result of [update, doctor]) {
+      expect(result.stdout).toContain(".claude/skills/migrate/scripts/inventory.mjs");
+      expect(result.stdout).toContain("has no readOnlyScripts");
+      expect(result.stdout).toContain("has no plannerPaths");
+    }
+    expect(doctor.status, doctor.stdout + doctor.stderr).toBe(0);
+  });
 });

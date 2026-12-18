@@ -73,8 +73,9 @@ goes here, never one the planner decided alone; the contract's approval approves
 `test.fixme(true, "<this reason>")` in its own untitled describe (`vc-framework-rules`, Failing Loudly), and the
 judge counts it as approved-unbuildable, never as a failure. A case found unbuildable during implementation comes
 through an amendment with a `Not buildable: <case id>: <reason>` line, which counts once that amendment is approved;
-that line alone adds it, and no `#### Not buildable yet` restatement lists it too. A case is not buildable or a
-platform defect, never both. -->
+that line alone adds it, and no `#### Not buildable yet` restatement lists it too. A later approved amendment's
+`Buildable again: <case id>` line makes such a case buildable again. A case is not buildable or a platform defect,
+never both. -->
 
 ## Verification
 

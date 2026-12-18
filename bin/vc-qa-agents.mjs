@@ -12,6 +12,7 @@ import { parseArguments } from "./lib/arguments.mjs";
 import { browserServerKind, LAUNCHER_SNIPPET } from "./lib/browser-server.mjs";
 import { dependencySpecs, suiteOverrides, withOverrides } from "./lib/dependencies.mjs";
 import { installServerBrowser } from "./lib/mcp-probe.mjs";
+import { projectExtensionLines } from "./lib/project-extensions.mjs";
 import { createPrompter, isInteractive } from "./lib/prompts.mjs";
 import { formatTable, runReadiness, secretValues } from "./lib/readiness.mjs";
 import { discardOnFailure, removeIfCreated, withCookieSignIn, writeAnswers } from "./lib/suite-files.mjs";
@@ -200,6 +201,16 @@ function guardLines(target) {
   ];
 }
 
+function kitSkillNames(target) {
+  const recorded = Object.keys(readManifest(target)?.files ?? {});
+  return new Set(
+    [...packageFiles(), ...recorded].flatMap((path) => {
+      const [root, dir, name] = path.split("/");
+      return root === AGENTS_ROOT && dir === "skills" && name !== undefined ? [name] : [];
+    }),
+  );
+}
+
 function syncAgentFiles(target, forceOurs) {
   const manifest = readManifest(target);
   const recorded = manifest?.files ?? {};
@@ -351,6 +362,7 @@ function install(target, { written = [], forceOurs = false, wizard = false } = {
     lines.push("every agent reads it, and node .claude/checks/project-facts.mts refuses it until you have.");
   } else {
     lines.push("Kept your .qa/project.json.");
+    lines.push(...projectExtensionLines(target, kitSkillNames(target)));
   }
   const serverKind = written.includes(MCP_FILE) ? "launcher" : browserServerKind(target);
   if (serverKind === "none") {
@@ -843,7 +855,8 @@ async function doctor(target, switches) {
   if (rows.some((row) => row.status === "fail")) {
     process.exitCode = 1;
   }
-  return [formatTable(rows), "", ...verdictLines(target, rows)];
+  const extensions = projectExtensionLines(target, kitSkillNames(target));
+  return [formatTable(rows), "", ...extensions, ...(extensions.length > 0 ? [""] : []), ...verdictLines(target, rows)];
 }
 
 function ancestorWith(start, paths, last) {

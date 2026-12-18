@@ -369,6 +369,30 @@ test.describe("the planner's paths the facts list", () => {
     expect(write("docs/decisions/Cart.Spec.TS")).toContain("blocked");
     expect(write("docs/decisions/spec-notes.md")).toBeUndefined();
   });
+
+  test("lets the planner create a listed file that does not exist yet, in a directory that does", () => {
+    withFacts(top, { plannerPaths: ["docs/nz-preconditions.md", "notes/kh-preconditions.md", "docs/waves/"] });
+
+    expect(write("docs/nz-preconditions.md")).toBeUndefined();
+    expect(write("docs/other-preconditions.md")).toContain("blocked");
+    expect(write("notes/kh-preconditions.md")).toContain(
+      "notes/kh-preconditions.md (once its directory notes/ exists)",
+    );
+    expect(write("docs/waves/wave-1.md")).toContain("docs/waves/ (once it exists)");
+  });
+
+  test("lets the planner write each file a listed pattern matches, directly in its directory", () => {
+    withFacts(top, { plannerPaths: ["docs/*-preconditions.md", "notes/*-preconditions.md", "docs/*-helper.ts"] });
+
+    expect(write("docs/nz-preconditions.md")).toBeUndefined();
+    expect(write("docs/kh-preconditions.md")).toBeUndefined();
+    expect(write("docs/-preconditions.md")).toContain("blocked");
+    expect(write("docs/nz-preconditions.md.bak")).toContain("blocked");
+    expect(write("docs/migration/nz-preconditions.md")).toContain("blocked");
+    expect(write("docs/cart.spec.ts")).toContain("blocked");
+    expect(write("docs/cart-helper.ts")).toBeUndefined();
+    expect(write("notes/kh-preconditions.md")).toContain("notes/*-preconditions.md (once its directory notes/ exists)");
+  });
 });
 
 test.describe("the judge's prove-fails call", () => {
@@ -402,4 +426,75 @@ test.describe("the judge's prove-fails call", () => {
 
     expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain("blocked");
   });
+
+  test("may leave out the title words, as prove-fails takes the test from the line", () => {
+    for (const command of [
+      "node .claude/checks/prove-fails.mts tests/a.spec.ts 12",
+      "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --project=api",
+    ]) {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top), command).toBeUndefined();
+    }
+  });
+
+  test("may name the test with its title words", () => {
+    const command = "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 signs in with a password --project=api";
+
+    expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toBeUndefined();
+  });
+
+  test("may name a line of the test with --test-line when the assertion is in the --in helper", () => {
+    for (const command of [
+      "node .claude/checks/prove-fails.mts tests/api/cart/cart.spec.ts 40 --in=services/cart.ts --test-line=18",
+      "node .claude/checks/prove-fails.mts tests/api/cart/cart.spec.ts 40 --project=api --in=services/cart.ts --test-line=18",
+      "node .claude/checks/prove-fails.mts tests/api/cart/cart.spec.ts 40 adds a line --test-line=18 --in=services/cart.ts",
+    ]) {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top), command).toBeUndefined();
+    }
+  });
+
+  test("may put the flags anywhere and start a title word with one -, as prove-fails reads them", () => {
+    for (const command of [
+      "node .claude/checks/prove-fails.mts tests/cart.spec.ts 40 rejects a quantity of -1 --project=api",
+      "node .claude/checks/prove-fails.mts --project=api tests/a.spec.ts 12",
+      "node .claude/checks/prove-fails.mts --in=services/cart.ts --test-line=18 tests/cart.spec.ts 40",
+    ]) {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top), command).toBeUndefined();
+    }
+  });
+
+  test("names the prove-fails shape when it refuses a call", () => {
+    const command = "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --test-line=5";
+
+    expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain(
+      "<spec> <line> [<title words>] [--project=<name>] [--in=<file> [--test-line=<line>]]",
+    );
+  });
+
+  for (const command of [
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --test-line=5",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --project=api --test-line=5",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=a.ts --test-line=5 --test-line=6",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=a.ts --test-line=five",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=a.ts --test-line",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=a.ts --grep=x",
+  ]) {
+    test(`may not give --test-line without --in, twice, without a number, or another flag: ${command}`, () => {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain("blocked");
+    });
+  }
+
+  for (const command of [
+    "node .claude/checks/prove-fails.mts .qa/runs/a.spec.ts 12",
+    "node .claude/checks/prove-fails.mts tests/.qa/a.spec.ts 12 refused",
+    "node .claude/checks/prove-fails.mts .env 12",
+    "node .claude/checks/prove-fails.mts tests/.env.local 12 refused",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 .env",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 reads .qa/project.json",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=.qa/a.ts --test-line=5",
+    "node .claude/checks/prove-fails.mts tests/a.spec.ts 12 --in=.env --test-line=5",
+  ]) {
+    test(`may not name a path or word under .qa or naming a .env file: ${command}`, () => {
+      expect(hookBlockReason(call("vc-qa-judge", "Bash", { command }), top)).toContain("blocked");
+    });
+  }
 });

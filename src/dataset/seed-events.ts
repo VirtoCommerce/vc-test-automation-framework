@@ -86,9 +86,4 @@ export interface SeedFinished {
  * A step of a seed run, as `onEvent` of {@link seedDataset} receives it. A run always ends with {@link SeedFinished}.
  */
 export type SeedEvent =
-  | SeedStarted
-  | SeedSkipped
-  | SeedSeeded
-  | SeedManifestFailed
-  | SeedCollectionFailed
-  | SeedFinished;
+  SeedStarted | SeedSkipped | SeedSeeded | SeedManifestFailed | SeedCollectionFailed | SeedFinished;

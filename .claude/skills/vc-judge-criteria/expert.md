@@ -8,7 +8,8 @@ copy itself.
 
 - `case-has-test`: every case row of the contract has a test, or a written reason why it has none (an approved
   amendment, a requirement the stand cannot meet). A case under `## Platform defects` has a test like any other. A
-  case approved as not buildable yet (`## Not buildable yet`, or an approved amendment's `Not buildable:` line) has a
+  case approved as not buildable yet (`## Not buildable yet`, or an approved amendment's `Not buildable:` line, less a
+  case a later approved amendment's `Buildable again:` line lifts: that case's test runs like any other) has a
   test marked `test.fixme` with its reason: it is approved-unbuildable, listed in the verdict's `approvedUnbuildable`
   and never a fail. A case under the effective `## Platform defects` whose test is parked (`test.fixme`, in a form
   `skip-has-reason` accepts) is a parked defect, listed in the verdict's `parkedDefects` and never a fail. List each
@@ -17,8 +18,8 @@ copy itself.
   case names, against the expected value of the case's oracle. A test that asserts something easier or different is
   a fail. A test of a platform-defect case asserts the correct behaviour, not what the build does.
 - `fails-when-behaviour-breaks`: each test fails when that behaviour breaks. Prove it where the script can change the
-  assertion, in the spec or, with `--in=<file>`, in a helper the case's step calls (evidence: the `prove-fails` output
-  with `failed: true`, the file and the line it changed); where the script refuses
+  assertion, in the spec or, with `--in=<file>`, in a helper the case's step calls, the spec's own functions too
+  (evidence: the `prove-fails` output with `failed: true`, the file and the line it changed); where the script refuses
   the assertion's shape, say why and reason from the assertion. An expected value that starts on a later line than its
   `expect(...)` is proved on the line where the value starts: a refusal that names that line is no refusal of the
   shape, so run the script again with that line before reasoning. Where the script cannot run at all (the stand is not

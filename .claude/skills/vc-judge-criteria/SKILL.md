@@ -56,7 +56,10 @@ passes, and `fail` otherwise. Then run
 A project that adds a judge of its own, such as a wave judge of a migration, registers its role in `.qa/project.json`:
 `"judgeRoles": { "<role>": "<criteria file>" }` (`vc-project-facts`). The check then accepts a verdict with that
 `role` and holds it to the same shape: every criterion of the file answered once, by name, with `pass` and evidence,
-and no other, and `verdict` `pass` exactly when each passes. `proofs` and `approvedUnbuildable` stay the expert's. The
-criteria are the file's `- \`name\`` lines, in the section under its heading that starts with `Criteria` when it has
-one (`## Criteria` of a project skill), else the whole file. A role that is neither the kit's nor registered is refused
-with the roles the check knows.
+and no other, and `verdict` `pass` exactly when each passes. Every other field is the project role's own, for its
+criteria to define and check, such as `proofs`, `approvedUnbuildable`, `notes` or a progress record: the check reads
+those against a contract only for the expert, and a project role's subject (a wave, say) need not be a contract. The
+kit's other roles still may not hold `approvedUnbuildable` or `parkedDefects`. The criteria are the file's
+`- \`name\`` lines, in the section under its heading that starts with `Criteria` when it has one (`## Criteria` of a
+project skill), else the whole file. A role that is neither the kit's nor registered is refused with the roles the
+check knows, and with the reason when `.qa/project.json` cannot be read.

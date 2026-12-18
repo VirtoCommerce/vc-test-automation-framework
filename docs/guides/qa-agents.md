@@ -58,6 +58,12 @@ equal to the new version's are recorded as the package's, and every other file o
 it may be the repository's own or a copy of an earlier version. Delete a copy you know is the package's and run the
 command again to get the new version.
 
+The read-only hook refuses the planner and the read-only agents what the facts do not list. A skill of the repository's
+own that runs a Node script under `.claude/skills/<skill>/scripts/` needs it in `readOnlyScripts`, and one that has the
+planner write a file besides its contract (a ledger, the next wave's preconditions file) needs it in `plannerPaths`. The
+update and `npx vc-qa-agents doctor` name the scripts and the skills while the facts have neither field; an empty
+list says the repository has none.
+
 Versions before the `vc-` prefix named the agents, commands and skills without it: `qa-planner`, `/qa`,
 `framework-rules` and so on. An update of such an install with a manifest removes the files of the earlier names that
 are unchanged, because the new version no longer ships them, and installs the new ones; an edited one is kept and named
@@ -106,7 +112,7 @@ files present.
 | `autonomy`        | Whether the healer may apply a fix (`apply`) or only propose it (`propose`), by area                        |
 | `healerPaths`     | The directories the healer may change: page objects and test data, never the specs                          |
 | `readOnlyScripts` | Optional: the project's own Node scripts that only read, which every guarded agent may run                  |
-| `plannerPaths`    | Optional: the files and directories the planner may write besides its contract, such as a ledger            |
+| `plannerPaths`    | Optional: the files, directories and file patterns the planner may write besides its contract               |
 | `judgeRoles`      | Optional: the judge roles the project adds, each with the file that lists its criteria                      |
 
 The prompts name no solution: `node .claude/checks/scan-prompts.mts` checks that the shipped files hold none of the
@@ -335,7 +341,8 @@ A case that cannot be built yet, such as one that needs an endpoint that does no
 lacks or data the stand cannot hold, is decided by you: the planner asks, and on your yes lists it under
 `## Not buildable yet` with the reason, which your approval of the contract approves (during implementation, an
 amendment with a `Not buildable: <case id>: <reason>` line does the same, and that line alone adds the case: the
-amendment does not also list it in a restated `## Not buildable yet`). Its test is written and marked
+amendment does not also list it in a restated `## Not buildable yet`; once the stand can hold it, a later amendment's
+`Buildable again: <case id>` line, on your approval, makes it buildable again and its test runs). Its test is written and marked
 `test.fixme(true, "<the contract's reason>")` in its own untitled describe, and the judge counts it as approved-unbuildable,
 never as a failure. A test that a tracked platform deadlock hit, such as a SQL Server deadlock on concurrent deletes,
 is marked `test.fixme(true, "<ticket URL>")` in its body on your word. Your repository's `CLAUDE.md` may give its own

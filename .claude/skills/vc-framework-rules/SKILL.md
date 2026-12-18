@@ -189,7 +189,8 @@ from seeding the stand again: seed once with `commands.seed` before the first ru
   (`modules`: a required module is missing or outside its versions) or the stand profile; never `test.skip`.
   `test.fail` marks only a known platform defect (Platform Defects).
 - `test.fixme` marks only a case the approved contract lists as not buildable yet (`## Not buildable yet`, or an
-  approved amendment's `Not buildable:` line): `test.fixme(true, "<the contract's reason>")` as the first line of an
+  approved amendment's `Not buildable:` line, unless a later approved amendment's `Buildable again:` line lifts it,
+  and then its test runs): `test.fixme(true, "<the contract's reason>")` as the first line of an
   untitled describe that holds that case's test alone, so it marks that test and nothing else, and no fixture of it
   runs. The reason is the contract's, word for word, with no case id, like the title. The test is still written, its
   title naming the behaviour, its body as far as it can be written and type-checked, and the implementation report

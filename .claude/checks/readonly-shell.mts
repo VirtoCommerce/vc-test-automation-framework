@@ -1,12 +1,13 @@
 import type { ProjectFacts } from "./project-facts.mts";
 
 import { execFileSync } from "node:child_process";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { passwordNames, runVariables } from "./browser-secrets.mts";
 import { EXTRACTORS } from "./explore-extractors.mts";
+import { plannerNamePattern } from "./facts-consistency.mts";
 import {
   PROJECT_FACTS_PATH,
   playwrightConfigArgs,
@@ -159,6 +160,7 @@ const TEST_DURATION_PATH = `${CHECKS_DIR}/test-duration.mts`;
 const TEST_DURATION_ARGUMENTS = [2, 3];
 const PROVE_FAILS_PROJECT = /^--project=[\w.-]+$/;
 const PROVE_FAILS_IN = "--in=";
+const PROVE_FAILS_TEST_LINE = /^--test-line=\d+$/;
 const REPORTER_FLAG = /^--reporter=/;
 const OUTPUT_VARIABLE = "PLAYWRIGHT_JSON_OUTPUT_FILE=";
 const CONFIGURATION_VARIABLE = "CONFIGURATION=";
@@ -314,21 +316,33 @@ function isProvablePath(path: string): boolean {
   );
 }
 
+/**
+ * The judge's `prove-fails` call, in the shapes `prove-fails.mts` itself accepts: `<spec> <line> [<title words>]
+ * [--project=<name>] [--in=<file> [--test-line=<line>]]`. The title words are optional; `--test-line` names a line of
+ * the test when the assertion lives in the `--in` helper, so it comes only with `--in`. As in the script, the flags
+ * may stand anywhere and every other word counts in order, so a title word may start with one `-`. Each flag at most
+ * once, no other `--` word, and no path or title word naming a `.env` file or anything under `.qa/`.
+ */
 function isProveFailsCall(tokens: readonly string[]): boolean {
-  const [, , spec = "", line = "", ...rest] = tokens;
-  const flags = rest.filter((token) => token.startsWith("-"));
-  const words = rest.filter((token) => !token.startsWith("-"));
+  const [, , ...args] = tokens;
+  const flags = args.filter(isProveFailsFlag);
+  const [spec = "", line = "", ...words] = args.filter((token) => !isProveFailsFlag(token));
   const projects = flags.filter((flag) => PROVE_FAILS_PROJECT.test(flag));
   const files = flags.filter((flag) => flag.startsWith(PROVE_FAILS_IN));
+  const testLines = flags.filter((flag) => PROVE_FAILS_TEST_LINE.test(flag));
   return (
     isProvablePath(spec) &&
     /^\d+$/.test(line) &&
-    words.length > 0 &&
     projects.length <= 1 &&
     files.length <= 1 &&
-    projects.length + files.length === flags.length &&
-    files.every((flag) => isProvablePath(flag.slice(PROVE_FAILS_IN.length)))
+    testLines.length <= files.length &&
+    files.every((flag) => isProvablePath(flag.slice(PROVE_FAILS_IN.length))) &&
+    words.every((word) => !word.startsWith("--") && !namesEnvFile(word) && !QA_DIR_TOKEN.test(word))
   );
+}
+
+function isProveFailsFlag(token: string): boolean {
+  return PROVE_FAILS_PROJECT.test(token) || token.startsWith(PROVE_FAILS_IN) || PROVE_FAILS_TEST_LINE.test(token);
 }
 
 function isQualityCall(tokens: readonly string[]): boolean {
@@ -645,25 +659,52 @@ function plannerPathsOf(projectDir: string): readonly string[] {
   }
 }
 
+function isDirectoryAt(path: string): boolean {
+  return exists(path) && lstatSync(path).isDirectory();
+}
+
 /**
- * The rule of one `plannerPaths` entry: inside it, for a directory, every file whose path is clean (no git, `.claude`,
- * `.env` or short name) and that is no spec or test file; for a file, that file alone.
+ * The rule of one `plannerPaths` entry, as `crossCheck` of the facts accepts it: for a directory (one that exists, or
+ * an entry that ends with `/`), every file inside it whose path is clean (no git, `.claude`, `.env` or short name) and
+ * that is no spec or test file, once the directory exists; for a file, that file alone, which the planner may create
+ * when its directory exists; for a file pattern (`docs/*-preconditions.md`), each clean file directly in its existing
+ * directory whose name the pattern matches and that is no spec or test file. A directory that does not exist allows
+ * nothing.
  */
 function plannerPathRule(projectDir: string, entry: string): WriteRule {
   const path = entry.replace(/\/+$/, "");
-  if (exists(join(projectDir, path)) && lstatSync(join(projectDir, path)).isDirectory()) {
+  const pattern = plannerNamePattern(path);
+  if (pattern !== undefined) {
+    const directory = dirname(path);
+    const directoryExists = isDirectoryAt(join(projectDir, directory));
+    return {
+      dir: directory,
+      allows: (segments) =>
+        directoryExists &&
+        segments.length === 1 &&
+        pattern.test(segments[0] ?? "") &&
+        cleanHealerSegments(segments) !== undefined &&
+        !TEST_FILE.test((segments[0] ?? "").toLowerCase()),
+      shown: directoryExists ? path : `${path} (once its directory ${directory}/ exists)`,
+    };
+  }
+  const isDirectory = isDirectoryAt(join(projectDir, path));
+  if (entry.endsWith("/") || isDirectory) {
     return {
       dir: path,
       allows: (segments) =>
-        cleanHealerSegments(segments) !== undefined && !TEST_FILE.test((segments.at(-1) ?? "").toLowerCase()),
-      shown: `${path}/ (no spec or test file)`,
+        isDirectory &&
+        cleanHealerSegments(segments) !== undefined &&
+        !TEST_FILE.test((segments.at(-1) ?? "").toLowerCase()),
+      shown: isDirectory ? `${path}/ (no spec or test file)` : `${path}/ (once it exists)`,
     };
   }
   const name = basename(path);
+  const parentExists = isDirectoryAt(join(projectDir, dirname(path)));
   return {
     dir: dirname(path),
-    allows: (segments) => segments.length === 1 && segments[0] === name,
-    shown: path,
+    allows: (segments) => parentExists && segments.length === 1 && segments[0] === name,
+    shown: parentExists ? path : `${path} (once its directory ${dirname(path)}/ exists)`,
   };
 }
 
@@ -1145,6 +1186,45 @@ function isUnitRun(text: string, unit: readonly string[], runsIn: string, projec
   );
 }
 
+/** A script body that starts only Node's own test runner: `node`, options without a separate value, then `--test`. */
+const NODE_TEST_RUNNER = /^node(?:\s+-[\w-]+(?:=\S*)?)*\s+--test(?=\s|$)/;
+/** What lets a script body run more than one command or another one's output: a chain, a pipe, a redirection, `$(`. */
+const SHELL_COMPOSITION = /[;&|`<>\n]|\$\(/;
+/** A Node option that loads code or variables before the tests, in either form (`--import x`, `--import=x`). */
+const NODE_PRELOAD =
+  /(?:^|\s)(?:--import|--require|-r|--loader|--experimental-loader|--env-file(?:-if-exists)?)(?:[=\s]|$)/;
+
+/**
+ * Whether a command is one npm script alone (`npm [options] run <script>`, nothing after it) whose body, in the
+ * `package.json` of the directory it runs in (`runsIn`), starts Node's own test runner and nothing else: the tests of
+ * the repository's scripts, such as a `test:scripts` of `node --test scripts/*.test.mjs`, which reach no stand. A
+ * script the guard cannot read, whose body is anything more or preloads code, or that has a `pre` or `post` script npm
+ * would run with it, is not.
+ */
+function runsNodeTestsOnly(text: string, runsIn: string): boolean {
+  const script = npmScriptOf(text);
+  if (script === undefined) {
+    return false;
+  }
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(readFileSync(join(runsIn, "package.json"), "utf8"));
+  } catch {
+    return false;
+  }
+  const scripts = isRecord(manifest) ? manifest["scripts"] : undefined;
+  if (!isRecord(scripts) || Object.hasOwn(scripts, `pre${script}`) || Object.hasOwn(scripts, `post${script}`)) {
+    return false;
+  }
+  const body = scripts[script];
+  return (
+    typeof body === "string" &&
+    !SHELL_COMPOSITION.test(body) &&
+    !NODE_PRELOAD.test(body) &&
+    NODE_TEST_RUNNER.test(body.trim())
+  );
+}
+
 const DIRECTORY_CHANGE =
   /^\s*(?:cd|chdir|pushd|Push-Location|Set-Location|sl)(?:\s+-(?:Literal)?Path)?\s+(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/i;
 const UNFOLLOWED_DIRECTORY_CHANGE =
@@ -1320,8 +1400,9 @@ function listsOnly(text: string): boolean {
 
 /**
  * On a shared stand (`STAND_MODE=shared`, `stand.mts`), the reason to block a shell command that would change it: the
- * seed (`commands.seed`, the `seed` project), a test run other than `--list` and the facts' `commands.test.unit`,
- * `prove-fails`, which runs a test, and a web request that sends a body or a writing method. It holds for every caller,
+ * seed (`commands.seed`, the `seed` project), a test run other than `--list`, the facts' `commands.test.unit` and an
+ * npm script that only starts Node's test runner (`runsNodeTestsOnly`), `prove-fails`, which runs a test, and a web
+ * request that sends a body or a writing method. It holds for every caller,
  * the main session included. A best-effort net under the read-only rules, not an allowlist: the restricted agents keep
  * their own.
  *
@@ -1372,7 +1453,7 @@ export function sharedStandBlockReason(input: unknown, projectDir: string = proc
     if (text.includes(PROVE_FAILS_PATH)) {
       return `${why}: prove-fails runs the test; prove it on a throwaway stack; blocked: ${shown}`;
     }
-    if (TEST_RUN.test(text) && !listsOnly(text) && !unit) {
+    if (TEST_RUN.test(text) && !listsOnly(text) && !unit && !runsNodeTestsOnly(text, runsIn)) {
       return `${why}: only --list and the unit tests run here; run specs on a throwaway stack; blocked: ${shown}`;
     }
     if (WRITING_REQUESTS.some((pattern) => pattern.test(text))) {
@@ -1435,5 +1516,8 @@ export function hookBlockReason(input: unknown, projectDir: string = process.cwd
     return undefined;
   }
   const shown = JSON.stringify(typeof command === "string" ? command.slice(0, MAX_SHOWN_COMMAND) : null);
+  if (bareName(agent) === JUDGE_AGENT && typeof command === "string" && command.includes(PROVE_FAILS_PATH)) {
+    return `${agent} may run prove-fails only as one command, node ${PROVE_FAILS_PATH} <spec> <line> [<title words>] [--project=<name>] [--in=<file> [--test-line=<line>]], with repository-relative paths, each flag at most once, no other --flag and no path or title word naming a .env file or anything under .qa/; blocked: ${shown}`;
+  }
   return `${agent} is read-only and may run only git diff|log|show|status, ${playwrightShown(config)} --list [--no-deps] --reporter=json|list|null, ${scriptsShown(config)}and node ${CHECKS_DIR}/<module>.mts, each led by CONFIGURATION=<name> only for a configuration of the suite, never on a .env file; blocked: ${shown}`;
 }

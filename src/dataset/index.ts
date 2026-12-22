@@ -1,5 +1,5 @@
 export type { Dataset, DatasetRecord, LoadDatasetOptions } from "./load-dataset.ts";
-export type { CollectionName, CollectionSpec, Manifest, StoredIdLookup } from "./manifest.ts";
+export type { CollectionName, CollectionSpec, FieldLookup, Manifest, StoredIdLookup } from "./manifest.ts";
 export type { PlaceholderValues } from "./placeholders.ts";
 export type { SeedableDataset, SeedFinisher, SeedRun, SeedSummary } from "./seed-dataset.ts";
 export type {

@@ -1,0 +1,29 @@
+query ProductsPricesSum(
+  $storeId: String!
+  $currencyCode: String!
+  $cultureName: String
+  $items: [InputPricesSumItemType!]!
+) {
+  productsPricesSum(storeId: $storeId, currencyCode: $currencyCode, cultureName: $cultureName, items: $items) {
+    total {
+      ...Money
+    }
+    discountTotal {
+      ...Money
+    }
+    items {
+      productId
+      quantity
+      extendedPrice {
+        ...Money
+      }
+      listTotal {
+        ...Money
+      }
+    }
+    validationErrors {
+      errorCode
+      objectId
+    }
+  }
+}

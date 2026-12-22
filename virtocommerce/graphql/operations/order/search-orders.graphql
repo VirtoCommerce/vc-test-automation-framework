@@ -1,0 +1,7 @@
+query SearchOrders($filter: String, $cultureName: String, $first: Int) {
+  orders(filter: $filter, cultureName: $cultureName, first: $first) {
+    items {
+      ...FoundOrder
+    }
+  }
+}

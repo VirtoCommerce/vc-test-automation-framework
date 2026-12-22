@@ -1,0 +1,7 @@
+query SearchOrganizationOrders($organizationId: String, $filter: String, $cultureName: String, $first: Int) {
+  organizationOrders(organizationId: $organizationId, filter: $filter, cultureName: $cultureName, first: $first) {
+    items {
+      ...FoundOrder
+    }
+  }
+}

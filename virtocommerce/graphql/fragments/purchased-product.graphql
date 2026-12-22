@@ -1,0 +1,23 @@
+fragment PurchasedProduct on PurchasedProduct {
+  productId
+  name
+  sku
+  ordersCount
+  quantity
+  lastOrderedDate
+  lastQuantity
+  lastPlacedPrice {
+    ...Money
+  }
+  isPriceChanged
+  isLowStock
+  orders {
+    orderNumber
+    orderStatus
+    isCancelled
+    quantity
+    placedPrice {
+      ...Money
+    }
+  }
+}

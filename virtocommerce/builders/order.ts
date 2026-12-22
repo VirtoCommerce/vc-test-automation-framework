@@ -8,6 +8,9 @@ import { randomUUID } from "node:crypto";
 /** The longest order number that the platform accepts. */
 export const MAX_ORDER_NUMBER_LENGTH = 64;
 
+const DIGIT = /\d/g;
+const LETTERS_FOR_DIGITS = "ghijklmnop";
+
 /** An order to create, with its identifier, number and line items. */
 export type CustomerOrderDraft = CustomerOrder & {
   readonly id: string;
@@ -53,6 +56,18 @@ export function newOrder(
     status: "New",
     items: [...items],
   };
+}
+
+/**
+ * Returns a word that no other test uses, for names and SKUs of ordered products that a test searches by.
+ *
+ * @returns Twelve random letters, without the digits and dashes that would split it in the search index.
+ */
+export function uniqueWord(): string {
+  return randomUUID()
+    .replaceAll("-", "")
+    .slice(0, 12)
+    .replaceAll(DIGIT, (digit) => LETTERS_FOR_DIGITS.charAt(Number(digit)));
 }
 
 /**

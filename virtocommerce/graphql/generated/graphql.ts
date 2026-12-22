@@ -453,6 +453,13 @@ export type InputPaymentType = {
   vendorId?: string | null | null | undefined;
 };
 
+export type InputPricesSumItemType = {
+  /** Product Id */
+  productId: string;
+  /** Product quantity */
+  quantity: number;
+};
+
 export type InputQuoteAddressType = {
   addressType?: number | null | undefined;
   city: string;
@@ -737,6 +744,8 @@ export type CurrencyFragment = { code: string };
 
 export type CustomIdentityResultFragment = { succeeded: boolean, errors: Array<{ code: string, parameter: string | null, description: string | null } | null> | null };
 
+export type FoundOrderFragment = { number: string, matchedLineItemIds: Array<string> };
+
 export type GiftItemFragment = { id: string, quantity: number, productId: string | null, name: string, lineItemId: string | null };
 
 export type LanguageFragment = { cultureName: string, nativeName: string };
@@ -776,6 +785,8 @@ export type ProductPriceFragment = { list: { amount: number, formattedAmount: st
 export type ProductFragment = { id: string, code: string, productType: string | null, isConfigurable: boolean, name: string, vendor: { id: string, name: string } | null, price: { list: { amount: number, formattedAmount: string }, actual: { amount: number, formattedAmount: string } } };
 
 export type PromotionCouponFragment = { id: string, couponCode: string | null, name: string | null, label: string | null, description: string | null, endDate: string | null };
+
+export type PurchasedProductFragment = { productId: string, name: string | null, sku: string | null, ordersCount: number, quantity: number, lastOrderedDate: string, lastQuantity: number, isPriceChanged: boolean, isLowStock: boolean, lastPlacedPrice: { amount: number, formattedAmount: string }, orders: Array<{ orderNumber: string, orderStatus: string | null, isCancelled: boolean, quantity: number, placedPrice: { amount: number, formattedAmount: string } }> };
 
 export type QuoteAddressFragment = { addressType: number | null, city: string, countryCode: string | null, countryName: string, line1: string | null, postalCode: string | null, regionId: string | null, regionName: string | null };
 
@@ -924,6 +935,16 @@ export type MergeCartMutationVariables = Exact<{
 
 
 export type MergeCartMutation = { mergeCart: { id: string, storeId: string, isAnonymous: boolean, hasPhysicalProducts: boolean | null, customerId: string, itemsCount: number, itemsQuantity: number, total: { amount: number, formattedAmount: string }, subTotal: { amount: number, formattedAmount: string }, subTotalDiscount: { amount: number, formattedAmount: string }, discountTotal: { amount: number, formattedAmount: string }, taxTotal: { amount: number, formattedAmount: string }, shippingTotal: { amount: number, formattedAmount: string }, items: Array<{ id: string, sku: string, productId: string, name: string, quantity: number, selectedForCheckout: boolean, isValid: boolean, listPrice: { amount: number, formattedAmount: string }, salePrice: { amount: number, formattedAmount: string }, placedPrice: { amount: number, formattedAmount: string }, extendedPrice: { amount: number, formattedAmount: string }, discountAmount: { amount: number, formattedAmount: string }, validationErrors: Array<{ errorCode: string | null, errorMessage: string | null, objectType: string | null, objectId: string | null, errorParameters: Array<{ key: string, value: string } | null> | null }>, configurationItems: Array<{ id: string, sectionId: string, type: string, productId: string | null, name: string | null, sku: string | null, imageUrl: string | null, quantity: number | null, customText: string | null, selectedForCheckout: boolean } | null> | null }>, payments: Array<{ id: string, outerId: string | null, paymentGatewayCode: string | null, currency: { code: string }, total: { amount: number, formattedAmount: string }, billingAddress: { id: string | null, key: string | null, city: string | null, countryCode: string | null, countryName: string | null, email: string | null, firstName: string | null, middleName: string | null, lastName: string | null, line1: string | null, line2: string | null, name: string | null, organization: string | null, phone: string | null, postalCode: string, regionId: string | null, regionName: string | null, zip: string | null, outerId: string | null, description: string | null, addressType: number | null } | null }>, shipments: Array<{ id: string, shipmentMethodCode: string | null, shipmentMethodOption: string | null, fulfillmentCenterId: string | null, price: { amount: number, formattedAmount: string }, currency: { code: string }, deliveryAddress: { id: string | null, key: string | null, city: string | null, countryCode: string | null, countryName: string | null, email: string | null, firstName: string | null, middleName: string | null, lastName: string | null, line1: string | null, line2: string | null, name: string | null, organization: string | null, phone: string | null, postalCode: string, regionId: string | null, regionName: string | null, zip: string | null, outerId: string | null, description: string | null, addressType: number | null } | null }>, coupons: Array<{ code: string | null, isAppliedSuccessfully: boolean }>, gifts: Array<{ id: string, quantity: number, productId: string | null, name: string, lineItemId: string | null }>, addresses: Array<{ id: string | null, key: string | null, city: string | null, countryCode: string | null, countryName: string | null, email: string | null, firstName: string | null, middleName: string | null, lastName: string | null, line1: string | null, line2: string | null, name: string | null, organization: string | null, phone: string | null, postalCode: string, regionId: string | null, regionName: string | null, zip: string | null, outerId: string | null, description: string | null, addressType: number | null }>, validationErrors: Array<{ errorCode: string | null, errorMessage: string | null, objectType: string | null, objectId: string | null, errorParameters: Array<{ key: string, value: string } | null> | null }> } | null };
+
+export type ProductsPricesSumQueryVariables = Exact<{
+  storeId: string;
+  currencyCode: string;
+  cultureName?: string | null | undefined;
+  items: Array<InputPricesSumItemType> | InputPricesSumItemType;
+}>;
+
+
+export type ProductsPricesSumQuery = { productsPricesSum: { total: { amount: number, formattedAmount: string }, discountTotal: { amount: number, formattedAmount: string }, items: Array<{ productId: string, quantity: number, extendedPrice: { amount: number, formattedAmount: string }, listTotal: { amount: number, formattedAmount: string } }>, validationErrors: Array<{ errorCode: string | null, objectId: string | null }> } | null };
 
 export type RemoveCartItemMutationVariables = Exact<{
   command: InputRemoveItemType;
@@ -1165,6 +1186,56 @@ export type OrganizationOrdersQueryVariables = Exact<{
 
 
 export type OrganizationOrdersQuery = { organizationOrders: { items: Array<{ id: string, number: string, status: string | null, createdDate: string, total: { amount: number, formattedAmount: string }, items: Array<{ id: string, name: string, sku: string, productId: string, quantity: number, price: { amount: number, formattedAmount: string }, extendedPrice: { amount: number, formattedAmount: string } }>, inPayments: Array<{ id: string, number: string, gatewayCode: string | null, status: string | null, sum: { amount: number, formattedAmount: string } }>, shipments: Array<{ id: string, number: string, shipmentMethodCode: string | null, shipmentMethodOption: string | null, status: string | null, total: { amount: number, formattedAmount: string } }> } | null> | null } | null };
+
+export type OrganizationPurchasedProductsQueryVariables = Exact<{
+  organizationId?: string | null | undefined;
+  storeId: string;
+  currencyCode?: string | null | undefined;
+  cultureName?: string | null | undefined;
+  keyword?: string | null | undefined;
+  sort?: string | null | undefined;
+  quickFilter?: string | null | undefined;
+  productIds?: Array<string> | string | null | undefined;
+  first?: number | null | undefined;
+  after?: string | null | undefined;
+}>;
+
+
+export type OrganizationPurchasedProductsQuery = { organizationPurchasedProducts: { totalCount: number | null, quickFilters: Array<{ name: string, count: number }>, items: Array<{ productId: string, name: string | null, sku: string | null, ordersCount: number, quantity: number, lastOrderedDate: string, lastQuantity: number, isPriceChanged: boolean, isLowStock: boolean, lastPlacedPrice: { amount: number, formattedAmount: string }, orders: Array<{ orderNumber: string, orderStatus: string | null, isCancelled: boolean, quantity: number, placedPrice: { amount: number, formattedAmount: string } }> } | null> | null } | null };
+
+export type PurchasedProductsQueryVariables = Exact<{
+  storeId: string;
+  currencyCode?: string | null | undefined;
+  cultureName?: string | null | undefined;
+  keyword?: string | null | undefined;
+  sort?: string | null | undefined;
+  quickFilter?: string | null | undefined;
+  productIds?: Array<string> | string | null | undefined;
+  first?: number | null | undefined;
+  after?: string | null | undefined;
+}>;
+
+
+export type PurchasedProductsQuery = { purchasedProducts: { totalCount: number | null, quickFilters: Array<{ name: string, count: number }>, items: Array<{ productId: string, name: string | null, sku: string | null, ordersCount: number, quantity: number, lastOrderedDate: string, lastQuantity: number, isPriceChanged: boolean, isLowStock: boolean, lastPlacedPrice: { amount: number, formattedAmount: string }, orders: Array<{ orderNumber: string, orderStatus: string | null, isCancelled: boolean, quantity: number, placedPrice: { amount: number, formattedAmount: string } }> } | null> | null } | null };
+
+export type SearchOrdersQueryVariables = Exact<{
+  filter?: string | null | undefined;
+  cultureName?: string | null | undefined;
+  first?: number | null | undefined;
+}>;
+
+
+export type SearchOrdersQuery = { orders: { items: Array<{ number: string, matchedLineItemIds: Array<string> } | null> | null } | null };
+
+export type SearchOrganizationOrdersQueryVariables = Exact<{
+  organizationId?: string | null | undefined;
+  filter?: string | null | undefined;
+  cultureName?: string | null | undefined;
+  first?: number | null | undefined;
+}>;
+
+
+export type SearchOrganizationOrdersQuery = { organizationOrders: { items: Array<{ number: string, matchedLineItemIds: Array<string> } | null> | null } | null };
 
 export type PageContextWhiteLabelingQueryVariables = Exact<{
   storeId?: string | null | undefined;
@@ -2120,6 +2191,12 @@ export const CustomIdentityResultFragmentDoc = new TypedDocumentString(`
   }
 }
     `, {"fragmentName":"CustomIdentityResult"}) as unknown as TypedDocumentString<CustomIdentityResultFragment, unknown>;
+export const FoundOrderFragmentDoc = new TypedDocumentString(`
+    fragment FoundOrder on CustomerOrderType {
+  number
+  matchedLineItemIds
+}
+    `, {"fragmentName":"FoundOrder"}) as unknown as TypedDocumentString<FoundOrderFragment, unknown>;
 export const MemberAddressFragmentDoc = new TypedDocumentString(`
     fragment MemberAddress on MemberAddressType {
   id
@@ -2705,6 +2782,34 @@ export const PromotionCouponFragmentDoc = new TypedDocumentString(`
   endDate
 }
     `, {"fragmentName":"PromotionCoupon"}) as unknown as TypedDocumentString<PromotionCouponFragment, unknown>;
+export const PurchasedProductFragmentDoc = new TypedDocumentString(`
+    fragment PurchasedProduct on PurchasedProduct {
+  productId
+  name
+  sku
+  ordersCount
+  quantity
+  lastOrderedDate
+  lastQuantity
+  lastPlacedPrice {
+    ...Money
+  }
+  isPriceChanged
+  isLowStock
+  orders {
+    orderNumber
+    orderStatus
+    isCancelled
+    quantity
+    placedPrice {
+      ...Money
+    }
+  }
+}
+    fragment Money on MoneyType {
+  amount
+  formattedAmount
+}`, {"fragmentName":"PurchasedProduct"}) as unknown as TypedDocumentString<PurchasedProductFragment, unknown>;
 export const QuoteAddressFragmentDoc = new TypedDocumentString(`
     fragment QuoteAddress on QuoteAddressType {
   addressType
@@ -4854,6 +4959,40 @@ fragment Shipment on ShipmentType {
     ...CartAddress
   }
 }`) as unknown as TypedDocumentString<MergeCartMutation, MergeCartMutationVariables>;
+export const ProductsPricesSumDocument = new TypedDocumentString(`
+    query ProductsPricesSum($storeId: String!, $currencyCode: String!, $cultureName: String, $items: [InputPricesSumItemType!]!) {
+  productsPricesSum(
+    storeId: $storeId
+    currencyCode: $currencyCode
+    cultureName: $cultureName
+    items: $items
+  ) {
+    total {
+      ...Money
+    }
+    discountTotal {
+      ...Money
+    }
+    items {
+      productId
+      quantity
+      extendedPrice {
+        ...Money
+      }
+      listTotal {
+        ...Money
+      }
+    }
+    validationErrors {
+      errorCode
+      objectId
+    }
+  }
+}
+    fragment Money on MoneyType {
+  amount
+  formattedAmount
+}`) as unknown as TypedDocumentString<ProductsPricesSumQuery, ProductsPricesSumQueryVariables>;
 export const RemoveCartItemDocument = new TypedDocumentString(`
     mutation RemoveCartItem($command: InputRemoveItemType!) {
   removeCartItem(command: $command) {
@@ -6539,6 +6678,136 @@ fragment Order on CustomerOrderType {
     ...OrderShipment
   }
 }`) as unknown as TypedDocumentString<OrganizationOrdersQuery, OrganizationOrdersQueryVariables>;
+export const OrganizationPurchasedProductsDocument = new TypedDocumentString(`
+    query OrganizationPurchasedProducts($organizationId: String, $storeId: String!, $currencyCode: String, $cultureName: String, $keyword: String, $sort: String, $quickFilter: String, $productIds: [String!], $first: Int, $after: String) {
+  organizationPurchasedProducts(
+    organizationId: $organizationId
+    storeId: $storeId
+    currencyCode: $currencyCode
+    cultureName: $cultureName
+    keyword: $keyword
+    sort: $sort
+    quickFilter: $quickFilter
+    productIds: $productIds
+    first: $first
+    after: $after
+  ) {
+    totalCount
+    quickFilters {
+      name
+      count
+    }
+    items {
+      ...PurchasedProduct
+    }
+  }
+}
+    fragment Money on MoneyType {
+  amount
+  formattedAmount
+}
+fragment PurchasedProduct on PurchasedProduct {
+  productId
+  name
+  sku
+  ordersCount
+  quantity
+  lastOrderedDate
+  lastQuantity
+  lastPlacedPrice {
+    ...Money
+  }
+  isPriceChanged
+  isLowStock
+  orders {
+    orderNumber
+    orderStatus
+    isCancelled
+    quantity
+    placedPrice {
+      ...Money
+    }
+  }
+}`) as unknown as TypedDocumentString<OrganizationPurchasedProductsQuery, OrganizationPurchasedProductsQueryVariables>;
+export const PurchasedProductsDocument = new TypedDocumentString(`
+    query PurchasedProducts($storeId: String!, $currencyCode: String, $cultureName: String, $keyword: String, $sort: String, $quickFilter: String, $productIds: [String!], $first: Int, $after: String) {
+  purchasedProducts(
+    storeId: $storeId
+    currencyCode: $currencyCode
+    cultureName: $cultureName
+    keyword: $keyword
+    sort: $sort
+    quickFilter: $quickFilter
+    productIds: $productIds
+    first: $first
+    after: $after
+  ) {
+    totalCount
+    quickFilters {
+      name
+      count
+    }
+    items {
+      ...PurchasedProduct
+    }
+  }
+}
+    fragment Money on MoneyType {
+  amount
+  formattedAmount
+}
+fragment PurchasedProduct on PurchasedProduct {
+  productId
+  name
+  sku
+  ordersCount
+  quantity
+  lastOrderedDate
+  lastQuantity
+  lastPlacedPrice {
+    ...Money
+  }
+  isPriceChanged
+  isLowStock
+  orders {
+    orderNumber
+    orderStatus
+    isCancelled
+    quantity
+    placedPrice {
+      ...Money
+    }
+  }
+}`) as unknown as TypedDocumentString<PurchasedProductsQuery, PurchasedProductsQueryVariables>;
+export const SearchOrdersDocument = new TypedDocumentString(`
+    query SearchOrders($filter: String, $cultureName: String, $first: Int) {
+  orders(filter: $filter, cultureName: $cultureName, first: $first) {
+    items {
+      ...FoundOrder
+    }
+  }
+}
+    fragment FoundOrder on CustomerOrderType {
+  number
+  matchedLineItemIds
+}`) as unknown as TypedDocumentString<SearchOrdersQuery, SearchOrdersQueryVariables>;
+export const SearchOrganizationOrdersDocument = new TypedDocumentString(`
+    query SearchOrganizationOrders($organizationId: String, $filter: String, $cultureName: String, $first: Int) {
+  organizationOrders(
+    organizationId: $organizationId
+    filter: $filter
+    cultureName: $cultureName
+    first: $first
+  ) {
+    items {
+      ...FoundOrder
+    }
+  }
+}
+    fragment FoundOrder on CustomerOrderType {
+  number
+  matchedLineItemIds
+}`) as unknown as TypedDocumentString<SearchOrganizationOrdersQuery, SearchOrganizationOrdersQueryVariables>;
 export const PageContextWhiteLabelingDocument = new TypedDocumentString(`
     query PageContextWhiteLabeling($storeId: String, $userId: String, $cultureName: String, $organizationId: String) {
   pageContext(

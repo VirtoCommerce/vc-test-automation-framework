@@ -1161,6 +1161,11 @@ type CustomerOrderType {
   isPrototype: Boolean!
   items: [OrderLineItemType!]!
   languageCode: String
+
+  """
+  Ids of the line items that match the search keyword. Filled by `orders` and `organizationOrders`; empty without a keyword.
+  """
+  matchedLineItemIds: [String!]!
   modifiedBy: String
   modifiedDate: DateTime
   number: String!
@@ -3035,6 +3040,14 @@ input InputPersonalDataType {
   fullName: String
   lastName: String
   middleName: String
+}
+
+input InputPricesSumItemType {
+  """Product Id"""
+  productId: String!
+
+  """Product quantity"""
+  quantity: Int!
 }
 
 input InputQuoteAddressType {
@@ -5468,6 +5481,32 @@ type PickupLocationType {
   workingHours: String
 }
 
+type PricesSumItemType {
+  """Line total"""
+  extendedPrice: MoneyType!
+
+  """List price for the quantity"""
+  listPrice: MoneyType!
+
+  """Line total at the list price"""
+  listTotal: MoneyType!
+
+  """Price per item after discounts"""
+  placedPrice: MoneyType!
+
+  """Product Id"""
+  productId: String!
+
+  """Product quantity"""
+  quantity: Int!
+
+  """Sale price for the quantity"""
+  salePrice: MoneyType!
+
+  """Indicates whether the PlacedPrice should be visible to the customer"""
+  showPlacedPrice: Boolean!
+}
+
 type PriceType {
   """Actual price"""
   actual: MoneyType!
@@ -5859,6 +5898,20 @@ type ProductSortingType {
 
   """Whether this ordering is applied to the current result."""
   selected: Boolean!
+}
+
+type ProductsPricesSumType {
+  """Total discount amount"""
+  discountTotal: MoneyType!
+
+  """Prices of each line"""
+  items: [PricesSumItemType!]!
+
+  """Total price"""
+  total: MoneyType!
+
+  """Errors of the items the cart would not accept"""
+  validationErrors: [ValidationErrorType!]!
 }
 
 type ProductSuggestionsQueryResponseType {
@@ -6487,6 +6540,39 @@ type Query {
     """The sort expression"""
     sort: String
   ): CustomerOrderConnection
+  organizationPurchasedProducts(
+    """Only return edges after the specified cursor."""
+    after: String
+
+    """Culture name ("en-US")"""
+    cultureName: String
+
+    """Currency of the current prices ("USD")"""
+    currencyCode: String
+
+    """
+    Specifies the maximum number of edges to return, starting after the cursor specified by 'after', or the first number of edges if 'after' is not specified.
+    """
+    first: Int
+
+    """Words to find in the product name, SKU or brand"""
+    keyword: String
+    organizationId: String
+
+    """Only these products, for example to read the history of one"""
+    productIds: [String!]
+
+    """Quick filter: all, reorderDue, priceChanged or lowStock"""
+    quickFilter: String
+
+    """
+    The sort expression: lastOrderedDate, quantity, ordersCount, name or price, with :asc or :desc ("lastOrderedDate:desc")
+    """
+    sort: String
+
+    """Store Id"""
+    storeId: String!
+  ): PurchasedProductConnection
   organizations(
     """Only return edges after the specified cursor."""
     after: String
@@ -6653,6 +6739,19 @@ type Query {
     """Store Id"""
     storeId: String!
   ): ProductPickupLocationConnection
+  productsPricesSum(
+    """Culture name ("en-Us")"""
+    cultureName: String
+
+    """Currency code ("USD")"""
+    currencyCode: String!
+
+    """Products and quantities"""
+    items: [InputPricesSumItemType!]!
+
+    """Store Id"""
+    storeId: String!
+  ): ProductsPricesSumType
   productSuggestions(query: String, size: Int, storeId: String!): ProductSuggestionsQueryResponseType
   products(
     """Only return edges after the specified cursor."""
@@ -6764,6 +6863,38 @@ type Query {
     """id of the property"""
     id: String!
   ): Property
+  purchasedProducts(
+    """Only return edges after the specified cursor."""
+    after: String
+
+    """Culture name ("en-US")"""
+    cultureName: String
+
+    """Currency of the current prices ("USD")"""
+    currencyCode: String
+
+    """
+    Specifies the maximum number of edges to return, starting after the cursor specified by 'after', or the first number of edges if 'after' is not specified.
+    """
+    first: Int
+
+    """Words to find in the product name, SKU or brand"""
+    keyword: String
+
+    """Only these products, for example to read the history of one"""
+    productIds: [String!]
+
+    """Quick filter: all, reorderDue, priceChanged or lowStock"""
+    quickFilter: String
+
+    """
+    The sort expression: lastOrderedDate, quantity, ordersCount, name or price, with :asc or :desc ("lastOrderedDate:desc")
+    """
+    sort: String
+
+    """Store Id"""
+    storeId: String!
+  ): PurchasedProductConnection
   quote(cultureName: String, currencyCode: String, id: String, storeId: String, userId: String): QuoteType
   quoteAttachmentOptions: FileUploadScopeOptionsType
   quotes(
@@ -6861,6 +6992,166 @@ type Query {
     """User Id"""
     userId: String
   ): WishlistConnection
+}
+
+"""
+A product the buyer has bought, aggregated across the orders in the query's scope. Cancelled orders and lines are not counted.
+"""
+type PurchasedProduct {
+  """
+  Units available now; null when the product is no longer sold (deleted or inactive) or its stock is not tracked
+  """
+  availableQuantity: Long
+
+  """Brand from the catalog"""
+  brandName: String
+  catalogId: String
+  categoryId: String
+
+  """
+  Catalog price before discounts, at the last ordered quantity, now; null when the product is no longer sold, has no price, is configurable or is priced in another currency than the last order
+  """
+  currentListPrice: MoneyType
+
+  """
+  Price of the product now; null when the product is no longer sold (deleted or inactive) or has no price
+  """
+  currentPrice: PriceType
+
+  """Image as of the last order"""
+  imageUrl: String
+
+  """Stock is at or below the store's low stock threshold"""
+  isLowStock: Boolean!
+
+  """
+  The catalog price before discounts, at the last ordered quantity, changed since the last order: currentListPrice differs from lastListPrice. False when currentListPrice is null
+  """
+  isPriceChanged: Boolean!
+
+  """
+  The usual time between orders of the product has (almost) passed since the last one
+  """
+  isReorderDue: Boolean!
+
+  """
+  Catalog price before discounts, at the last ordered quantity, as of the last order
+  """
+  lastListPrice: MoneyType!
+
+  """Date of the last order with the product"""
+  lastOrderedDate: DateTime!
+
+  """Unit price paid in the last order, after the line discount"""
+  lastPlacedPrice: MoneyType!
+
+  """Unit price paid with tax in the last order, after the line discount"""
+  lastPlacedPriceWithTax: MoneyType!
+
+  """Units in the last order with the product"""
+  lastQuantity: Int!
+
+  """Product name as of the last order"""
+  name: String
+
+  """
+  Every order line with the product, cancelled ones included, newest first
+  """
+  orders: [PurchasedProductOrder!]!
+
+  """Number of orders with the product"""
+  ordersCount: Int!
+
+  """Product Id"""
+  productId: String!
+
+  """Units ordered in total"""
+  quantity: Int!
+
+  """Average days between orders of the product"""
+  reorderIntervalDays: Int
+
+  """
+  Indicates whether the last placed price should be visible to the customer
+  """
+  showLastPlacedPrice: Boolean!
+
+  """SKU as of the last order"""
+  sku: String
+}
+
+"""
+A connection from an object to a list of objects of type `PurchasedProduct`.
+"""
+type PurchasedProductConnection {
+  """A list of all of the edges returned in the connection."""
+  edges: [PurchasedProductEdge]
+
+  """
+  A list of all of the objects returned in the connection. This is a convenience field provided for quickly exploring the API; rather than querying for "{ edges { node } }" when no edge data is needed, this field can be used instead. Note that when clients like Relay need to fetch the "cursor" field on the edge to enable efficient pagination, this shortcut cannot be used, and the full "{ edges { node } } " version should be used instead.
+  """
+  items: [PurchasedProduct]
+
+  """Information to aid in pagination."""
+  pageInfo: PageInfo!
+
+  """Quick filters with the number of products each returns"""
+  quickFilters: [PurchasedProductQuickFilter!]!
+
+  """
+  A count of the total number of objects in this connection, ignoring pagination. This allows a client to fetch the first five objects by passing "5" as the argument to `first`, then fetch the total count so it could display "5 of 83", for example. In cases where we employ infinite scrolling or don't have an exact count of entries, this field will return `null`.
+  """
+  totalCount: Int
+}
+
+"""
+An edge in a connection from an object to another object of type `PurchasedProduct`.
+"""
+type PurchasedProductEdge {
+  """A cursor for use in pagination"""
+  cursor: String!
+
+  """The item at the end of the edge"""
+  node: PurchasedProduct
+}
+
+"""An order with the purchased product"""
+type PurchasedProductOrder {
+  """
+  The order or this line was cancelled, so it is not counted in the totals
+  """
+  isCancelled: Boolean!
+
+  """Date the order was placed"""
+  orderDate: DateTime!
+
+  """Order Id"""
+  orderId: String!
+
+  """Order number"""
+  orderNumber: String!
+  orderStatus: String
+  orderStatusDisplayValue: String
+
+  """Unit price paid, after the line discount"""
+  placedPrice: MoneyType!
+
+  """Unit price paid with tax, after the line discount"""
+  placedPriceWithTax: MoneyType!
+
+  """Quantity ordered"""
+  quantity: Int!
+
+  """Indicates whether the placed price should be visible to the customer"""
+  showPlacedPrice: Boolean!
+}
+
+type PurchasedProductQuickFilter {
+  """Number of products the filter returns for the same keyword"""
+  count: Int!
+
+  """Quick filter: all, reorderDue, priceChanged or lowStock"""
+  name: String!
 }
 
 type QuoteAddressType {

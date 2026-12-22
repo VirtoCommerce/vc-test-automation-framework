@@ -25,6 +25,11 @@ export const MODULES = {
   notifications: { id: "VirtoCommerce.Notifications" },
   orders: { id: "VirtoCommerce.Orders" },
   /**
+   * Orders as the search by product and the purchased products need it: the names and SKUs of line items in the search
+   * index (VCST-7320) and the order lines summed up by product (VCST-7321), both in 3.1029.0.
+   */
+  ordersByProduct: { id: "VirtoCommerce.Orders", minVersion: "3.1029.0" },
+  /**
    * OTP sign-in: a store's authentication types turn it on or off (3.1003.0, VCST-6169). Earlier versions keep it off
    * unless the store setting `OtpSignIn.Enabled` is on.
    */
@@ -43,8 +48,15 @@ export const MODULES = {
    * gives (VCST-7207).
    */
   xCart: { id: "VirtoCommerce.XCart", minVersion: "3.1051.0" },
+  /** Cart xAPI: `productsPricesSum`, the sum of products and quantities without a cart (3.1055.0, VCST-7322). */
+  xCartPricesSum: { id: "VirtoCommerce.XCart", minVersion: "3.1055.0" },
   /** Marketing xAPI: `promotionCoupons` (3.1002.0, VCST-4590) with its `sort` applied (3.1003.0, VCST-5022). */
   xMarketing: { id: "VirtoCommerce.MarketingExperienceApi", minVersion: "3.1003.0" },
+  /**
+   * Order xAPI: `matchedLineItemIds` of a found order (VCST-7320), and `purchasedProducts` and
+   * `organizationPurchasedProducts` (VCST-7321), both in 3.1022.0.
+   */
+  xOrder: { id: "VirtoCommerce.XOrder", minVersion: "3.1022.0" },
   /**
    * Profile xAPI: organization statuses, invites and member status per organization (3.1016.0, VCST-5281), company
    * roles per store (3.1018.0, VCST-5450), and organization locks per user (3.1019.0, VCST-5317).
@@ -66,6 +78,14 @@ export const FRONTEND = {
   accountMenu: { feature: "account menu in the bottom header", minVersion: "2.64.0" },
   /** Configuration sections with options as tiles and a "Required" badge (2.66.0, #2780, VCST-7308). */
   optionTiles: { feature: "configuration options as tiles", minVersion: "2.66.0" },
+  /**
+   * The account orders page with the search by product (#2784) and the reorder popup (#2785, both VCST-7322), the
+   * purchased items view (#2789, VCST-7323) and the status chips (#2795, VCST-7362), all in 2.66.0.
+   */
+  ordersByProduct: {
+    feature: "orders by product, reorder popup, purchased items and status chips",
+    minVersion: "2.66.0",
+  },
 } as const satisfies Readonly<Record<string, FrontendRequirement>>;
 
 /**

@@ -9,6 +9,7 @@ import { SelectAddressModal } from "./components/address/select-address-modal.ts
 import { AddToListsModal } from "./components/lists/add-to-lists-modal.ts";
 import { CheckoutFlow } from "./flows/checkout-flow.ts";
 import { CouponsPage } from "./pages/account/coupons-page.ts";
+import { OrdersPage } from "./pages/account/orders-page.ts";
 import { SavedForLaterPage } from "./pages/account/saved-for-later-page.ts";
 import { CartPage } from "./pages/cart/cart-page.ts";
 import { CategoryPage } from "./pages/catalog/category-page.ts";
@@ -60,6 +61,10 @@ export class Frontend {
 
   coupons(): CouponsPage {
     return new CouponsPage(this.page);
+  }
+
+  orders(): OrdersPage {
+    return new OrdersPage(this.page);
   }
 
   signIn(): SignInPage {

@@ -1,0 +1,4 @@
+fragment FoundOrder on CustomerOrderType {
+  number
+  matchedLineItemIds
+}

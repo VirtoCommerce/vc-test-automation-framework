@@ -28,7 +28,8 @@ directory import each other by relative paths.
 | `backend/page-designer/`      | The page designer app                                                           |
 | `shared/`                     | Selector builders and waits for responses, used across the frontend and backend |
 
-The component areas follow the frontend: `address`, `cart`, `catalog`, `checkout`, `coupons`, `header` and `lists`.
+The component areas follow the frontend: `address`, `cart`, `catalog`, `checkout`, `coupons`, `header`, `lists`
+and `orders`.
 Every component is in an area directory, never directly in `components/`. Lists, shopping lists and wishlists are one
 feature: the frontend calls them lists, so the page objects do, while the platform and its API say wishlists.
 

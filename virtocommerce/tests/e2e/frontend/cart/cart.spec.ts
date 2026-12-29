@@ -2,10 +2,13 @@ import { expect, test } from "@fixtures";
 import { GetCartDocument } from "@graphql/generated/graphql.ts";
 import { whenGraphql } from "@pages/shared/responses.ts";
 
+import { FRONTEND } from "../../../../modules.ts";
+
 const SKU = "smartphone-samsung-galaxy-a57-5g";
 const QUANTITY = 3;
 const NEW_QUANTITY = 4;
 const CART = [{ productId: `product-${SKU}`, quantity: QUANTITY }];
+const PHONE_VIEWPORT = { width: 390, height: 844 } as const;
 
 test.describe("cart (anonymous)", () => {
   test.beforeEach(({ arrange, shopper }) => arrange.carts.checkoutReadyCart(shopper, CART));
@@ -87,6 +90,50 @@ test.describe("cart (customer of their own)", () => {
 
     await test.step("assert: the saved item is gone", async () => {
       await expect(savedItem.root).toBeHidden();
+    });
+  });
+});
+
+test.describe("cart on a phone (customer of their own)", () => {
+  test.use({ shopperAs: "customer", frontendFeatures: { lineItemMenu: FRONTEND.lineItemMenu } });
+  test.beforeEach(async ({ arrange, page, shopper }) => {
+    await arrange.carts.checkoutReadyCart(shopper, CART);
+    await page.setViewportSize(PHONE_VIEWPORT);
+  });
+
+  test("remove a line item from its actions menu", async ({ frontend }) => {
+    const cart = frontend.cart();
+    const lineItem = cart.lineItem(SKU);
+
+    await test.step("arrange: open the actions menu of the line item", async () => {
+      await cart.navigate();
+      await lineItem.menuButton.click();
+    });
+
+    await test.step("act: choose Remove", () => lineItem.removeMenuItem.click());
+
+    await test.step("assert: no line items remain", async () => {
+      await expect(cart.lineItems).toHaveCount(0);
+    });
+  });
+
+  test("save a line item for later from its actions menu", async ({ frontend }) => {
+    const cart = frontend.cart();
+    const lineItem = cart.lineItem(SKU);
+    const saved = frontend.savedForLater();
+
+    await test.step("arrange: open the actions menu of the line item", async () => {
+      await cart.navigate();
+      await lineItem.menuButton.click();
+    });
+
+    await test.step("act: choose Save for later", () => lineItem.saveForLaterMenuItem.click());
+
+    await test.step("assert: the cart is empty and the saved list holds the product", async () => {
+      await expect(cart.lineItems).toHaveCount(0);
+      await saved.navigate();
+      await expect(saved.lineItems).toHaveCount(1);
+      await expect(saved.lineItem(SKU).root).toBeVisible();
     });
   });
 });

@@ -9,6 +9,12 @@ export class LineItem {
   readonly quantity: QuantityControl;
   readonly removeButton: Locator;
   readonly saveForLaterButton: Locator;
+  /** Shown in the cart on a phone only, in place of the buttons for the same actions. */
+  readonly menuButton: Locator;
+  /** In the open menu, which is outside the line item; click {@link menuButton} first. */
+  readonly removeMenuItem: Locator;
+  /** In the open menu, for signed-in customers only; click {@link menuButton} first. */
+  readonly saveForLaterMenuItem: Locator;
   /** Shown on configured line items only. */
   readonly editConfigurationLink: Locator;
   readonly #componentsToggle: Locator;
@@ -19,6 +25,10 @@ export class LineItem {
     this.quantity = new QuantityControl(root, kind, "blur");
     this.removeButton = root.getByTestId("remove-item-button");
     this.saveForLaterButton = root.getByTestId("cart-item-actions-after-title").getByTestId("save-for-later-button");
+    this.menuButton = root.getByRole("button", { name: /^Actions for / });
+    const menu = root.page().getByRole("menu");
+    this.removeMenuItem = menu.getByTestId("remove-item-menu-item").getByRole("menuitem");
+    this.saveForLaterMenuItem = menu.getByTestId("save-for-later-menu-item").getByRole("menuitem");
     this.editConfigurationLink = root.locator(".configuration-items__edit");
     this.#componentsToggle = root.locator("button.configuration-items__toggle");
     this.#collapsedComponents = root.locator(".configuration-items--collapsed");

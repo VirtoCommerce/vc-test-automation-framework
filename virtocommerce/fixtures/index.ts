@@ -2,6 +2,7 @@ import type { Credentials } from "@virtocommerce/test-automation-framework/auth"
 import type { DefaultFixtures, DefaultWorkerFixtures } from "@virtocommerce/test-automation-framework/fixtures";
 import type { Arrange, Shopper } from "../arrange/index.ts";
 import type { SuiteEnv } from "../env.ts";
+import type { PlatformFeatureRequirement } from "../modules.ts";
 import type { StoreUnderTest } from "../support/store-under-test.ts";
 
 import { randomUUID } from "node:crypto";
@@ -20,6 +21,8 @@ import { env } from "../env.ts";
 import { findStoreUnderTest } from "../support/store-under-test.ts";
 
 export type { Arrange, CartItem, Customer, Shopper, StoreContext } from "../arrange/index.ts";
+
+const NOT_FOUND = 404;
 
 /** The app that a browser test opens, signed in. */
 export type App = "frontend" | "backend";
@@ -67,6 +70,16 @@ export interface SuiteFixtures {
    * the clipboard, which the designer uses to copy and paste sections.
    */
   readonly pageDesigner: PageDesigner;
+  /**
+   * The platform features that the tests need, set with `test.use`, such as `{ themeDesigns }`. The keys are labels; a
+   * test whose platform does not route a feature's path is skipped, with the reason.
+   */
+  readonly platformFeatures: Readonly<Record<string, PlatformFeatureRequirement>>;
+  /**
+   * Skips a test whose platform does not have the features that it needs. It runs for every test, but asks the platform
+   * only when the test names requirements; tests do not use it.
+   */
+  readonly checkPlatformFeatures: undefined;
 }
 
 /**
@@ -180,6 +193,22 @@ export const test = base
       await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: env.BACKEND_BASE_URL });
       await use(new PageDesigner(page, { storeId: store.id }));
     },
+
+    platformFeatures: [{}, { option: true }],
+
+    checkPlatformFeatures: [
+      async ({ platformFeatures, workerAdmin }, use, testInfo) => {
+        const reasons: string[] = [];
+        for (const { feature, path } of Object.values(platformFeatures)) {
+          if ((await workerAdmin.get(path)).status === NOT_FOUND) {
+            reasons.push(`The platform does not have the ${feature}`);
+          }
+        }
+        testInfo.skip(reasons.length > 0, reasons.join("; "));
+        await use(undefined);
+      },
+      { auto: true, box: true },
+    ],
   });
 
 export { expect } from "./expect.ts";

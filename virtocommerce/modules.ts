@@ -1,3 +1,4 @@
+import type { UrlPath } from "@virtocommerce/test-automation-framework/core";
 import type { FrontendRequirement, ModuleRequirement } from "@virtocommerce/test-automation-framework/modules";
 
 /**
@@ -67,6 +68,23 @@ export const FRONTEND = {
   /** Configuration sections with options as tiles and a "Required" badge (2.66.0, #2780, VCST-7308). */
   optionTiles: { feature: "configuration options as tiles", minVersion: "2.66.0" },
 } as const satisfies Readonly<Record<string, FrontendRequirement>>;
+
+/** An endpoint of the platform that a test needs, for a feature that module versions cannot tell. */
+export interface PlatformFeatureRequirement {
+  /** The name of the feature, for the skip reason. */
+  readonly feature: string;
+  /** A path that only a platform with the feature routes. It is read with `GET`. */
+  readonly path: UrlPath;
+}
+
+/**
+ * The platform features that tests depend on and that a module version cannot tell: builds of the same version exist
+ * with and without the feature. Replace an entry with a `minVersion` in {@link MODULES} once a release has the feature.
+ */
+export const PLATFORM_FEATURES = {
+  /** A store's own designs in Site Builder: their sources, CSS and publication (VCST-7393, not released yet). */
+  themeDesigns: { feature: "store designs of Site Builder", path: "/api/site-builder/theme/designs" },
+} as const satisfies Readonly<Record<string, PlatformFeatureRequirement>>;
 
 /**
  * Why the page builder tests are skipped: the page builder module is being replaced by the site builder module. Remove

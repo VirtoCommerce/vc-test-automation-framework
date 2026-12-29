@@ -9,8 +9,8 @@ export const THEME_PATHS = {
   restore: "/api/site-builder/theme/design/restore",
   reset: "/api/site-builder/theme/design/reset",
   builtCss: "/api/site-builder/theme/design/css",
-  sources: "/api/site-builder/theme/sources",
-  css: "/api/site-builder/theme/css",
+  sources: "/api/site-builder/theme/design/sources",
+  publishedCss: "/api/site-builder/theme/css",
   publish: "/api/site-builder/theme/publish",
 } as const satisfies Readonly<Record<string, UrlPath>>;
 
@@ -41,7 +41,7 @@ export interface DesignBuild {
  */
 export interface ThemeDesign {
   /** The technical name, such as `sb-acme`; `null` when the store has no such design. */
-  readonly theme: string | null;
+  readonly name: string | null;
   readonly title: string | null;
   readonly base: string | null;
   /** The design the store shows once its drafts are published. */
@@ -82,7 +82,7 @@ export interface ThemeDesignRefusal {
 
 /** The CSS of a design, as the preview of the frontend sends it to Site Builder. */
 export interface DesignCssDraft {
-  readonly theme: string;
+  readonly name: string;
   readonly css: string;
   readonly sourcesHash: string;
   readonly builtWith: string;
@@ -136,11 +136,11 @@ export function designCss(name: string, color: string): string {
 /**
  * Returns the CSS of a design to save, as built from given sources by the frontend of {@link newThemeCatalog}.
  *
- * @param theme - The technical name of the design.
+ * @param name - The technical name of the design.
  * @param sourcesHash - The version of the sources that the CSS was built from.
  * @param css - The CSS.
  * @returns The request.
  */
-export function newDesignCss(theme: string, sourcesHash: string, css: string): DesignCssDraft {
-  return { theme, css, sourcesHash, builtWith: FRONTEND_VERSION };
+export function newDesignCss(name: string, sourcesHash: string, css: string): DesignCssDraft {
+  return { name, css, sourcesHash, builtWith: FRONTEND_VERSION };
 }

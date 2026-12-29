@@ -47,7 +47,7 @@ test.describe("theme designs (platform admin)", () => {
     await test.step("arrange: open the design", async () => {
       await themeDesigner.open(theme);
       await themeDesigner.openDesign(design.title);
-      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", design.theme);
+      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", design.name);
     });
 
     await test.step("act: choose it for the store, change a color and save", async () => {
@@ -63,7 +63,7 @@ test.describe("theme designs (platform admin)", () => {
     });
     await test.step("assert: the frontend shows what it showed before", async () => {
       await themedPage.open();
-      await expect(themedPage.root).not.toHaveAttribute("data-design", design.theme);
+      await expect(themedPage.root).not.toHaveAttribute("data-design", design.name);
       expect(await themedPage.cssVariable(COLOR_VARIABLE)).toBe(published);
     });
   });
@@ -80,7 +80,7 @@ test.describe("theme designs (platform admin)", () => {
     await test.step("arrange: open the design", async () => {
       await themeDesigner.open(theme);
       await themeDesigner.openDesign(design.title);
-      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", design.theme);
+      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", design.name);
     });
 
     await test.step("act: change a color, choose the design for the store and publish", async () => {
@@ -98,7 +98,7 @@ test.describe("theme designs (platform admin)", () => {
     });
     await test.step("assert: the frontend shows the design and its color", async () => {
       await themedPage.open();
-      await expect(themedPage.root).toHaveAttribute("data-design", design.theme);
+      await expect(themedPage.root).toHaveAttribute("data-design", design.name);
       await expect(themedPage.root).toHaveCSS(COLOR_VARIABLE, NEW_COLOR);
     });
   });
@@ -135,14 +135,14 @@ test.describe("theme designs (platform admin)", () => {
     const original = await test.step("arrange: the second design's color", async () => {
       await themeDesigner.open(theme);
       await themeDesigner.openDesign(other.title);
-      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", other.theme);
+      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", other.name);
       await themeDesigner.showColors(COLOR_FAMILY);
       return themeDesigner.colorInput(COLOR).inputValue();
     });
 
     await test.step("act: change the color of the first design and save", async () => {
       await themeDesigner.openDesign(edited.title);
-      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", edited.theme);
+      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", edited.name);
       await themeDesigner.showColors(COLOR_FAMILY);
       await themeDesigner.setColor(COLOR, NEW_COLOR);
       await themeDesigner.save();
@@ -151,7 +151,7 @@ test.describe("theme designs (platform admin)", () => {
     await test.step("assert: the first design keeps the new color and the second its own", async () => {
       await themeDesigner.open(theme);
       await themeDesigner.openDesign(other.title);
-      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", other.theme);
+      await expect(themeDesigner.previewRoot).toHaveAttribute("data-design", other.name);
       await expect(themeDesigner.previewRoot).not.toHaveCSS(COLOR_VARIABLE, NEW_COLOR);
       await themeDesigner.showColors(COLOR_FAMILY);
       await expect(themeDesigner.colorInput(COLOR)).toHaveValue(original);

@@ -214,7 +214,7 @@ export const test = base
 
     themeDesigner: async ({ context, page, store }, use) => {
       await stubWebFonts(context);
-      await use(new ThemeDesigner(page, { storeId: store.id, saveCssPath: THEME_PATHS.css }));
+      await use(new ThemeDesigner(page, { storeId: store.id, saveCssPath: THEME_PATHS.builtCss }));
     },
 
     themedPage: async ({ context, env }, use) => {

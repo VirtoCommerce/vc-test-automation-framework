@@ -17,7 +17,7 @@ import {
 } from "../builders/theme-design.ts";
 
 /** A design as Site Builder saved it. */
-export type ArrangedDesign = WithRequired<ThemeDesign, "theme" | "title" | "sourcesHash">;
+export type ArrangedDesign = WithRequired<ThemeDesign, "name" | "title" | "sourcesHash">;
 
 /** A design with the CSS that was built from its sources. */
 export interface BuiltDesign extends ArrangedDesign {
@@ -97,7 +97,7 @@ export function themeDesignsArrange(
       (await client.put(THEME_PATHS.choice, { query, json })).expectOk();
     }
     for (const { name } of added.filter((design) => design.status !== "deleted")) {
-      const target = { ...query, theme: name };
+      const target = { ...query, name };
       const { sourcesHash } = (await client.get(THEME_PATHS.sources, { query: target })).expectOk().json<ThemeDesign>();
       (await client.delete(THEME_PATHS.design, { query: { ...target, baseHash: sourcesHash ?? "" } })).expectOk();
     }
@@ -132,7 +132,7 @@ export function themeDesignsArrange(
     const title = uniqueId("e2e-design");
     const json = { base: BASE_DESIGN, title, keepChoice: true };
     const created = (await (await admin()).post(THEME_PATHS.design, { query, json })).expectOk().json<ThemeDesign>();
-    return requireFields(created, ["theme", "title", "sourcesHash"], `The design ${title}`);
+    return requireFields(created, ["name", "title", "sourcesHash"], `The design ${title}`);
   }
 
   async function store(): Promise<DesignStore> {
@@ -153,14 +153,14 @@ export function themeDesignsArrange(
     const created = (await (await admin()).post(THEME_PATHS.design, { query: { storeId }, json }))
       .expectOk()
       .json<ThemeDesign>();
-    return requireFields(created, ["theme", "title", "sourcesHash"], `The design ${title}`);
+    return requireFields(created, ["name", "title", "sourcesHash"], `The design ${title}`);
   }
 
   async function builtDesign(storeId: string, title = TITLE): Promise<BuiltDesign> {
     const created = await design(storeId, title);
-    const css = designCss(created.theme, EXAMPLE_COLOR);
-    const json = newDesignCss(created.theme, created.sourcesHash, css);
-    const build = (await (await admin()).put(THEME_PATHS.css, { query: { storeId }, json }))
+    const css = designCss(created.name, EXAMPLE_COLOR);
+    const json = newDesignCss(created.name, created.sourcesHash, css);
+    const build = (await (await admin()).put(THEME_PATHS.builtCss, { query: { storeId }, json }))
       .expectOk()
       .json<DesignBuild>();
     return { ...created, css, build, stale: false };

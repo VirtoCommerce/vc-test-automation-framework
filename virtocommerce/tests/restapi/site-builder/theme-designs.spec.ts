@@ -172,6 +172,26 @@ test.describe("store designs (store administrator)", () => {
     });
   });
 
+  test("a design deleted before its first publication does not stop the theme from being published", async ({
+    api,
+    arrange,
+  }) => {
+    const store = await test.step("arrange: a store", () => arrange.themeDesigns.store());
+    const design = await test.step("arrange: a design that was never published", () =>
+      arrange.themeDesigns.builtDesign(store.id));
+    await test.step("arrange: the design is deleted", async () => {
+      const query = { storeId: store.id, theme: design.theme, baseHash: design.sourcesHash };
+      (await api.delete(THEME_PATHS.design, { query })).expectOk();
+    });
+
+    const published = await test.step("act: publish", () => publish(api, store));
+
+    await test.step("assert: the theme is published and the store has no designs of its own", async () => {
+      published.expectOk();
+      expect((await designsOf(api, store.id)).designs).toEqual([]);
+    });
+  });
+
   test("a reset returns a design to its published look", async ({ api, arrange }) => {
     const store = await test.step("arrange: a store", () => arrange.themeDesigns.store());
     const design = await test.step("arrange: a published design", () => arrange.themeDesigns.publishedDesign(store));

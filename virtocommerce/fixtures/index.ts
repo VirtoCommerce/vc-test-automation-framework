@@ -1,3 +1,4 @@
+import type { BrowserContext } from "@playwright/test";
 import type { Credentials } from "@virtocommerce/test-automation-framework/auth";
 import type { DefaultFixtures, DefaultWorkerFixtures } from "@virtocommerce/test-automation-framework/fixtures";
 import type { Arrange, Shopper } from "../arrange/index.ts";
@@ -9,12 +10,15 @@ import { randomUUID } from "node:crypto";
 
 import { PageBuilderShell } from "@pages/backend/page-builder/page-builder-shell.ts";
 import { PageDesigner } from "@pages/backend/page-designer/page-designer.ts";
+import { ThemeDesigner } from "@pages/backend/site-builder/theme-designer.ts";
 import { Frontend } from "@pages/frontend/frontend.ts";
+import { ThemedPage } from "@pages/shared/themed-page.ts";
 import { test as base } from "@playwright/test";
 import { anonymousVisitorState } from "@virtocommerce/test-automation-framework/auth";
 import { createUndoList, defaultFixtures } from "@virtocommerce/test-automation-framework/fixtures";
 
 import { createArrange, shopperOf, signedInShopper } from "../arrange/index.ts";
+import { THEME_PATHS } from "../builders/theme-design.ts";
 import { dataset } from "../dataset/index.ts";
 import { ADMINISTRATOR, STORE_ADMINISTRATOR } from "../dataset/users.ts";
 import { env } from "../env.ts";
@@ -70,6 +74,10 @@ export interface SuiteFixtures {
    * the clipboard, which the designer uses to copy and paste sections.
    */
   readonly pageDesigner: PageDesigner;
+  /** The theme panel of the Site Builder designer on the test's page, for the store under test. */
+  readonly themeDesigner: ThemeDesigner;
+  /** The frontend in a tab of its own, for what a visitor sees of the store theme while the test stays in admin UI. */
+  readonly themedPage: ThemedPage;
   /**
    * The platform features that the tests need, set with `test.use`, such as `{ themeDesigns }`. The keys are labels; a
    * test whose platform does not route a feature's path is skipped, with the reason.
@@ -80,6 +88,16 @@ export interface SuiteFixtures {
    * only when the test names requirements; tests do not use it.
    */
   readonly checkPlatformFeatures: undefined;
+}
+
+/**
+ * Answers the storefront's web font stylesheets with an empty one. The storefront does not start until they load, so
+ * a slow font service makes the designer's preview outlast the test.
+ */
+async function stubWebFonts(context: BrowserContext): Promise<void> {
+  await context.route("https://fonts.googleapis.com/**", (route) =>
+    route.fulfill({ contentType: "text/css", body: "" }),
+  );
 }
 
 /**
@@ -192,6 +210,17 @@ export const test = base
     pageDesigner: async ({ page, context, env, store }, use) => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: env.BACKEND_BASE_URL });
       await use(new PageDesigner(page, { storeId: store.id }));
+    },
+
+    themeDesigner: async ({ context, page, store }, use) => {
+      await stubWebFonts(context);
+      await use(new ThemeDesigner(page, { storeId: store.id, saveCssPath: THEME_PATHS.css }));
+    },
+
+    themedPage: async ({ context, env }, use) => {
+      const tab = await context.newPage();
+      await use(new ThemedPage(tab, env.FRONTEND_BASE_URL));
+      await tab.close();
     },
 
     platformFeatures: [{}, { option: true }],

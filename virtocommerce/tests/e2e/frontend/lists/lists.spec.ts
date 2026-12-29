@@ -7,6 +7,7 @@ const SHARING_OPTIONS = [
   { scope: "Organization", option: "My organization" },
   { scope: "AnyoneAnonymous", option: "Anyone with link" },
 ] as const;
+const PHONE_VIEWPORT = { width: 390, height: 844 } as const;
 
 test.describe("list management (customer of their own)", () => {
   test.use({ shopperAs: "customer" });
@@ -131,6 +132,29 @@ test.describe("list management (customer of their own)", () => {
     });
     await test.step("assert: the list is gone", async () => {
       await expect(listsPage.card(renamed).root).toBeHidden();
+      const { wishlist } = await shopper.graphql.execute(GetShoppingListDocument, { listId: list.id });
+      expect(wishlist).toBeNull();
+    });
+  });
+
+  test("delete a list on a phone", async ({ frontend, page, shopper, arrange }) => {
+    const list = await test.step("arrange: a list", () => arrange.carts.shoppingList(shopper));
+    const listsPage = frontend.lists();
+    const card = listsPage.card(list.name);
+
+    await test.step("arrange: open the list's actions menu on a phone", async () => {
+      await page.setViewportSize(PHONE_VIEWPORT);
+      await listsPage.navigate();
+      await card.menuButton.click();
+    });
+
+    await test.step("act: delete the list and confirm", async () => {
+      await card.removeMenuItem.click();
+      await whenGraphql(page, "DeleteWishlist", () => listsPage.deleteModal.confirmButton.click());
+    });
+
+    await test.step("assert: the list is gone", async () => {
+      await expect(card.root).toBeHidden();
       const { wishlist } = await shopper.graphql.execute(GetShoppingListDocument, { listId: list.id });
       expect(wishlist).toBeNull();
     });

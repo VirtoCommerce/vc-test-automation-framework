@@ -53,6 +53,31 @@ test.describe("store designs (store administrator)", () => {
     });
   });
 
+  test("a store that has chosen no design shows the default one, even with a single design of its own", async ({
+    api,
+    arrange,
+  }) => {
+    const store = await test.step("arrange: a store without designs", () => arrange.themeDesigns.store());
+    const query = { storeId: store.id };
+
+    const design = await test.step("act: create a design and keep the choice", async () => {
+      const json = { base: BASE_DESIGN, title: NEW_TITLE, keepChoice: true };
+      const created = (await api.post(THEME_PATHS.design, { query, json })).expectOk().json<ThemeDesign>();
+      return requireFields(created, ["name", "sourcesHash"], `The design ${NEW_TITLE}`);
+    });
+    await test.step("act: save its CSS and publish", async () => {
+      const json = newDesignCss(design.name, design.sourcesHash, designCss(design.name, EXAMPLE_COLOR));
+      (await api.put(THEME_PATHS.builtCss, { query, json })).expectOk();
+      (await publish(api, store)).expectOk();
+    });
+
+    await test.step("assert: the design is published and the store has chosen none", async () => {
+      const { choice, designs } = await designsOf(api, store.id);
+      expect(designs).toMatchObject([{ name: design.name, status: "published" }]);
+      expect(choice).toMatchObject({ draft: null, live: null });
+    });
+  });
+
   test("changed sources are saved and need new CSS", async ({ api, arrange }) => {
     const { id: storeId } = await test.step("arrange: a store", () => arrange.themeDesigns.store());
     const design = await test.step("arrange: a design with CSS", () => arrange.themeDesigns.builtDesign(storeId));
@@ -95,7 +120,7 @@ test.describe("store designs (store administrator)", () => {
     const design = await test.step("arrange: a design with CSS", () => arrange.themeDesigns.builtDesign(storeId));
 
     await test.step(`act: rename the design to "${NEW_TITLE}"`, async () => {
-      const json = { name: design.name, title: NEW_TITLE };
+      const json = { name: design.name, title: NEW_TITLE, baseHash: design.sourcesHash };
       (await api.patch(THEME_PATHS.design, { query: { storeId }, json })).expectOk();
     });
 
@@ -216,6 +241,20 @@ test.describe("store designs (store administrator)", () => {
     });
   });
 
+  test("a changed design is not reset when no version is named", async ({ api, arrange }) => {
+    const store = await test.step("arrange: a store", () => arrange.themeDesigns.store());
+    const design = await test.step("arrange: a published design", () => arrange.themeDesigns.publishedDesign(store));
+    await test.step("arrange: unpublished sources", () => saveColor(api, store.id, design.name, design.sourcesHash));
+
+    const refused = await test.step("act: reset the design with no version", () =>
+      api.post(THEME_PATHS.reset, { query: { storeId: store.id, name: design.name } }));
+
+    await test.step("assert: the reset is refused and the change stays", async () => {
+      expect(refused.status).toBe(428);
+      expect((await designOf(api, store.id, design.name)).files).toEqual(designFiles(design.name, NEW_COLOR));
+    });
+  });
+
   test("a chosen design is shown after a publication", async ({ api, arrange }) => {
     const store = await test.step("arrange: a store", () => arrange.themeDesigns.store());
     const design = await test.step("arrange: a published design", () => arrange.themeDesigns.publishedDesign(store));
@@ -305,6 +344,20 @@ test.describe("store designs (store administrator)", () => {
     });
   });
 
+  test("a publication that sends details without the versions of the drafts is refused", async ({ api, arrange }) => {
+    const store = await test.step("arrange: a store", () => arrange.themeDesigns.store());
+    const design = await test.step("arrange: a design with CSS", () => arrange.themeDesigns.builtDesign(store.id));
+
+    const refused = await test.step("act: publish with an empty body", () =>
+      api.post(THEME_PATHS.publish, { query: { storeId: store.id, catalogHash: store.catalogHash }, json: {} }));
+
+    await test.step("assert: the publication is refused and the design is not published", async () => {
+      expect(refused.status).toBe(400);
+      expect(JSON.stringify(refused.errorJson<ThemeDesignRefusal>())).toContain("expectedVersions");
+      expect((await designsOf(api, store.id)).designs).toMatchObject([{ name: design.name, status: "new" }]);
+    });
+  });
+
   test("invalid CSS is refused with the line and the reason", async ({ api, arrange }) => {
     const { id: storeId } = await test.step("arrange: a store", () => arrange.themeDesigns.store());
     const design = await test.step("arrange: a design with CSS", () => arrange.themeDesigns.builtDesign(storeId));
@@ -356,6 +409,22 @@ test.describe("store designs (store administrator)", () => {
       await test.step("assert: the save is refused and the design keeps its files", async () => {
         expect(refused.status).toBe(status);
         expect((await designOf(api, storeId, design.name)).files).toEqual(design.files);
+      });
+    });
+
+    test(`a design is not renamed with ${title}`, async ({ api, arrange }) => {
+      const { id: storeId } = await test.step("arrange: a store", () => arrange.themeDesigns.store());
+      const design = await test.step("arrange: a design", () => arrange.themeDesigns.design(storeId));
+
+      const refused = await test.step(`act: rename the design with ${title}`, () =>
+        api.patch(THEME_PATHS.design, {
+          query: { storeId },
+          json: { name: design.name, title: NEW_TITLE, ...version },
+        }));
+
+      await test.step("assert: the renaming is refused and the title stays", async () => {
+        expect(refused.status).toBe(status);
+        expect((await designsOf(api, storeId)).designs).toMatchObject([{ name: design.name, title: design.title }]);
       });
     });
 

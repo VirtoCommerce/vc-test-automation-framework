@@ -1,6 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { exactText } from "../../../shared/selectors.ts";
 import { ListCard } from "../../components/lists/list-card.ts";
 import { ListSettingsModal } from "../../components/lists/list-settings-modal.ts";
 import { ListSharingModal } from "../../components/lists/list-sharing-modal.ts";
@@ -27,8 +26,6 @@ export class ListsPage extends MainLayout {
 
   /** @param name - List name, matched exactly. */
   card(name: string): ListCard {
-    return new ListCard(
-      this.cards.filter({ has: this.page.locator(".wishlist-card__title", { hasText: exactText(name) }) }),
-    );
+    return new ListCard(this.cards.filter({ has: this.page.getByRole("link", { name, exact: true }) }));
   }
 }

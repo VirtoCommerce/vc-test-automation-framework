@@ -10,6 +10,7 @@ import type { PickupArrange } from "./pickup.ts";
 import type { PlatformArrange } from "./platform.ts";
 import type { PricingArrange } from "./pricing.ts";
 import type { SecurityArrange } from "./security.ts";
+import type { ThemeDesignsArrange } from "./theme-designs.ts";
 
 import { cartsArrange } from "./carts.ts";
 import { catalogArrange } from "./catalog.ts";
@@ -22,6 +23,7 @@ import { pickupArrange } from "./pickup.ts";
 import { platformArrange } from "./platform.ts";
 import { pricingArrange } from "./pricing.ts";
 import { securityArrange } from "./security.ts";
+import { themeDesignsArrange } from "./theme-designs.ts";
 
 export type { ArrangedCart, ArrangedShoppingList, CartItem, CartsArrange } from "./carts.ts";
 export type { ArrangedCatalog, ArrangedCategory, ArrangedProduct, CatalogArrange } from "./catalog.ts";
@@ -43,6 +45,7 @@ export type {
   SecurityArrange,
 } from "./security.ts";
 export type { Shopper, StoreContext } from "./shopper.ts";
+export type { ArrangedDesign, BuiltDesign, DesignStore, ThemeDesignsArrange } from "./theme-designs.ts";
 
 export { customerOf } from "./customers.ts";
 export { shopperOf, signedInShopper } from "./shopper.ts";
@@ -64,6 +67,7 @@ export { shopperOf, signedInShopper } from "./shopper.ts";
  * - `security`: platform users, roles, API keys and OAuth apps.
  * - `pricing`: pricelists, prices and pricelist assignments.
  * - `marketing`: promotions and dynamic content.
+ * - `themeDesigns`: stores with designs of their own in Site Builder.
  */
 export interface Arrange {
   readonly customers: CustomersArrange;
@@ -77,6 +81,7 @@ export interface Arrange {
   readonly security: SecurityArrange;
   readonly pricing: PricingArrange;
   readonly marketing: MarketingArrange;
+  readonly themeDesigns: ThemeDesignsArrange;
 }
 
 /**
@@ -87,6 +92,7 @@ export interface Arrange {
  */
 export function createArrange(context: ArrangeContext): Arrange {
   const carts = cartsArrange(context);
+  const platform = platformArrange(context);
 
   return {
     customers: customersArrange(context, carts),
@@ -95,10 +101,11 @@ export function createArrange(context: ArrangeContext): Arrange {
     catalog: catalogArrange(context),
     pickup: pickupArrange(context),
     content: contentArrange(context),
-    platform: platformArrange(context),
+    platform,
     mailbox: mailboxArrange(context),
     security: securityArrange(context),
     pricing: pricingArrange(context),
     marketing: marketingArrange(context),
+    themeDesigns: themeDesignsArrange(context, platform),
   };
 }

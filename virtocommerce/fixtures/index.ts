@@ -1,25 +1,32 @@
+import type { BrowserContext } from "@playwright/test";
 import type { Credentials } from "@virtocommerce/test-automation-framework/auth";
 import type { DefaultFixtures, DefaultWorkerFixtures } from "@virtocommerce/test-automation-framework/fixtures";
 import type { Arrange, Shopper } from "../arrange/index.ts";
 import type { SuiteEnv } from "../env.ts";
+import type { PlatformFeatureRequirement } from "../modules.ts";
 import type { StoreUnderTest } from "../support/store-under-test.ts";
 
 import { randomUUID } from "node:crypto";
 
 import { PageBuilderShell } from "@pages/backend/page-builder/page-builder-shell.ts";
 import { PageDesigner } from "@pages/backend/page-designer/page-designer.ts";
+import { ThemeDesigner } from "@pages/backend/site-builder/theme-designer.ts";
 import { Frontend } from "@pages/frontend/frontend.ts";
+import { ThemedPage } from "@pages/shared/themed-page.ts";
 import { test as base } from "@playwright/test";
 import { anonymousVisitorState } from "@virtocommerce/test-automation-framework/auth";
 import { createUndoList, defaultFixtures } from "@virtocommerce/test-automation-framework/fixtures";
 
 import { createArrange, shopperOf, signedInShopper } from "../arrange/index.ts";
+import { THEME_PATHS } from "../builders/theme-design.ts";
 import { dataset } from "../dataset/index.ts";
 import { ADMINISTRATOR, STORE_ADMINISTRATOR } from "../dataset/users.ts";
 import { env } from "../env.ts";
 import { findStoreUnderTest } from "../support/store-under-test.ts";
 
 export type { Arrange, CartItem, Customer, Shopper, StoreContext } from "../arrange/index.ts";
+
+const NOT_FOUND = 404;
 
 /** The app that a browser test opens, signed in. */
 export type App = "frontend" | "backend";
@@ -67,6 +74,30 @@ export interface SuiteFixtures {
    * the clipboard, which the designer uses to copy and paste sections.
    */
   readonly pageDesigner: PageDesigner;
+  /** The theme panel of the Site Builder designer on the test's page, for the store under test. */
+  readonly themeDesigner: ThemeDesigner;
+  /** The frontend in a tab of its own, for what a visitor sees of the store theme while the test stays in admin UI. */
+  readonly themedPage: ThemedPage;
+  /**
+   * The platform features that the tests need, set with `test.use`, such as `{ themeDesigns }`. The keys are labels; a
+   * test whose platform does not route a feature's path is skipped, with the reason.
+   */
+  readonly platformFeatures: Readonly<Record<string, PlatformFeatureRequirement>>;
+  /**
+   * Skips a test whose platform does not have the features that it needs. It runs for every test, but asks the platform
+   * only when the test names requirements; tests do not use it.
+   */
+  readonly checkPlatformFeatures: undefined;
+}
+
+/**
+ * Answers the storefront's web font stylesheets with an empty one. The storefront does not start until they load, so
+ * a slow font service makes the designer's preview outlast the test.
+ */
+async function stubWebFonts(context: BrowserContext): Promise<void> {
+  await context.route("https://fonts.googleapis.com/**", (route) =>
+    route.fulfill({ contentType: "text/css", body: "" }),
+  );
 }
 
 /**
@@ -180,6 +211,33 @@ export const test = base
       await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: env.BACKEND_BASE_URL });
       await use(new PageDesigner(page, { storeId: store.id }));
     },
+
+    themeDesigner: async ({ context, page, store }, use) => {
+      await stubWebFonts(context);
+      await use(new ThemeDesigner(page, { storeId: store.id, saveCssPath: THEME_PATHS.builtCss }));
+    },
+
+    themedPage: async ({ context, env }, use) => {
+      const tab = await context.newPage();
+      await use(new ThemedPage(tab, env.FRONTEND_BASE_URL));
+      await tab.close();
+    },
+
+    platformFeatures: [{}, { option: true }],
+
+    checkPlatformFeatures: [
+      async ({ platformFeatures, workerAdmin }, use, testInfo) => {
+        const reasons: string[] = [];
+        for (const { feature, path } of Object.values(platformFeatures)) {
+          if ((await workerAdmin.get(path)).status === NOT_FOUND) {
+            reasons.push(`The platform does not have the ${feature}`);
+          }
+        }
+        testInfo.skip(reasons.length > 0, reasons.join("; "));
+        await use(undefined);
+      },
+      { auto: true, box: true },
+    ],
   });
 
 export { expect } from "./expect.ts";

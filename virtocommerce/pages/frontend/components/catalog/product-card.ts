@@ -11,6 +11,10 @@ export class ProductCard {
   readonly root: Locator;
   readonly quantity: QuantityControl;
   readonly addToListButton: Locator;
+  /** Shown in the list view on a phone only, in place of {@link addToListButton}. */
+  readonly menuButton: Locator;
+  /** In the open menu, which is outside the card; click {@link menuButton} first. */
+  readonly addToListMenuItem: Locator;
   /** Link to configure a configurable product; prefer {@link openConfigurations}. */
   readonly configurationsButton: Locator;
   /** Expands the variations of a product with variations. */
@@ -22,6 +26,8 @@ export class ProductCard {
     this.#kind = kind;
     this.quantity = new QuantityControl(root, kind, "click");
     this.addToListButton = root.getByTestId("add-to-list-button");
+    this.menuButton = root.getByRole("button", { name: /^Actions for / });
+    this.addToListMenuItem = root.page().getByRole("menu").getByTestId("add-to-list-button").getByRole("menuitem");
     this.configurationsButton = root.getByTestId("product-card-configurations-button");
     this.variationsButton = root.getByTestId(`variations-${sku}-button`).first();
   }

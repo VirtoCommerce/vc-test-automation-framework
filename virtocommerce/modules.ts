@@ -66,6 +66,8 @@ export const FRONTEND = {
   accountMenu: { feature: "account menu in the bottom header", minVersion: "2.64.0" },
   /** Configuration sections with options as tiles and a "Required" badge (2.66.0, #2780, VCST-7308). */
   optionTiles: { feature: "configuration options as tiles", minVersion: "2.66.0" },
+  /** The actions menu that a product in the category list view has on a phone (2.67.0, #2855, VCST-7197). */
+  productRowMenu: { feature: "actions menu of a product in the list view on a phone", minVersion: "2.67.0" },
 } as const satisfies Readonly<Record<string, FrontendRequirement>>;
 
 /**
